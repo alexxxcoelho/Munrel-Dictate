@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Live take canvas: the live bar, the untitled head,
+// then the sections a meeting or a dictation fills while it records.
+// Rule: one canvas for both kinds; `kind` only picks the sections and the words.
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Icons } from "../../munrel/tokens/icons.slint";
+import { Icon } from "../../munrel/atoms/icon.slint";
+import { Label, Small, Hint, Body, Clock, Eyebrow, SerifTitle } from "../../munrel/atoms/text.slint";
+import { SmallButton } from "../../munrel/atoms/small-button.slint";
+import { TextArea } from "../../munrel/atoms/text-area.slint";
+import { VCenter } from "../../munrel/atoms/layout.slint";
+import { ScrollPage } from "../../munrel/organisms/page.slint";
+import { Dot, Clocks } from "parts.slint";
+import { LiveCapture } from "model.slint";
+
+// CSS line boxes of the live page, as Slint line-height factors over Inter's
+// natural line (1.21 em): 12px text on 19px lines, 14px on 22px.
+export global LiveLines {
+    out property <float> small: 1.31;
+    out property <float> body: 1.30;
+}
+
+// Level meter: thin 3px bars every 6px across the width, lit from the left in
+// recording red (4 → 16px tall towards the loud end), the rest a dim 4px tick.
+export component LevelMeter inherits Rectangle {
+    in property <bool> paused;
+    // The real microphone level (linear RMS, 0..1) while a real take runs; -1 = demo wave.
+    in property <float> live-level: -1;
+    property <int> count: max(8, Math.floor(root.width / 6px));
+    // The microphone sends its linear RMS (speech ≈ 0.02–0.1): shown in
+    // decibels, −50 dB (silence) to −10 dB (loud voice) across the bars,
+    // else a normal voice lit one or two bars only.
+    property <float> loudness: root.live-level <= 0.0032 ? 0
+        : max(0, min(1, (20 * Math.log(root.live-level, 10) + 50) / 40));
+    property <float> level: root.paused ? 0
+        : root.live-level >= 0 ? root.loudness
+        : 0.55 + 0.35 * Math.sin(animation-tick() / 1s * 140deg);
+    height: 18px;
+    horizontal-stretch: 1;
+    accessible-role: AccessibleRole.image;
+    accessible-label: @tr("Niveau du micro");
+
+    for i in root.count : Rectangle {
+        property <bool> lit: i < root.level * root.count;
+        x: i * 6px;
+        y: (root.height - self.height) / 2;
+        width: 3px;
+        height: self.lit ? 4px + 12px * min(1, (i + 1) / (root.count * 0.8)) : 4px;
+        border-radius: 1.5px;
+        background: self.lit && !root.paused ? Theme.recording : Theme.text-hint;
+        opacity: self.lit && !root.paused ? 1 : 0.35;
+        animate height, opacity { duration: 90ms; }
+    }
+}
+
+// The sticky live bar: status, clock, meter, Pause / Reprendre.
+export component LiveBar inherits Rectangle {
+    in-out property <bool> paused;
+    in property <int> elapsed;
+    height: 40px;
+    border-radius: Theme.radius-surface;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    background: Theme.bg-elevated;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.paused ? @tr("En pause") : @tr("Enregistrement");
+
+    HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-xs;
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        spacing: Theme.space-m;
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: Theme.space-s;
+            VCenter { Dot { tone: root.paused ? Theme.text-tertiary : Theme.recording; } }
+            Small {
+                text: root.paused ? @tr("En pause") : @tr("Enregistrement");
+                color: root.paused ? Theme.text-tertiary : Theme.recording;
+            }
+        }
+        Clock { text: Clocks.format(root.elapsed); vertical-alignment: center; }
+        LevelMeter { paused: root.paused; live-level: LiveCapture.active ? LiveCapture.level : -1; }
+        VCenter {
+            SmallButton {
+                kind: "ghost";
+                text: root.paused ? @tr("Reprendre") : @tr("Pause");
+                clicked => {
+                    if (LiveCapture.active) { LiveCapture.action("pause"); } else { root.paused = !root.paused; }
+                }
+            }
+        }
+    }
+}
+
+// « ● Se remplit en direct »: the pulsing accent dot after a section heading.
+export component FillingHint inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    padding-left: Theme.space-s;
+    spacing: Theme.space-xs;
+    VCenter {
+        Dot {
+            size: 6px;
+            tone: Theme.accent;
+            opacity: 0.35 + 0.65 * Math.abs(Math.cos(animation-tick() / 1.2s * 180deg));
+        }
+    }
+    Small { text: @tr("Se remplit en direct"); }
+}
+
+// A live section: the 17px uppercase heading (optionally « Se remplit en direct »),
+// 8px, then its content. `trailing`: the extra bottom space some sections keep
+// (Participants, Décisions measure 51px for one 19px line).
+export component LiveSection inherits VerticalLayout {
+    in property <string> title;
+    in property <bool> filling;
+    in property <length> trailing;
+    alignment: start;
+    spacing: Theme.space-s;
+    padding-bottom: root.trailing;
+    HorizontalLayout {
+        height: 17px;
+        alignment: start;
+        Eyebrow { text: root.title.to-uppercase(); vertical-alignment: center; }
+        if root.filling : FillingHint { }
+    }
+    @children
+}
+
+// Shimmering placeholder lines, each `widths[i]` % of the width: two (94, 66)
+// under the live text; the record body's five while a run writes a version.
+export component SkeletonLines inherits VerticalLayout {
+    in property <[int]> widths: [94, 66];
+    in property <length> line: 10px;
+    spacing: Theme.space-s;
+    property <float> shine: 0.5 + 0.5 * Math.sin(animation-tick() / 1.4s * 360deg);
+    // Widths by stretch share, never from the layout's own width.
+    for w in root.widths : HorizontalLayout {
+        height: root.line;
+        Rectangle {
+            horizontal-stretch: w;
+            border-radius: Theme.radius-small;
+            background: Theme.bg-tertiary.mix(Theme.bg-hover, root.shine);
+        }
+        Rectangle { horizontal-stretch: 100 - w; }
+    }
+}
+
+export component LiveCanvas inherits Rectangle {
+    // "meeting" | "dictation"
+    in property <string> kind: "meeting";
+    // The centre width, minus its 24px gutters.
+    in property <length> avail;
+    in-out property <bool> paused;
+    in-out property <int> elapsed: 3;
+    property <bool> meeting: root.kind == "meeting";
+    property <length> column: min(root.avail, 680px);
+
+    // A real take: Rust's clock and pause state; the demo keeps its own.
+    property <bool> real: LiveCapture.active;
+    Timer {
+        interval: 1s;
+        running: !root.paused && !root.real;
+        triggered => { root.elapsed += 1; }
+    }
+
+    ScrollPage {
+        layout: "flush";
+        HorizontalLayout {
+            padding-left: (root.avail - root.column) / 2;
+            padding-right: (root.avail - root.column) / 2;
+            VerticalLayout {
+                alignment: start;
+                padding-top: Theme.space-l;
+                padding-bottom: Theme.space-xl;
+                spacing: Theme.space-l;
+
+                // No recording band here: the take is stopped from the status bar
+                // and the notch / bubble; the page is the preview only.
+
+                VerticalLayout {
+                    spacing: Theme.space-xs;
+                    if !root.meeting : HorizontalLayout {
+                        height: 19px;
+                        alignment: start;
+                        spacing: Theme.space-xs;
+                        VCenter { Icon { d: Icons.mic; size: 13px; color: Theme.text-tertiary; } }
+                        Label { text: @tr("Dictée"); color: Theme.text-tertiary; }
+                    }
+                    // The title input is 34px tall; the subtitle a 19px line.
+                    SerifTitle { text: @tr("Sans titre"); color: Theme.text-hint; height: 34px; vertical-alignment: center; }
+                    Small {
+                        height: 19px;
+                        vertical-alignment: center;
+                        text: root.meeting
+                            ? (root.paused ? @tr("Aujourd’hui · en pause") : @tr("Aujourd’hui · en cours"))
+                            : (root.paused ? @tr("Aujourd’hui · en pause · micro seul") : @tr("Aujourd’hui · dictée en cours · micro seul"));
+                    }
+                }
+
+                if root.meeting : LiveSection {
+                    title: @tr("Participants");
+                    trailing: 7px;
+                    Hint { text: @tr("En attente de la première voix…"); line-height-factor: LiveLines.small; }
+                }
+                LiveSection {
+                    title: @tr("Mes notes");
+                    TextArea {
+                        box-height: 112px;
+                        placeholder: root.meeting
+                            ? @tr("Vos notes, reprises dans le compte rendu à la fin")
+                            : @tr("Vos notes, gardées en tête de la dictée");
+                    }
+                }
+                if root.meeting : LiveSection {
+                    title: @tr("Résumé");
+                    filling: true;
+                    Hint { text: @tr("Le résumé se construit pendant la conversation."); line-height-factor: LiveLines.small; }
+                }
+                if root.meeting : LiveSection {
+                    title: @tr("Décisions");
+                    trailing: 7px;
+                    Hint { text: @tr("Aucune décision pour l’instant."); line-height-factor: LiveLines.small; }
+                }
+                if root.meeting : LiveSection {
+                    title: @tr("Actions");
+                    Hint { text: @tr("Aucune action pour l’instant."); line-height-factor: LiveLines.small; }
+                }
+                if !root.meeting : LiveSection {
+                    title: @tr("Texte");
+                    filling: true;
+                    if !root.real : Body { text: "Bonjour à tous. On commence par le budget."; wrap: word-wrap; line-height-factor: LiveLines.body; }
+                    if root.real && (LiveCapture.committed != "" || LiveCapture.provisional != "") : Body {
+                        text: LiveCapture.committed + (LiveCapture.committed != "" && LiveCapture.provisional != "" ? " " : "") + LiveCapture.provisional;
+                        wrap: word-wrap;
+                        line-height-factor: LiveLines.body;
+                    }
+                    if root.real && LiveCapture.phase == "loading" : Hint { text: @tr("Chargement du modèle de transcription…"); line-height-factor: LiveLines.small; }
+                    if root.real && LiveCapture.phase == "transcribing" : Hint { text: @tr("Transcription en cours…"); line-height-factor: LiveLines.small; }
+                    if !(root.real ? LiveCapture.paused : root.paused) : SkeletonLines { }
+                    if (root.real ? LiveCapture.paused : root.paused) : Hint { text: @tr("En pause. Reprenez pour continuer la dictée."); line-height-factor: LiveLines.small; }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+#
+# Windows build environment of the speech engine, shared by CI and Release.
+# transcribe.cpp builds ggml's Vulkan backend from source: it needs the MSVC
+# environment, the Vulkan SDK (headers, loader, glslc for the shaders) and
+# Ninja. Every action is pinned to a commit.
+
+name: Windows build environment
+description: MSVC, Vulkan SDK and CMake settings for building transcribe.cpp on windows-latest
+
+runs:
+  using: composite
+  steps:
+    - name: MSVC environment (x64)
+      uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      with:
+        arch: x64
+
+    - name: Vulkan SDK
+      uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
+      with:
+        version: '1.4.341.1'
+        cache: false
+
+    - name: CMake settings
+      shell: pwsh
+      run: |
+        $ninja = Get-Command ninja.exe -ErrorAction SilentlyContinue
+        if (-not $ninja) { throw 'ninja.exe is not on PATH (it comes with the MSVC environment)' }
+        $settings = [ordered]@{
+          CMAKE_GENERATOR = 'Ninja'
+          CMAKE_MAKE_PROGRAM = $ninja.Source
+          CMAKE_TOOLCHAIN_FILE = (Join-Path $env:GITHUB_WORKSPACE 'packaging\windows\cmake-toolchain.cmake')
+          CMAKE_BUILD_PARALLEL_LEVEL = '2'
+          # The short-path junction is for deep local checkouts; the runner's
+          # workspace path is short already.
+          TRANSCRIBE_CPP_DISABLE_SHORT_JUNCTION = '1'
+        }
+        foreach ($entry in $settings.GetEnumerator()) {
+          "$($entry.Key)=$($entry.Value)" >> $env:GITHUB_ENV
+          Write-Host "$($entry.Key)=$($entry.Value)"
+        }
+        if (-not $env:VULKAN_SDK) { throw 'VULKAN_SDK is not set after the SDK install' }
+        Write-Host "VULKAN_SDK=$env:VULKAN_SDK"

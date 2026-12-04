@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// One row of a model table (React ModelTableSection): name, languages, size, then the
+// action column (download, progress, retry or delete). Every column has the same
+// width: a SettingsTable with fractions [0.312, 0.312, 0.313] and the default 0.063
+// rest; with `metrics`, Vitesse and Précision sit before the size: five × 0.187.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { RowLabel, Small, Caption } from "../munrel/atoms/text.slint";
+import { SpeechModelRow } from "models-data.slint";
+import { SettingsIconActionB } from "settings-kit-b.slint";
+import { SettingsTableRow } from "settings-kit.slint";
+
+// A leaderboard meter at the start of its cell (the picker's 5 bars, no
+// label), « — » when unrated: lined up under its header like the texts.
+component ModelMeter inherits Rectangle {
+    in property <int> value;
+    if root.value > 0 : HorizontalLayout {
+        alignment: start;
+        spacing: 3px;
+        for i in 5 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 3px;
+                height: 10px;
+                border-radius: 1.5px;
+                background: Theme.text-secondary;
+                opacity: i < root.value ? 0.8 : 0.15;
+            }
+        }
+    }
+    if root.value <= 0 : Small {
+        x: 0px;
+        width: parent.width;
+        height: parent.height;
+        text: "—";
+        color: Theme.text-hint;
+        horizontal-alignment: left;
+        vertical-alignment: center;
+    }
+}
+
+export component SettingsModelRow inherits SettingsTableRow {
+    in property <SpeechModelRow> model-row;
+    // The speech-model table: the Vitesse and Précision meters.
+    in property <bool> metrics;
+    // Every column the same width (the table header uses the same split).
+    property <float> column: root.metrics ? 0.187 : 0.312;
+    callback download();
+    callback remove();
+    // Same geometry as the SettingsTable header: cells meet without gaps.
+    gap: 0px;
+    inset-right: Theme.gap-inline;
+
+    // Each text fills its cell (a Text without geometry would be centred in it).
+    Rectangle {
+        min-width: 0px;
+        preferred-width: 0px;
+        horizontal-stretch: root.column;
+        RowLabel {
+            x: 0px;
+            width: parent.width - Theme.space-s;
+            height: parent.height;
+            text: root.model-row.name;
+            color: Theme.text-primary;
+            overflow: elide;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        min-width: 0px;
+        preferred-width: 0px;
+        horizontal-stretch: root.column;
+        Small {
+            x: 0px;
+            width: parent.width - Theme.space-s;
+            height: parent.height;
+            text: root.model-row.languages;
+            color: Theme.text-secondary;
+            overflow: elide;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+        }
+    }
+    if root.metrics : Rectangle {
+        min-width: 0px;
+        preferred-width: 0px;
+        horizontal-stretch: root.column;
+        ModelMeter { value: root.model-row.speed; }
+    }
+    if root.metrics : Rectangle {
+        min-width: 0px;
+        preferred-width: 0px;
+        horizontal-stretch: root.column;
+        ModelMeter { value: root.model-row.accuracy; }
+    }
+    Rectangle {
+        min-width: 0px;
+        preferred-width: 0px;
+        horizontal-stretch: root.column;
+        Small {
+            x: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: root.model-row.size;
+            color: Theme.text-secondary;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        min-width: 0px;
+        preferred-width: 0px;
+        horizontal-stretch: 0.063;
+        if root.model-row.state == "busy" : Caption {
+            x: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: root.model-row.percent + "%";
+            color: Theme.text-secondary;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        if root.model-row.state != "busy" : HorizontalLayout {
+            alignment: end;
+            if root.model-row.state == "available" : VerticalLayout {
+                alignment: center;
+                SettingsIconActionB { icon: Icons.download; label: @tr("Télécharger"); clicked => { root.download(); } }
+            }
+            if root.model-row.state == "failed" : VerticalLayout {
+                alignment: center;
+                SettingsIconActionB { icon: Icons.refresh; label: @tr("Réessayer"); clicked => { root.download(); } }
+            }
+            if root.model-row.state == "installed" && root.model-row.removable : VerticalLayout {
+                alignment: center;
+                SettingsIconActionB { icon: Icons.trash; label: @tr("Supprimer {}", root.model-row.name); danger: true; clicked => { root.remove(); } }
+            }
+        }
+    }
+}

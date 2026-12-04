@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings › À propos, first block, shared by Munrel and Munrel Dictate: the
+// « Version » row (version + build) and « Mises à jour » (check, then install
+// and restart; store builds say the store updates the app). Values come from
+// AboutState, filled by each app's Rust; the buttons leave through
+// `action(id, arg)`: app.check_for_update · app.install_update.
+import {
+    SettingsSection, SettingsRow, SettingsButton, SettingsStatus,
+} from "settings-kit.slint";
+import { StatusTextC, SpinnerLabelC } from "settings-kit-c.slint";
+import { AboutState } from "about-state.slint";
+
+// « Mises à jour »: state of munrel-updater + the one button that moves it on.
+export component AboutUpdateRow inherits SettingsRow {
+    callback action(string /* id */, string /* arg */);
+    property <string> phase: AboutState.update-state;
+    property <bool> busy: self.phase == "checking" || self.phase == "downloading"
+        || self.phase == "installing" || self.phase == "restarting";
+
+    label: @tr("Mises à jour");
+    description: self.phase == "available" && AboutState.update-notes != "" ? AboutState.update-notes
+        : AboutState.checked-at != "" && (self.phase == "up-to-date" || self.phase == "idle")
+            ? @tr("Dernière vérification : {}", AboutState.checked-at) : "";
+
+    if AboutState.distribution == "store" : StatusTextC { text: @tr("Mises à jour par le store"); }
+    if AboutState.distribution == "unsupported" : StatusTextC { text: @tr("Non disponible sur cette plateforme"); }
+    if AboutState.distribution == "direct" && root.busy : VerticalLayout {
+        alignment: center;
+        SpinnerLabelC {
+            text: root.phase == "checking" ? @tr("Vérification…")
+                : root.phase == "downloading"
+                    ? (AboutState.update-progress >= 0
+                        ? @tr("Téléchargement… {} %", Math.round(AboutState.update-progress * 100))
+                        : @tr("Téléchargement…"))
+                : root.phase == "installing" ? @tr("Installation…") : @tr("Redémarrage…");
+        }
+    }
+    if AboutState.distribution == "direct" && root.phase == "up-to-date" : SettingsStatus {
+        tone: "success";
+        text: @tr("À jour");
+    }
+    if AboutState.distribution == "direct" && root.phase == "available" : SettingsStatus {
+        tone: "warning";
+        text: @tr("Version {} disponible", AboutState.update-version);
+    }
+    if AboutState.distribution == "direct" && root.phase == "error" : SettingsStatus {
+        tone: "error";
+        text: @tr("Échec");
+    }
+    if AboutState.distribution == "direct" && !root.busy : VerticalLayout {
+        alignment: center;
+        SettingsButton {
+            text: root.phase == "available" ? @tr("Installer et redémarrer")
+                : root.phase == "error" ? @tr("Réessayer") : @tr("Vérifier");
+            clicked => {
+                if (root.phase == "available") {
+                    AboutState.update-state = "downloading";
+                    AboutState.update-progress = -1;
+                    root.action("app.install_update", "");
+                } else {
+                    AboutState.update-state = "checking";
+                    root.action("app.check_for_update", "");
+                }
+            }
+        }
+    }
+}
+
+// « Version » + « Mises à jour », one untitled section (the top of À propos).
+export component AboutVersionSection inherits SettingsSection {
+    callback action(string /* id */, string /* arg */);
+
+    SettingsRow {
+        label: @tr("Version");
+        description: AboutState.build;
+        StatusTextC { text: AboutState.version != "" ? AboutState.version : "—"; }
+    }
+    AboutUpdateRow {
+        action(id, arg) => { root.action(id, arg); }
+    }
+}

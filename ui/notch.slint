@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// The dictation notch window: the shared CaptureBar (the capture surface of
+// every Munrel app — same shape, hover, take controls, history chevron) in a
+// transparent, frameless frame pinned to the top centre of the screen by the
+// host (src/notch.rs). Only Dictate's idle controls are its own: « Dicter »
+// on the left, the dictations chevron on the right. Under the bar: the pasted
+// card or the recent dictations.
+// The frame never resizes during a take: outside the painted bar and card the
+// host lets the clicks through (macOS), so the window reports what it paints.
+// Rule: composition only; the host sets the phase and handles the callbacks.
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { CaptureBar, SurfaceControl } from "@munrel-first-run/secondary/capture-bar.slint";
+import { PastedCard } from "@munrel-first-run/secondary/dictation-notch.slint";
+import { StackEntry, StackCard } from "@munrel-first-run/secondary/stack-card.slint";
+
+export component NotchWindow inherits Window {
+    default-font-family: Theme.font;
+    // Take phases: idle | listening | hands-free | transcribing | cleaning |
+    // pasted | no-voice | cancelled.
+    in property <string> phase: "idle";
+    // The take is paused (⏸ pressed, or the pause shortcut).
+    in property <bool> paused;
+    // "notch" | "notch-lens" | "bubble" (the same bar, glued or floating).
+    in property <string> kind: "notch";
+    // false: nothing painted (the frame stays on screen, every click goes
+    // through it; macOS keeps it there so a take never has to show a window).
+    in property <bool> shown: true;
+    in property <int> elapsed;
+    in property <[StackEntry]> recent;
+    in-out property <bool> recent-open;
+    in property <string> pasted-title;
+    in property <string> pasted-details;
+    in property <string> pasted-link;
+    // The frame, set once by the host for its platform.
+    in property <length> frame-width: 380px;
+    in property <length> frame-height: 420px;
+    callback start();
+    callback pause();
+    callback stop();
+    callback cancel();
+    callback open-recent(int /* index */);
+    callback open-pasted();
+    callback open-pasted-link();
+    // The result line's copy button: the pasted text to the clipboard again.
+    callback copy-pasted();
+    // The bubble pressed outside its buttons: move the window by hand.
+    callback drag-window();
+
+    // Dictate's idle controls: « Dicter » on the left; the chevron is the bar's.
+    property <[SurfaceControl]> idle-left: [
+        { id: "dictate", icon: Icons.mic, label: @tr("Dicter"), solid: false, enabled: true },
+    ];
+    property <[SurfaceControl]> idle-right: [];
+
+    // ── The face, as Munrel's: folded at rest unless hovered or the
+    // history is open; a take always shows. ──
+    property <bool> recording: root.phase == "listening" || root.phase == "hands-free";
+    property <bool> hover-held;
+    property <bool> hovered: bar.hovered || below-touch.has-hover;
+    changed hovered => {
+        if (root.hovered) { root.hover-held = true; } else { leave.running = true; }
+    }
+    // HOVER_LEAVE_MS: the surface folds back 500 ms after the cursor left.
+    leave := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if (!root.hovered) { root.hover-held = false; }
+        }
+    }
+    property <bool> stack-visible: root.recent-open && root.phase == "idle" && root.recent.length > 0;
+    property <string> face: root.recording ? "recording"
+        : root.phase == "transcribing" || root.phase == "cleaning" ? "processing"
+        : root.phase == "pasted" ? "ended"
+        : root.phase == "no-voice" || root.phase == "cancelled" ? "notice"
+        : root.kind == "bubble" || root.hover-held || root.stack-visible ? "rest" : "strip";
+    property <bool> show-pasted: root.phase == "pasted" && bar.expanded;
+    property <bool> below-visible: root.show-pasted || root.stack-visible;
+    // A new take starts with the result line folded.
+    changed phase => {
+        if (root.phase != "pasted") {
+            bar.expanded = false;
+            bar.copied = false;
+        }
+    }
+
+    // What is painted (the host's click-through rectangles): the bar, centred
+    // at the top, and the card or stack under it.
+    out property <length> hit-bar-width: root.shown ? bar.hit-w : 0px;
+    out property <length> hit-bar-height: root.shown ? bar.hit-h : 0px;
+    out property <bool> hit-below: root.shown && root.below-visible;
+    out property <length> hit-below-top: bar.shape-h + 6px;
+    out property <length> hit-below-width: clamp(bar.shape-w, 300px, 360px);
+    out property <length> hit-below-height: below.preferred-height;
+
+    title: "Munrel Dictate";
+    no-frame: true;
+    always-on-top: true;
+    width: root.frame-width;
+    height: root.frame-height;
+    background: transparent;
+
+    bar := CaptureBar {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        visible: root.shown;
+        kind: root.kind;
+        face: root.face;
+        paused: root.paused;
+        elapsed: root.elapsed;
+        idle-left: root.idle-left;
+        idle-right: root.idle-right;
+        // Sized from its buttons only, as Munrel's (no fixed width).
+        hover: root.hover-held;
+        chevron-dictations: true;
+        chevron-enabled: root.recent.length > 0;
+        stack-open: root.stack-visible;
+        processing-text: root.phase == "cleaning" ? @tr("Scribe") : @tr("Transcription");
+        ready-text: @tr("Collé");
+        result-text: root.pasted-title;
+        notice-icon: root.phase == "no-voice" ? Icons.alert : Icons.close;
+        notice-color: root.phase == "no-voice" ? Theme.warning : Theme.notch-foreground-muted;
+        notice-text: root.phase == "no-voice" ? @tr("Aucune voix détectée") : @tr("Dictée annulée");
+        control(id) => {
+            if (id == "dictate") { root.start(); }
+        }
+        pause => { root.pause(); }
+        stop => { root.stop(); }
+        cancel => { root.cancel(); }
+        toggle-stack => { root.recent-open = !root.recent-open; }
+        copy => { root.copy-pasted(); }
+        drag => { root.drag-window(); }
+    }
+
+    // Under the bar: the pasted card (the result line unfolded), or the recent dictations.
+    below-touch := TouchArea {
+        x: (root.width - self.width) / 2;
+        y: bar.shape-h + 6px;
+        width: clamp(bar.shape-w, 300px, 360px);
+        height: root.below-visible ? below.preferred-height : 0px;
+        visible: root.shown && root.below-visible;
+
+        below := VerticalLayout {
+            spacing: 2px;
+            alignment: LayoutAlignment.start;
+
+            if root.show-pasted : PastedCard {
+                title: root.pasted-title;
+                details: root.pasted-details;
+                link: root.pasted-link;
+                open => { root.open-pasted(); }
+                open-link => { root.open-pasted-link(); }
+            }
+            if root.stack-visible : VerticalLayout {
+                spacing: 2px;
+                for item[i] in root.recent : StackCard {
+                    kind: item.kind;
+                    icon: Icons.mic;
+                    title: item.title;
+                    reply: item.reply;
+                    status: item.status;
+                    closable: false;
+                    open => { root.open-recent(i); }
+                }
+            }
+        }
+    }
+}

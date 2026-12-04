@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+#
+# Continuous integration for the public Munrel Dictate repository.
+# Nothing here needs a secret: a fork's push and every pull request run the
+# same checks, and none of them can reach a signing key.
+
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  spdx:
+    name: SPDX headers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every source file carries the dual-licence header
+        run: ./scripts/check-spdx-headers.sh
+      - name: Licence tooling tests (policy expressions, SPDX scope, notices in the packages)
+        run: bash scripts/tests/run.sh
+
+  rust:
+    name: fmt, clippy, test
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Models are runtime assets, not build inputs.
+          cache-on-failure: false
+
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: test
+        run: cargo test --locked
+
+  windows:
+    name: Windows build and test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # MSVC, Vulkan SDK (the speech engine's GPU backend) and CMake settings,
+      # shared with the release build.
+      - uses: ./.github/actions/windows-build-env
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: false
+
+      # A real build (engine, Vulkan shaders, link), not only a type check:
+      # the release job runs the same compiler on the same runner image.
+      - name: build
+        run: cargo build --all-targets --locked
+
+      - name: test
+        run: cargo test --locked
+
+  licences:
+    name: Licence policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Dependencies stay AGPL-compatible
+        run: ./scripts/check-license-policy.sh
+
+  metadata:
+    name: Manifest and packaging files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recommended model and VAD manifests are valid and pinned
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          for path in ("assets/models/default-model.json", "assets/models/vad-model.json"):
+              with open(path, encoding="utf-8") as fh:
+                  m = json.load(fh)
+              missing = [k for k in ("id", "file", "url", "sha256", "size_bytes", "license")
+                         if k not in m]
+              if missing:
+                  sys.exit(f"{path} is missing: {', '.join(missing)}")
+              if not re.fullmatch(r"[0-9a-f]{64}", str(m["sha256"])):
+                  sys.exit(f"{path}: sha256 is not a pinned 64-hex digest")
+              if not str(m["url"]).startswith("https://"):
+                  sys.exit(f"{path}: url must be https")
+              if int(m["size_bytes"]) <= 0:
+                  sys.exit(f"{path}: size_bytes must be positive")
+              print(f"pin ok: {m['file']} ({m['size_bytes']} bytes)")
+          PY
+
+      - name: Workflow files parse as YAML
+        run: |
+          ruby -ryaml -e '
+            Dir.glob(".github/workflows/*.yml").sort.each do |path|
+              YAML.load_file(path)
+              puts "ok: #{path}"
+            end
+          '
+
+  shell:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: bash -n on every script
+        run: |
+          status=0
+          while IFS= read -r script; do
+            echo "bash -n $script"
+            bash -n "$script" || status=1
+          done < <(find . -type f -name '*.sh' -not -path './target/*' -not -path './.git/*')
+          exit $status
+
+      - name: shellcheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          shellcheck --version
+          shellcheck --severity=warning -x scripts/*.sh
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "true"

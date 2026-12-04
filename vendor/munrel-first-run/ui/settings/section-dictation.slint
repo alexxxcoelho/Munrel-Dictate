@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings › Dictée (React DictationPage): recognition, speech models, audio devices and
+// the "Avancé" block (model unloading, filters, compute device, silence, sounds).
+// Rule: every value is a SettingsStore key of the real `echo` namespace, declared with
+// its real default in `init`; audio devices and their tests are ModelsData (src/backend/
+// audio_devices.rs: real input/output lists, 4 s microphone test, output click). Models
+// come from ModelsData (src/backend/downloads.rs: real STT catalogue + install state),
+// compute devices too (src/backend/compute_devices.rs: GPUs detected by ggml).
+// Layout choice: « Modèles vocaux » (download,
+// progress, delete) sits right under Reconnaissance, not inside « Avancé ».
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Small } from "../munrel/atoms/text.slint";
+import { Progress } from "../munrel/atoms/progress.slint";
+import { ModelsData } from "models-data.slint";
+import { SettingsModelRow } from "settings-model-row.slint";
+import { SettingsStore } from "settings-store.slint";
+import {
+    SettingsPage, SettingsSection, SettingsRow, SettingsValueSelect, SettingsButton,
+    SettingsDisclosure, SettingsTable,
+} from "settings-kit.slint";
+import {
+    SettingsValues, StoreToggleRow, StoreSelectRow, StoreNumberRow,
+} from "settings-bound.slint";
+
+// Device select bound to `key` + @tr("Test") button (Micro, Sortie). `values[0]` is "" =
+// the system default.
+component AudioDeviceRow inherits SettingsRow {
+    in property <string> key;
+    in property <string> test-icon;
+    in property <string> test-text: @tr("Test");
+    in property <[string]> values;
+    in property <[string]> devices;
+    callback test();
+
+    property <int> stored: SettingsValues.index-of(root.values, SettingsStore.get(root.key, SettingsStore.revision));
+    init => { select.current-index = root.stored; }
+    changed stored => { select.current-index = root.stored; }
+
+    VerticalLayout {
+        alignment: center;
+        select := SettingsValueSelect {
+            label: root.label;
+            options: root.devices;
+            changed-index(i) => { SettingsStore.set(root.key, root.values[i]); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        SettingsButton {
+            text: root.test-text;
+            icon: root.test-icon;
+            clicked => { root.test(); }
+        }
+    }
+}
+
+// « Modèle vocal » (React RecognitionSection): every catalogue model. An installed one
+// becomes `echo.active_model_id`; another one starts its download and the select stays
+// on the active model. The model being downloaded shows « Nom · n % » beside it.
+component SpeechModelSelectRow inherits SettingsRow {
+    property <int> stored: SettingsValues.index-of(ModelsData.select-ids,
+        SettingsStore.get("echo.active_model_id", SettingsStore.revision));
+    init => { select.current-index = root.stored; }
+    changed stored => { select.current-index = root.stored; }
+
+    if ModelsData.select-pending != "" : VerticalLayout {
+        alignment: center;
+        Small { text: ModelsData.select-pending; color: Theme.text-secondary; }
+    }
+    VerticalLayout {
+        alignment: center;
+        select := SettingsValueSelect {
+            label: root.label;
+            options: ModelsData.select-labels;
+            items: ModelsData.select-items;
+            details: true;
+            searchable: ModelsData.select-labels.length > 6;
+            placeholder: @tr("Aucun modèle installé");
+            changed-index(i) => {
+                if ModelsData.select-installed[i] {
+                    SettingsStore.set("echo.active_model_id", ModelsData.select-ids[i]);
+                } else {
+                    ModelsData.action("install_model", ModelsData.select-ids[i]);
+                    self.current-index = root.stored;
+                }
+            }
+        }
+    }
+}
+
+export component SettingsDictationSection inherits SettingsPage {
+    in-out property <bool> advanced-open;
+
+    init => {
+        ModelsData.audio("refresh_devices", "");
+        SettingsStore.declare("echo.active_model_id", "");
+        SettingsStore.declare("echo.default_language", "auto");
+        SettingsStore.declare("echo.default_audio_device", "");
+        SettingsStore.declare("echo.default_audio_output_device", "");
+        SettingsStore.declare("echo.audio_normalization", "speech");
+        SettingsStore.declare("echo.model_ttl_minutes", "60");
+        SettingsStore.declare("echo.stt_suppress_blank", "true");
+        SettingsStore.declare("echo.stt_suppress_non_speech_tokens", "true");
+        SettingsStore.declare("echo.stt_gpu_device", "auto");
+        SettingsStore.declare("echo.silence_trim_secs", "2");
+        SettingsStore.declare("echo.sound_effects_enabled", "true");
+    }
+
+    SettingsSection {
+        title: @tr("Reconnaissance");
+        SpeechModelSelectRow { label: @tr("Modèle vocal"); }
+        // No model restricts the list: the schema's languages (config_schema.rs).
+        StoreSelectRow {
+            label: @tr("Langue");
+            key: "echo.default_language";
+            searchable: true;
+            values: ["auto", "en", "fr", "es", "de", "it", "pt", "nl", "pl", "ru", "zh", "ja", "ko"];
+            options: [@tr("Détection automatique"), @tr("Anglais"), @tr("Français"), @tr("Espagnol"), @tr("Allemand"), @tr("Italien"), @tr("Portugais"),
+                @tr("Néerlandais"), @tr("Polonais"), @tr("Russe"), @tr("Chinois"), @tr("Japonais"), @tr("Coréen")];
+        }
+    }
+    SettingsTable {
+        title: @tr("Modèles vocaux");
+        columns: [@tr("Modèle"), @tr("Langue"), @tr("Vitesse"), @tr("Précision"), @tr("Taille")];
+        fractions: [0.187, 0.187, 0.187, 0.187, 0.187];
+        last-right: false;
+        empty-text: ModelsData.rows.length == 0 ? @tr("Aucun modèle disponible") : "";
+        // Every catalogue model, installed first (sorted by Rust); action: download,
+        // progress, retry or delete.
+        for row in ModelsData.rows : SettingsModelRow {
+            model-row: row;
+            metrics: true;
+            download => { ModelsData.action("install_model", row.id); }
+            remove => { ModelsData.action("remove_model", row.id); }
+        }
+    }
+    if ModelsData.status != "" : Small { text: ModelsData.status; color: Theme.text-secondary; wrap: word-wrap; }
+    SettingsSection {
+        title: @tr("Audio");
+        AudioDeviceRow {
+            label: @tr("Micro");
+            key: "echo.default_audio_device";
+            test-icon: Icons.mic;
+            test-text: ModelsData.mic-test == "recorded" ? @tr("Lire") : ModelsData.mic-test == "idle" ? @tr("Test") : @tr("Arrêter");
+            values: ModelsData.input-ids;
+            devices: ModelsData.input-names;
+            test => { ModelsData.audio("mic_test", SettingsStore.get("echo.default_audio_device", SettingsStore.revision)); }
+        }
+        SettingsRow {
+            label: @tr("Niveau");
+            VerticalLayout {
+                alignment: center;
+                Progress {
+                    width: 160px;
+                    progress: ModelsData.level;
+                }
+            }
+        }
+        AudioDeviceRow {
+            label: @tr("Sortie");
+            key: "echo.default_audio_output_device";
+            test-icon: Icons.headphones;
+            values: ModelsData.output-ids;
+            devices: ModelsData.output-names;
+            test => { ModelsData.audio("output_test", ""); }
+        }
+        StoreToggleRow {
+            label: @tr("Égaliser le niveau du micro");
+            key: "echo.audio_normalization";
+            on-value: "speech";
+            off-value: "off";
+        }
+        // As in Dictate: every other audible app is muted while the microphone records.
+        StoreToggleRow {
+            label: @tr("Couper le son des autres apps pendant la dictée");
+            key: "echo.mute_other_apps";
+        }
+    }
+    if ModelsData.audio-status != "" : Small { text: ModelsData.audio-status; color: Theme.text-secondary; wrap: word-wrap; }
+    SettingsDisclosure {
+        expanded <=> root.advanced-open;
+        SettingsSection {
+            StoreSelectRow {
+                label: @tr("Décharger le modèle après");
+                key: "echo.model_ttl_minutes";
+                values: ["0", "5", "10", "30", "60"];
+                options: [@tr("Immédiatement"), @tr("5 min"), @tr("10 min"), @tr("30 min"), @tr("60 min")];
+                placeholder: @tr("{} min", SettingsStore.get("echo.model_ttl_minutes", SettingsStore.revision));
+            }
+            StoreToggleRow { label: @tr("Ignorer les blancs"); key: "echo.stt_suppress_blank"; }
+            StoreToggleRow {
+                label: @tr("Filtrer ce qui n’est pas de la parole");
+                key: "echo.stt_suppress_non_speech_tokens";
+            }
+            StoreSelectRow {
+                label: @tr("Appareil de calcul");
+                key: "echo.stt_gpu_device";
+                // list_compute_devices: "auto", each detected GPU's index, "cpu".
+                values: ModelsData.compute-values;
+                options: ModelsData.compute-names;
+            }
+            StoreNumberRow {
+                label: @tr("Silence maximal conservé (s)");
+                key: "echo.silence_trim_secs";
+                minimum: 0;
+                maximum: 60;
+            }
+            StoreToggleRow { label: @tr("Sons"); key: "echo.sound_effects_enabled"; }
+        }
+    }
+}

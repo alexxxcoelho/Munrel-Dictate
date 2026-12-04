@@ -1,0 +1,39 @@
+{{! SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial }}
+{{! cargo-about template: plain-text third-party notices for the release bundle. }}
+MUNREL DICTATE — THIRD-PARTY LICENCES
+=====================================
+
+This file is generated from the Cargo dependency graph by
+`scripts/third-party-licenses.sh` (cargo-about). Do not edit it by hand.
+
+Munrel Dictate itself is licensed under AGPL-3.0-only, with an optional
+commercial licence (see LICENSE and COMMERCIAL.md in the application bundle).
+
+The components below are distributed with the application. Each entry lists the
+licence identifier and the crates that use it, followed by the licence text.
+
+Slint is used under its GPLv3 option, which is compatible with AGPL-3.0-only
+under GPLv3 section 13. A Slint commercial licence is an option for proprietary
+builds.
+
+==============================================================================
+COMPONENTS
+==============================================================================
+
+{{#each licenses}}
+------------------------------------------------------------------------------
+{{name}} ({{id}})
+------------------------------------------------------------------------------
+Used by:
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{text}}
+
+{{/each}}
+==============================================================================
+END OF THIRD-PARTY LICENCES
+==============================================================================
+
+Powered by Munrel — https://munrel.com

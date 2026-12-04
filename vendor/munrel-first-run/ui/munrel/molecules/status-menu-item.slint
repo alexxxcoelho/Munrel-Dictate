@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// One status bar entry, shared by Munrel's AppFrame and Munrel Dictate's
+// main window: a 12px label (+ its shortcut keys), and, when `menu` is not
+// empty, the dark ContextMenu centred above it (the host gives its size:
+// 8px + 32px per row + 28px per section caption). Without a menu a click
+// fires `clicked`; a menu choice fires `chosen(id)`.
+import { Theme } from "../tokens/theme.slint";
+import { MenuAction } from "../tokens/menu-action.slint";
+import { Small } from "../atoms/text.slint";
+import { Kbd } from "../atoms/kbd.slint";
+import { ContextMenu } from "context-menu.slint";
+
+export component StatusMenuItem inherits Rectangle {
+    in property <MenuAction> item;
+    in property <[MenuAction]> menu;
+    // The popup's inside cannot be measured from here: the host gives the size.
+    in property <length> menu-width: 200px;
+    in property <length> menu-height;
+    callback clicked();
+    callback chosen(string);
+
+    height: Theme.statusbar-height - 1px;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-small;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.item.label;
+    accessible-expandable: root.menu.length > 0;
+    accessible-action-default => { root.activate(); }
+
+    function activate() {
+        if (root.menu.length > 0) {
+            popup.show();
+        } else {
+            root.clicked();
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        // Measured: footer items are padded 10px, 5px between label and keys.
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 5px;
+        Small {
+            text: root.item.label;
+            color: touch.has-hover ? Theme.text-primary : Theme.text-tertiary;
+            vertical-alignment: center;
+        }
+        if root.item.shortcut.length > 0 : VerticalLayout {
+            alignment: center;
+            Kbd { keys: root.item.shortcut; strong: true; }
+        }
+    }
+
+    popup := PopupWindow {
+        x: (root.width - root.menu-width) / 2;
+        y: -root.menu-height - 7px;
+        ContextMenu {
+            outlined: false;
+            width: root.menu-width;
+            actions: root.menu;
+            activated(id) => {
+                popup.close();
+                root.chosen(id);
+            }
+        }
+    }
+}

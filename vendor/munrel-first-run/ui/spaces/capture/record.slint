@@ -1,0 +1,926 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Record page of one capture: header, version bar,
+// version meta, the transcript (timed turns or prose) and the audio player
+// docked underneath. No inspector: the whole width is the reading column's.
+// Rule: the page owns the player state; turns only report seeks.
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Icons } from "../../munrel/tokens/icons.slint";
+import { Icon } from "../../munrel/atoms/icon.slint";
+import { Label, Small, Caption, Mono, SerifTitle } from "../../munrel/atoms/text.slint";
+import { SmallButton } from "../../munrel/atoms/small-button.slint";
+import { IconButton } from "../../munrel/atoms/icon-button.slint";
+import { ItemSurface } from "../../munrel/atoms/item-surface.slint";
+import { Hairline } from "../../munrel/atoms/hairline.slint";
+import { VCenter } from "../../munrel/atoms/layout.slint";
+import { ScrollPage } from "../../munrel/organisms/page.slint";
+import { CaptureRecord, CaptureTurn, CaptureShare, CaptureColors, CaptureVersion, CaptureBackend } from "model.slint";
+import { PickerOption } from "../../munrel/molecules/picker.slint";
+import { RecordWaveform } from "waveform-data.slint";
+import { VoiceNote } from "../../munrel/molecules/voice-note.slint";
+import { Dot, RecordColumn, ShareChip, RecordToast, Clocks } from "parts.slint";
+import {
+    TypePill, VersionSplit, MoreButton, MenuLayer, VersionsMenu, MoreMenu, ApplyPicker,
+} from "menus.slint";
+import { TranscriptText, CaptureText } from "transcript-text.slint";
+import { CorrectionCard, SelectionBar } from "correction.slint";
+import { SkeletonLines } from "live.slint";
+import { KeepLockButton } from "keep-lock.slint";
+
+// « Message vocal envoyé à l’assistant · Ouvrir la conversation » above a chat voice message.
+export component AskLink inherits HorizontalLayout {
+    callback open();
+    padding-top: Theme.space-s;
+    padding-bottom: Theme.space-s;
+    spacing: Theme.space-s;
+    alignment: start;
+    VCenter { Icon { d: Icons.chat; size: 14px; color: Theme.text-secondary; } }
+    Small { text: @tr("Message vocal envoyé à l’assistant"); color: Theme.text-secondary; }
+    SmallButton { kind: "ghost"; text: @tr("Ouvrir la conversation"); clicked => { root.open(); } }
+}
+
+// Header meta line: the type pill then « 57 mots · 1:00 · aujourd’hui 09:30 · 2 intervenants ».
+export component MetaLine inherits HorizontalLayout {
+    in property <string> type;
+    in property <[string]> facts;
+    // After the facts (Slint cannot join two arrays): the timings.
+    in property <[string]> extra;
+    callback type-picked(string);
+    alignment: start;
+    spacing: Theme.space-s;
+    height: 24px;
+
+    TypePill {
+        type: root.type;
+        picked(kind) => { root.type-picked(kind); }
+    }
+    for fact[i] in root.facts : Small {
+        text: (i == 0 ? "" : "· ") + fact;
+    }
+    for fact in root.extra : Small {
+        text: "· " + fact;
+    }
+}
+
+// Title, meta line and the header actions (Demander à Munrel on a meeting, delete).
+export component RecordHeader inherits VerticalLayout {
+    in property <CaptureRecord> record;
+    // The shown type (the record's, or the one just picked in the type menu).
+    in property <string> type;
+    in property <bool> timed;
+    in property <length> avail;
+    // The page's open menu ("more" lights the ⋯).
+    in property <string> menu;
+    callback type-picked(string);
+    callback ask-munrel();
+    callback open-menu(string /* menu */, length, length, length);
+    padding-top: Theme.space-xl;
+
+    RecordColumn {
+        avail: root.avail;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-s;
+            alignment: start;
+            SerifTitle { text: root.record.title; }
+            MetaLine {
+                type: root.type;
+                facts: root.timed
+                    ? [@tr("{n} mot" | "{n} mots" % root.record.words), root.record.duration, root.record.when, @tr("{n} intervenant" | "{n} intervenants" % root.record.shares.length)]
+                    : [@tr("{n} mot" | "{n} mots" % root.record.words), root.record.duration, root.record.when];
+                extra: root.record.timings;
+                type-picked(kind) => { root.type-picked(kind); }
+            }
+        }
+        // Header actions hug the column's right edge (x≈1160 in the real app).
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            alignment: end;
+            spacing: Theme.space-xs;
+            VerticalLayout {
+                alignment: start;
+                if root.type == "meeting" && !root.record.ask : SmallButton {
+                    text: @tr("Demander à Munrel");
+                    icon: Icons.sparkles;
+                    clicked => { root.ask-munrel(); }
+                }
+            }
+            // One menu for the record itself: keep, re-transcribe, send, export, delete.
+            VerticalLayout {
+                alignment: start;
+                MoreButton {
+                    open: root.menu == "more";
+                    open-menu(l, b, r) => { root.open-menu("more", l, b, r); }
+                }
+            }
+        }
+    }
+}
+
+// The action bar: version split button on the left, Lancer ▾ and ⋯ on the right,
+// over a border-primary line. A chat voice message keeps ⋯ only.
+export component RecordBar inherits Rectangle {
+    in property <bool> ask;
+    in property <length> avail;
+    // The open menu of the page ("versions" | "run" | "more" lights its trigger).
+    in property <string> menu;
+    // The version on screen, the one « back » returns to ("": none), the count.
+    in property <string> version-label: @tr("Original");
+    in property <string> version-kind: "raw";
+    in property <string> previous-label;
+    in property <int> version-count: 1;
+    // « Appliquer »: every preset and workflow.
+    in property <[PickerOption]> run-options;
+    callback open-menu(string /* menu */, length, length, length);
+    callback back();
+    callback apply(string /* candidate id */);
+    height: 41px;
+
+    Hairline { edge: "bottom"; tone: "border"; }
+    RecordColumn {
+        avail: root.avail;
+        y: 0px;
+        height: 40px;
+        spacing: Theme.space-m;
+        if !root.ask : VerticalLayout {
+            alignment: end;
+            VersionSplit {
+                label: root.version-label;
+                kind: root.version-kind;
+                previous-label: root.previous-label;
+                count: root.version-count;
+                back => { root.back(); }
+                open: root.menu == "versions";
+                open-menu(l, b, r) => { root.open-menu("versions", l, b, r); }
+            }
+        }
+        if !root.ask : Rectangle { horizontal-stretch: 1; }
+        if !root.ask && !CaptureBackend.standalone : VerticalLayout {
+            alignment: end;
+            padding-bottom: Theme.gap-inline;
+            ApplyPicker {
+                items: root.run-options;
+                picked(id) => { root.apply(id); }
+            }
+        }
+        if root.ask : Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+// The line under the bar (.rec-vmeta): where the shown version comes from
+// (« Preset », « En cours… »), the shares and « Nommer les intervenants » on a
+// timed reading, then on the right the correction hint (a correctable version)
+// or « Relancer · Supprimer la version » (a run's output).
+export component VersionMeta inherits HorizontalLayout {
+    in property <string> meta;
+    in property <[CaptureShare]> shares;
+    in property <bool> timed;
+    in property <bool> meeting;
+    in property <bool> editable: true;
+    in property <bool> derived;
+    callback name-speakers();
+    callback rerun();
+    callback delete-version();
+    padding-top: Theme.space-l;
+    padding-bottom: Theme.space-xxs;
+    spacing: Theme.space-m;
+    height: 35px;
+
+    if root.meta != "" : Caption { text: root.meta; font-weight: 400; vertical-alignment: center; }
+    if root.timed : HorizontalLayout {
+        horizontal-stretch: 0;
+        spacing: Theme.space-m;
+        for share in root.shares : ShareChip { name: share.name; pct: share.pct; slot: share.slot; }
+    }
+    if root.timed && root.meeting : VCenter {
+        SmallButton { kind: "link"; text: @tr("Nommer les intervenants"); clicked => { root.name-speakers(); } }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    // Relancer / Supprimer la version live in the versions menu.
+}
+
+// One timed turn: the time (click = play from there), then « ● who » and its
+// text (the children: the page's correctable TranscriptText).
+export component TurnRow inherits HorizontalLayout {
+    in property <CaptureTurn> turn;
+    in property <bool> active;
+    callback seek(int);
+    padding-top: 11px;
+    padding-bottom: 11px;
+    spacing: 18px;
+
+    time := ItemSurface {
+        width: 56px;
+        background: transparent;
+        accessible-role: AccessibleRole.button;
+        accessible-label: @tr("Lire à partir de {}", root.turn.time);
+        clicked => { root.seek(root.turn.at); }
+        VerticalLayout {
+            alignment: start;
+            padding-top: Theme.space-xs;
+            Mono {
+                text: root.turn.time;
+                color: root.active || time.hovered ? Theme.accent-hover : Theme.text-disabled;
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        spacing: Theme.gap-inline;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 7px;
+            VCenter { Dot { tone: CaptureColors.slot-color(root.turn.slot); } }
+            Label { text: root.turn.who; color: Theme.text-primary; font-weight: 600; }
+        }
+        HorizontalLayout {
+            alignment: start;
+            @children
+        }
+    }
+}
+
+// The bar under the text: copy the version on screen in one click (plain text), or as
+// Markdown / with timecodes; always there, above the player.
+export component CopyBar inherits Rectangle {
+    in property <length> avail;
+    in property <bool> timed;
+    in property <string> label;
+    callback act(string);
+    height: 49px;
+    Hairline { edge: "top"; tone: "border"; }
+    RecordColumn {
+        avail: root.avail;
+        y: 1px;
+        height: 48px;
+        spacing: Theme.space-xs;
+        VCenter { Small { text: root.label; color: Theme.text-tertiary; overflow: elide; } }
+        Rectangle { horizontal-stretch: 1; }
+        VCenter {
+            SmallButton { kind: "ghost"; text: "Markdown"; clicked => { root.act("copy-markdown"); } }
+        }
+        if root.timed : VCenter {
+            SmallButton { kind: "ghost"; text: @tr("Avec horodatage"); clicked => { root.act("copy-timecodes"); } }
+        }
+        VCenter {
+            SmallButton { kind: "primary"; icon: Icons.copy; text: @tr("Copier"); clicked => { root.act("copy-plain"); } }
+        }
+    }
+}
+
+// The docked player: the VoiceNote pill (molecules/voice-note.slint): play / pause, the record's real waveform (RecordWaveform, read from its audio by
+// Rust), remaining time and speed. The page clock below drives the position and the
+// active turn; CaptureBackend.play / stop drive the real audio.
+export component RecordPlayer inherits Rectangle {
+    in property <length> avail;
+    in property <int> seconds;
+    // Real history: the record whose audio file Rust plays (the in-page clock
+    // keeps driving the position and the active turn).
+    in property <bool> real-audio;
+    in property <string> record-id;
+    in-out property <bool> playing;
+    in-out property <float> position;
+    in-out property <float> rate: 1;
+
+    // The pill's own height: the page sets the space around it.
+    height: 52px;
+
+    function sync-audio() {
+        if (!root.real-audio) { return; }
+        if (root.playing) {
+            CaptureBackend.play(root.record-id, root.position, root.rate);
+        } else {
+            CaptureBackend.stop();
+        }
+    }
+    changed playing => { root.sync-audio(); }
+    changed rate => { if (root.playing) { root.sync-audio(); } }
+
+    Timer {
+        interval: 250ms;
+        running: root.playing;
+        triggered => {
+            root.position = min(root.seconds * 1.0, root.position + 0.25 * root.rate);
+            if (root.position >= root.seconds) { root.playing = false; }
+        }
+    }
+
+    // Peaks of this record, as many bars as the track fits (asked again, settled, after
+    // a resize or another record).
+    property <string> wave-key: root.record-id + "#" + note.fitting-bars;
+    changed wave-key => { ask-wave.running = true; }
+    init => { ask-wave.running = true; }
+    ask-wave := Timer {
+        interval: 150ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if (root.real-audio && root.record-id != "") {
+                RecordWaveform.load(root.record-id, note.fitting-bars);
+            }
+        }
+    }
+
+    RecordColumn {
+        avail: root.avail;
+        y: 0px;
+        height: 52px;
+        spacing: 14px;
+
+        // Fixed 52px pill: the column centres it vertically.
+        note := VoiceNote {
+            horizontal-stretch: 1;
+            seconds: root.seconds;
+            peaks: RecordWaveform.record-id == root.record-id ? RecordWaveform.peaks : [];
+            label: @tr("Audio de l’enregistrement");
+            playing <=> root.playing;
+            position <=> root.position;
+            rate <=> root.rate;
+            seeked => { if (root.playing) { root.sync-audio(); } }
+        }
+    }
+}
+
+// The whole record page of `record`, sized to `avail` (the centre minus its 24px gutters).
+// Owns the player, the type picked in the type menu, the versions (Original +
+// what « Lancer » adds), the word corrections and the selection bar; all reset
+// when another record is shown. Dictation reads as prose, every other type as turns.
+export component RecordDetail inherits Rectangle {
+    in property <CaptureRecord> record;
+    in property <length> avail;
+    callback open-conversation();
+    callback delete();
+    callback action(string /* id */);
+    property <string> picked-type;
+    property <string> type: root.picked-type != "" ? root.picked-type : root.record.type;
+
+    // ── Versions ── index 0 is always the Original; runs are pushed after it.
+    property <[CaptureVersion]> versions: [
+        { id: "raw", label: @tr("Original"), kind: "raw", meta: "", blocks: root.record.paragraphs, pending: false },
+    ];
+    property <int> active: 0;
+    // The version the main part of the split button goes back to (-1: none).
+    property <int> previous: -1;
+    property <int> generated: 0;
+    property <int> runs: 0;
+    // The version a run is writing (-1: none).
+    property <int> running: -1;
+    property <CaptureVersion> shown: root.versions[root.active];
+    // The text blocks on screen: the shown version's own model, so a
+    // correction written here stays in that version.
+    property <[string]> blocks: root.record.paragraphs;
+    property <bool> derived: root.shown.kind != "raw";
+    // Every version is correctable word by word (the Original, a preset's or an
+    // LLM's output, a re-transcription), but a workflow run and an archived
+    // transcript (read-only copies).
+    property <bool> editable: !root.shown.pending
+        && root.shown.id.replace-all("archive-", "") == root.shown.id
+        && root.shown.id.replace-all("run-", "") == root.shown.id;
+    property <bool> timed: root.type != "dictation" && root.record.turns.length > 0 && !root.derived;
+
+    property <bool> playing;
+    property <float> position;
+    property <float> rate: 1;
+    // The toast an action leaves (« Original copié en texte brut »), cleared after 2.4 s.
+    property <string> toast;
+    // The open menu: "" | "type" | "versions" | "run" | "more", and where its
+    // trigger sits (page coordinates): left / right edges, bottom + 4px gap.
+    property <string> menu;
+    // Prose reads 16px on 28px lines; the
+    // factor is relative to Inter's natural line (1.21 em). Turns: 15px on 25.5px.
+    property <float> prose-lines: 1.445;
+    property <float> turn-lines: 1.40;
+    property <length> menu-left;
+    property <length> menu-right;
+    property <length> menu-top;
+
+    // ── Word correction awaiting confirmation (-1: none), page coordinates.
+    property <int> fix-block: -1;
+    property <int> fix-start;
+    property <int> fix-end;
+    property <string> fix-original;
+    property <string> fix-next;
+    property <length> fix-x;
+    property <length> fix-y;
+    // ── Selection bar (-1: none): the block, its byte range, the caret.
+    property <int> sel-block: -1;
+    property <int> sel-start;
+    property <int> sel-end;
+    property <length> sel-x;
+    property <length> sel-y;
+    // Requests to one TranscriptText (open a range in its field / copy its selection).
+    property <int> request-serial;
+    property <int> request-block: -1;
+    property <int> request-start;
+    property <int> request-end;
+    property <int> copy-serial;
+    property <int> copy-block: -1;
+
+    changed record => { root.reset(); }
+    // A real record arrives with its stored versions (Original first).
+    init => { if (root.record.versions.length > 0) { root.reset(); } }
+
+    function reset() {
+        root.run-busy = false;
+        root.picked-type = "";
+        root.playing = false;
+        root.position = 0;
+        root.rate = 1;
+        root.toast = "";
+        root.menu = "";
+        if (root.record.versions.length > 0) {
+            root.versions = root.record.versions;
+        } else {
+            root.versions = [
+                { id: "raw", label: @tr("Original"), kind: "raw", meta: "", blocks: root.record.paragraphs, pending: false },
+            ];
+        }
+        // Opens on the latest text; the split button's « back » returns to the Original.
+        root.active = root.record.latest > 0 && root.record.latest < root.versions.length ? root.record.latest : 0;
+        root.previous = root.active > 0 ? 0 : -1;
+        root.generated = root.versions.length - 1;
+        root.running = -1;
+        root.blocks = root.versions[root.active].blocks;
+        root.close-overlays();
+    }
+
+    function close-overlays() {
+        root.fix-block = -1;
+        root.sel-block = -1;
+    }
+
+    // ── Versions ──
+    function show(index: int) {
+        root.active = index;
+        root.blocks = root.versions[index].blocks;
+        root.close-overlays();
+    }
+    function select(index: int) {
+        if (index == root.active || root.versions[index].pending) { return; }
+        root.previous = root.active;
+        root.show(index);
+    }
+    function back() {
+        if (root.previous < 0) { return; }
+        let to = root.previous;
+        root.previous = root.active;
+        root.show(to);
+    }
+    function remove-version(index: int) {
+        if (index <= 0 || index >= root.versions.length) { return; }
+        if (CaptureBackend.real) {
+            CaptureBackend.act(root.record.id, "delete-version", root.versions[index].id);
+            return;
+        }
+        if (root.running == index) {
+            root.run-busy = false;
+            root.running = -1;
+        }
+        root.versions.remove(index);
+        root.generated -= 1;
+        root.previous = root.previous == index ? -1 : root.previous > index ? root.previous - 1 : root.previous;
+        if (root.active == index) {
+            root.previous = -1;
+            root.show(0);
+        } else if (root.active > index) {
+            root.active -= 1;
+        }
+    }
+    // « Lancer » (and « Relancer »): a generated version, pending until the run lands.
+    function run(kind: string) {
+        if (kind != "transform" || CaptureBackend.real) {
+            root.action("run-" + kind);
+            return;
+        }
+        root.runs += 1;
+        root.versions.push({ id: "run-" + root.runs, label: @tr("Transformation"), kind: "preset", meta: "", blocks: [], pending: true });
+        root.generated += 1;
+        root.running = root.versions.length - 1;
+        root.previous = root.active;
+        root.show(root.running);
+        root.run-busy = true;
+        root.action("run-transform");
+    }
+    function rerun() {
+        if (!root.derived) { return; }
+        if (CaptureBackend.real) {
+            CaptureBackend.act(root.record.id, "rerun", root.shown.id);
+            return;
+        }
+        root.running = root.active;
+        root.versions[root.active] = {
+            id: root.shown.id, label: root.shown.label, kind: root.shown.kind, meta: "", blocks: [], pending: true,
+        };
+        root.blocks = root.versions[root.active].blocks;
+        root.run-busy = true;
+    }
+    // Driven by a property: Timer.restart() never starts a stopped timer.
+    property <bool> run-busy;
+    Timer {
+        interval: 1600ms;
+        running: root.run-busy;
+        triggered => {
+            root.run-busy = false;
+            if (root.running < 0 || root.running >= root.versions.length) { return; }
+            root.versions[root.running] = {
+                id: root.versions[root.running].id,
+                label: root.versions[root.running].label,
+                kind: "preset",
+                meta: @tr("Preset"),
+                blocks: root.record.processed,
+                pending: false,
+            };
+            if (root.active == root.running) { root.blocks = root.versions[root.running].blocks; }
+            root.running = -1;
+        }
+    }
+
+    // ── Corrections ── whole-word count and replace over every block (host side).
+    pure function count-all(word: string) -> int {
+        return CaptureText.count-all(root.blocks, word);
+    }
+    function apply-fix(scope: string, always: bool) {
+        let count = root.count-all(root.fix-original);
+        // Real history: the stored text is rewritten first (same block / offsets).
+        if (CaptureBackend.real) {
+            CaptureBackend.fix-word(root.record.id, root.shown.id, root.fix-block, root.fix-start, root.fix-end,
+                root.fix-original, root.fix-next, scope, always);
+        }
+        if (scope == "everywhere" && count >= 2) {
+            CaptureText.replace-all(root.blocks, root.fix-original, root.fix-next);
+        } else {
+            root.blocks[root.fix-block] = CaptureText.splice(root.blocks[root.fix-block], root.fix-start, root.fix-end, root.fix-next);
+        }
+        let message = scope == "everywhere" && count >= 2 ? @tr("{n} occurrence corrigée" | "{n} occurrences corrigées" % count) : @tr("Corrigé");
+        root.toast = always ? @tr("{} · désormais toujours", message) : message;
+        root.fix-block = -1;
+    }
+
+    function open-menu(id: string, left: length, bottom: length, right: length) {
+        root.close-overlays();
+        root.menu-left = left - root.absolute-position.x;
+        root.menu-right = right - root.absolute-position.x;
+        root.menu-top = bottom - root.absolute-position.y + Theme.space-xs;
+        root.menu = id;
+    }
+    // Menu x: aligned on the trigger's left (start) or right (end) edge,
+    // kept 8px inside the page (the dropdowns' collision padding).
+    pure function menu-x(w: length, at-end: bool) -> length {
+        return max(Theme.space-s, min(root.width - w - Theme.space-s, at-end ? root.menu-right - w : root.menu-left));
+    }
+    pure function menu-y(h: length) -> length {
+        return max(0px, min(root.menu-top, root.height - h - Theme.space-s));
+    }
+
+    // Copy / export / send rows answer with the real app's toast; every id is reported.
+    function act(id: string) {
+        // Real history: copies / exports read the stored version (Rust answers with the toast).
+        if (CaptureBackend.real && id != "retranscribe" && id != "name-speakers") {
+            CaptureBackend.act(root.record.id, id, root.shown.id);
+            return;
+        }
+        root.toast = id == "copy-plain" ? @tr("{} copié en texte brut", root.shown.label)
+            : id == "copy-markdown" ? @tr("{} copié en Markdown", root.shown.label)
+            : id == "copy-timecodes" ? @tr("Copié avec horodatage")
+            : id == "export-md" ? @tr("{} exporté en .md", root.shown.label)
+            : id == "export-txt" ? @tr("{} exporté en .txt", root.shown.label)
+            : id == "export-pdf" ? @tr("{} exporté en .pdf", root.shown.label)
+            : id == "export-docx" ? @tr("{} exporté en .docx", root.shown.label)
+            : id == "export-srt" ? @tr("{} exporté en .srt", root.shown.label)
+            : id == "export-audio" ? @tr("Export audio terminé")
+            : id == "send-to-work" ? @tr("Page créée dans Work · Inbox")
+            : root.toast;
+        root.action(id);
+    }
+
+    Timer {
+        interval: 2400ms;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+
+    VerticalLayout {
+        if root.record.ask : AskLink { open => { root.open-conversation(); } }
+        RecordHeader {
+            record: root.record;
+            type: root.type;
+            timed: root.timed;
+            avail: root.avail;
+            type-picked(kind) => {
+                root.picked-type = kind;
+                if (CaptureBackend.real) { CaptureBackend.set-type(root.record.id, kind); }
+            }
+            ask-munrel => { root.action("ask-munrel"); }
+            menu: root.menu;
+            open-menu(id, l, b, r) => { root.open-menu(id, l, b, r); }
+        }
+        Rectangle { height: 18px; }
+        RecordBar {
+            ask: root.record.ask;
+            avail: root.avail;
+            menu: root.menu;
+            version-label: root.shown.label;
+            version-kind: root.shown.kind;
+            previous-label: root.previous >= 0 ? root.versions[root.previous].label : "";
+            version-count: root.versions.length - (root.running >= 0 ? 1 : 0);
+            open-menu(id, l, b, r) => { root.open-menu(id, l, b, r); }
+            back => { root.back(); }
+            run-options: CaptureBackend.run-options;
+            apply(id) => {
+                if (CaptureBackend.real) {
+                    CaptureBackend.run(root.record.id, id, root.shown.id);
+                } else {
+                    root.run("transform");
+                }
+            }
+        }
+
+        // The player sits under the version bar, centred in the column (where
+        // the correction hint was): no docked bar at the bottom any more.
+        // The same 14 px above the player as between it and the text below.
+        if root.record.has-audio : VerticalLayout {
+            padding-top: 14px;
+            RecordPlayer {
+                avail: root.avail;
+                seconds: root.record.seconds;
+                real-audio: CaptureBackend.real;
+                record-id: root.record.id;
+                playing <=> root.playing;
+                position <=> root.position;
+                rate <=> root.rate;
+            }
+        }
+        ScrollPage {
+            layout: "flush";
+            vertical-stretch: 1;
+            RecordColumn {
+                avail: root.avail;
+                VerticalLayout {
+                    alignment: start;
+                    // Only when it has something to say: an empty line would
+                    // push the text away from the player.
+                    if root.shown.pending || root.shown.meta != "" || root.timed : VersionMeta {
+                        meta: root.shown.pending ? @tr("En cours…") : root.shown.meta;
+                        shares: root.record.shares;
+                        timed: root.timed;
+                        meeting: root.type == "meeting";
+                        editable: root.editable;
+                        derived: root.derived && !root.shown.pending;
+                        name-speakers => { root.action("name-speakers"); }
+                        rerun => { root.rerun(); }
+                        delete-version => { root.remove-version(root.active); }
+                    }
+                    // A run writing the version: the five pulsing lines (.rec-skel).
+                    if root.shown.pending : SkeletonLines {
+                        padding-top: 22px;
+                        padding-bottom: 22px;
+                        spacing: Theme.space-m;
+                        widths: [92, 78, 85, 60, 70];
+                    }
+                    if root.timed && !root.shown.pending : VerticalLayout {
+                        padding-top: Theme.space-s;
+                        padding-bottom: 4px;
+                        for turn[i] in root.record.turns : trow := TurnRow {
+                            property <bool> on: root.position > 0
+                                && root.position >= turn.at
+                                && (i == root.record.turns.length - 1 || root.position < root.record.turns[i + 1].at);
+                            turn: turn;
+                            active: self.on;
+                            seek(at) => {
+                                root.position = at;
+                                if (root.playing && CaptureBackend.real) {
+                                    CaptureBackend.play(root.record.id, root.position, root.rate);
+                                }
+                                root.playing = true;
+                            }
+                            TranscriptText {
+                                text: root.blocks[i];
+                                block: i;
+                                max-width: 612px;
+                                horizontal-stretch: 1;
+                                font-size: 15px;
+                                line-height-factor: root.turn-lines;
+                                text-color: trow.on ? Theme.text-primary : Theme.text-secondary;
+                                editable: root.editable;
+                                pending: root.fix-block == i;
+                                request-serial: root.request-serial;
+                                request-block: root.request-block;
+                                request-start: root.request-start;
+                                request-end: root.request-end;
+                                copy-serial: root.copy-serial;
+                                copy-block: root.copy-block;
+                                corrected(b, s, e, original, next, x, y) => { root.open-fix(b, s, e, original, next, x, y); }
+                                selected(b, s, e, x, y) => { root.open-selection(b, s, e, x, y); }
+                                unselected(b) => { if (root.sel-block == b) { root.sel-block = -1; } }
+                                copied => { root.toast = @tr("Sélection copiée"); }
+                            }
+                        }
+                    }
+                    // Prose: the dictation paragraphs, the turns' text once a timed
+                    // record is switched to « Dictée », or a run's output.
+                    // A generated version: one text, selectable from end to end.
+                    // Prose spans the player's width; the copy button closes the
+                    // last line, at its right end.
+                    if !root.timed && !root.shown.pending && root.derived && root.shown.whole != "" : HorizontalLayout {
+                        padding-top: 14px;
+                        padding-bottom: 4px;
+                        spacing: Theme.space-s;
+                        TranscriptText {
+                            text: root.shown.whole;
+                            block: 0;
+                            horizontal-stretch: 1;
+                            font-size: 16px;
+                            line-height-factor: root.prose-lines;
+                            editable: root.editable;
+                            pending: root.fix-block == 0;
+                            request-serial: root.request-serial;
+                            request-block: root.request-block;
+                            request-start: root.request-start;
+                            request-end: root.request-end;
+                            copy-serial: root.copy-serial;
+                            copy-block: root.copy-block;
+                            corrected(b, s, e, original, next, x, y) => { root.open-fix(b, s, e, original, next, x, y); }
+                            selected(b, s, e, x, y) => { root.open-selection(b, s, e, x, y); }
+                            unselected(b) => { if (root.sel-block == b) { root.sel-block = -1; } }
+                            copied => { root.toast = @tr("Sélection copiée"); }
+                        }
+                        if !root.record.ask : VerticalLayout {
+                            alignment: end;
+                            horizontal-stretch: 0;
+                            IconButton {
+                                icon: Icons.copy;
+                                label: @tr("Copier");
+                                clicked => { root.act("copy-plain"); }
+                            }
+                        }
+                    }
+                    if !root.timed && !root.shown.pending && !(root.derived && root.shown.whole != "") : VerticalLayout {
+                        padding-top: 14px;
+                        padding-bottom: 4px;
+                        spacing: 17px;
+                        for paragraph[i] in root.blocks : HorizontalLayout {
+                            spacing: Theme.space-s;
+                            TranscriptText {
+                                text: paragraph;
+                                block: i;
+                                horizontal-stretch: 1;
+                                font-size: 16px;
+                                line-height-factor: root.prose-lines;
+                                editable: root.editable;
+                                pending: root.fix-block == i;
+                                request-serial: root.request-serial;
+                                request-block: root.request-block;
+                                request-start: root.request-start;
+                                request-end: root.request-end;
+                                copy-serial: root.copy-serial;
+                                copy-block: root.copy-block;
+                                corrected(b, s, e, original, next, x, y) => { root.open-fix(b, s, e, original, next, x, y); }
+                                selected(b, s, e, x, y) => { root.open-selection(b, s, e, x, y); }
+                                unselected(b) => { if (root.sel-block == b) { root.sel-block = -1; } }
+                                copied => { root.toast = @tr("Sélection copiée"); }
+                            }
+                            // The last paragraph ends with the copy button; the
+                            // others keep the same right margin, so every line
+                            // wraps at the same width.
+                            if !root.record.ask : VerticalLayout {
+                                alignment: end;
+                                horizontal-stretch: 0;
+                                IconButton {
+                                    // Hidden but still laid out (Slint keeps its room).
+                                    visible: i == root.blocks.length - 1;
+                                    icon: Icons.copy;
+                                    label: @tr("Copier");
+                                    clicked => { root.act("copy-plain"); }
+                                }
+                            }
+                        }
+                    }
+                    if !root.timed && !root.shown.pending : Rectangle { height: 56px; }
+                    // Timed turns: copy the version shown (plain text) under them.
+                    if root.timed && !root.shown.pending && !root.record.ask : HorizontalLayout {
+                        alignment: end;
+                        padding-bottom: 56px;
+                        IconButton {
+                            icon: Icons.copy;
+                            label: @tr("Copier");
+                            clicked => { root.act("copy-plain"); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function open-fix(b: int, s: int, e: int, original: string, next: string, x: length, y: length) {
+        root.sel-block = -1;
+        root.fix-block = b;
+        root.fix-start = s;
+        root.fix-end = e;
+        root.fix-original = original;
+        root.fix-next = next;
+        root.fix-x = x - root.absolute-position.x;
+        root.fix-y = y - root.absolute-position.y;
+    }
+    function open-selection(b: int, s: int, e: int, x: length, y: length) {
+        if (root.fix-block >= 0) { return; }
+        root.sel-block = b;
+        root.sel-start = s;
+        root.sel-end = e;
+        root.sel-x = x - root.absolute-position.x;
+        root.sel-y = y - root.absolute-position.y;
+    }
+    // « Corriger » on a selection: the words it touches open in the field.
+    function correct-selection() {
+        let text = root.blocks[root.sel-block];
+        root.request-block = root.sel-block;
+        root.request-start = CaptureText.word-start(text, root.sel-start);
+        root.request-end = CaptureText.word-end(text, max(root.sel-start, root.sel-end - 1));
+        root.sel-block = -1;
+        root.request-serial += 1;
+    }
+
+    if root.toast != "" : RecordToast {
+        text: root.toast;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - (root.record.has-audio ? 72px : Theme.space-l);
+    }
+
+    // Above the selection, centred on its end (the caret), 6px gap; non-modal.
+    if root.sel-block >= 0 && root.menu == "" : SelectionBar {
+        x: max(Theme.space-s, min(root.width - self.width - Theme.space-s, root.sel-x - self.width / 2));
+        y: max(0px, root.sel-y - self.height - 6px);
+        can-correct: root.editable;
+        ask => {
+            root.sel-block = -1;
+            root.action("ask-selection");
+        }
+        correct => { root.correct-selection(); }
+        copy => {
+            root.copy-block = root.sel-block;
+            root.sel-block = -1;
+            root.copy-serial += 1;
+        }
+    }
+
+    // Under the corrected word, 8px gap (flips above when the page ends).
+    if root.fix-block >= 0 : CorrectionCard {
+        x: max(Theme.space-s, min(root.width - self.width - Theme.space-s, root.fix-x));
+        y: root.fix-y + 8px + self.height > root.height ? max(0px, root.fix-y - self.height - 40px) : root.fix-y + 8px;
+        original: root.fix-original;
+        next: root.fix-next;
+        count: root.count-all(root.fix-original);
+        apply(scope, always) => { root.apply-fix(scope, always); }
+        cancel => { root.fix-block = -1; }
+    }
+
+    // Last: the open menu draws above the page and the toast.
+    if root.menu != "" : MenuLayer {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        dismiss => { root.menu = ""; }
+
+        if root.menu == "versions" : VersionsMenu {
+            x: root.menu-x(self.width, false);
+            y: root.menu-y(self.height);
+            height: self.preferred-height;
+            versions: root.versions;
+            active: root.active;
+            previous: root.previous;
+            generated: root.generated;
+            picked(index) => {
+                root.menu = "";
+                root.select(index);
+            }
+            back => {
+                root.menu = "";
+                root.back();
+            }
+            remove(index) => {
+                root.menu = "";
+                root.remove-version(index);
+            }
+            real: CaptureBackend.real;
+            rerun => {
+                root.menu = "";
+                root.rerun();
+            }
+        }
+        if root.menu == "more" : MoreMenu {
+            x: root.menu-x(self.width, true);
+            y: root.menu-y(self.height);
+            height: self.preferred-height;
+            meeting: root.type == "meeting";
+            timed: root.timed;
+            has-audio: root.record.has-audio && !root.record.ask;
+            record-id: root.record.id;
+            record-type: root.type;
+            action(id) => {
+                root.menu = "";
+                if (id == "delete") { root.delete(); } else { root.act(id); }
+            }
+        }
+    }
+}

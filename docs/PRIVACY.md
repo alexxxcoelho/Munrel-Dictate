@@ -1,0 +1,214 @@
+# Privacy
+
+Munrel Dictate v0.1.0 is released for macOS only; the paths and system
+services below are the macOS ones.
+
+**Munrel Dictate is offline by default.** Everything it does with your voice
+happens on your machine. This document says exactly what is stored, what can
+leave the device, and what never does.
+
+Last updated: 2026-12. If this file and the application disagree, the more
+conservative statement wins and the file is a bug — please report it.
+
+## 1. What never leaves your device
+
+- **Audio.** Your microphone stream is written to memory while you dictate,
+  then kept with the dictation in your history (a FLAC file per dictation) so
+  you can listen to it again. It is never uploaded. Deleting a dictation
+  deletes its audio.
+- **Transcripts and cleaned-up text.** They are produced locally and pasted
+  locally.
+- **Dictation history.** Stored locally in your account's Munrel history,
+  `~/.munrel/users/<account id>/capture/` (`history.db` and `recordings/`).
+  The other Munrel apps of the same
+  account on this machine read it too. Each entry keeps the recognised text,
+  the cleaned text, the app it was pasted into and how long the paste took.
+  Your dictionary of word replacements (`word_replacements.json`) sits beside
+  it and is shared the same way.
+- **Model files.** Downloaded once, stored locally, run locally. Catalogue
+  models live under `~/.munrel/_system/models` (shared with the rest of Munrel,
+  so an existing model is not downloaded twice). No speech model ships with
+  the application: the first one is installed during the onboarding.
+- **Settings.** `~/.munrel-dictate/settings.json`.
+- **Your account session**: its tokens in the macOS Keychain (if the secret store is unavailable, an owner-only file,
+  mode `0600`, and the app says so), removed when you sign out.
+- **Which catalogue models you browsed**: `catalog-cache.json`, a local cache.
+
+There is **no transcript sync, no cloud history, no remote backup, and no
+account-side copy of anything you dictate.** Deleting the folders above
+deletes everything Munrel Dictate knows about you.
+
+## 2. The four things that can leave the device
+
+Each of these follows an action of yours: signing in, a download, a check you
+asked for or turned on, a switch you turned on. Apart from the account's
+session check at launch, none of them runs in the background or "for your
+convenience".
+
+### 2.1 Account creation or login
+
+A free Munrel account is required: the first launch asks you to create one or
+to sign in. The app then contacts Munrel's gateway over HTTPS and stores the
+resulting session tokens locally. While you are signed in, it checks the
+session once at each launch (and renews it when it expires); signing out
+revokes it on the server. Data sent: your email address and the
+credentials you enter (or the provider's sign-in, if you use Google, Apple or
+GitHub). Your audio and your text are never sent; dictation itself never needs
+the network.
+
+### 2.2 Catalogue model download
+
+Downloading a model from the catalogue requires an account. The app asks the
+gateway for the model's metadata and a download URL, then fetches the file from
+the model host. Data sent: your account session, the model identifier, your
+platform. No audio, no text, no history. The file's SHA-256 is verified before
+use; a mismatch aborts the install.
+
+### 2.3 Checking for updates
+
+The app looks for a new version only when you ask (*Vérifier les mises à jour*
+in Settings), or at launch at most once a day **if you turned on the automatic
+check** in Settings. It is off by default. A check downloads one small public
+file, `latest.json`, from the newest release on GitHub
+(`https://github.com/alexxxcoelho/Munrel-Dictate/releases`). Data sent: what any
+download sends (your IP address, to GitHub) and the app's version in the user
+agent. No account, no identifier, no audio, no text.
+
+An update is downloaded only after you confirm it, and installed only if its
+signature matches the key built into the app; an unsigned or wrongly signed
+file is discarded before it touches the disk.
+
+### 2.4 Opt-in telemetry
+
+Telemetry is **disabled by default**. It is enabled only by a switch in
+Settings that is off until you turn it on, and it can be turned off again at any
+time; turning it off stops all sending immediately **and erases the install
+identifier** from your settings. The SDK is **not initialised** while the switch
+is off — no third-party analytics code runs, no identifier is generated, no
+request is made.
+
+When enabled, events go to **PostHog EU** (`https://eu.i.posthog.com`). Data
+residency is the EU region.
+
+## 3. Telemetry: exactly what is sent
+
+The app sends at most **four** events, and only while the switch is on:
+
+| Event | When | Its own properties |
+|---|---|---|
+| `capture_dictation_completed` | a dictation finished | `scribe_cleanup`, `language`, `model_family`, `duration_bucket`, `success` |
+| `dictate_upsell_clicked` | you clicked *Passer à Munrel* / *Découvrir* | `surface` (`popover` or `dashboard`) |
+| `dictate_upsell_dismissed` | you closed the *Passer à Munrel* card | none |
+| `dictate_update_installed` | first launch after an update | `from_version` |
+
+Every event also carries `$lib`, `app`, `app_version` and `os`. The complete
+payload of the dictation event is:
+
+```json
+{
+  "api_key": "<build-time PostHog project key>",
+  "event": "capture_dictation_completed",
+  "distinct_id": "<random install id, generated when you opt in>",
+  "timestamp": "<RFC 3339>",
+  "properties": {
+    "$lib": "munrel-dictate",
+    "app": "dictate",
+    "app_version": "0.1.0",
+    "os": "macos",
+    "scribe_cleanup": true,
+    "language": "fr",
+    "model_family": "Whisper",
+    "duration_bucket": "0-5s | 5-30s | 30s-2m | 2m+",
+    "success": true
+  }
+}
+```
+
+That is the whole schema. There is no other event, no screen view, no person
+profile, no session recording, no autocapture. The install id is not linked to
+your account: it is created locally when you enable the switch, is a random
+UUID, and is erased when you turn the switch off. If no PostHog key was
+compiled into the build you are running, the switch is disabled and the app can
+send nothing at all.
+
+The following are **never** collected, at any setting:
+
+- audio, raw or compressed, or any part of it;
+- transcripts, cleaned text, clipboard content, or text you dictated;
+- keystrokes, or the contents of the window you dictated into;
+- file paths, window titles, application names you used;
+- contacts, calendar, email, or any other account data;
+- precise location, IP-derived or otherwise. No geolocation lookup is performed.
+
+**Identity.** Telemetry is keyed to a random install identifier generated on
+your machine when you enable the switch, plus the events above. It is not
+tied to your Munrel account. Turning the switch off
+erases it (as does deleting `~/.munrel-dictate/`); a later opt-in creates a new,
+unrelated one.
+
+**Retention.** At PostHog EU, events are retained for **12 months** and then
+deleted by the retention policy. Aggregated, non-personal counters (for example
+"how many launches this version had this week") may be kept longer.
+
+## 4. What Munrel's own servers see
+
+Your account is the only thing Munrel's servers know about you unless you
+enable telemetry. Your dictations never reach them.
+
+For your account: your email, a hashed password, the account's
+creation date, whether you separately consented to product news, and the
+model-download requests tied to it, for as long as the account exists. Deleting
+your account (email us) removes that record within 30 days, except for records
+we must keep for accounting or legal reasons.
+
+## 5. Local security
+
+- The data folder is created with your user's permissions only
+  (`0700`). Other local users cannot read it.
+- Session tokens are stored in the macOS Keychain (or, if it is unavailable,
+  in an owner-only file, mode `0600`), and are removed when you sign out.
+- **Accessibility permission (macOS)** is requested for exactly two operations:
+  registering the global shortcut and sending the paste keystroke to the app you
+  are dictating into. The app does not read the contents of other windows and
+  does not log them. Revoke it in System Settings → Privacy & Security →
+  Accessibility and dictation still works, but the global shortcut stops firing
+  when another app has focus.
+- Temporary audio is deleted when a dictation finishes. A take interrupted by a
+  crash can leave one recovery WAV in the system temporary folder; it is never
+  uploaded and can be deleted with the rest of the folder.
+
+## 6. Your rights
+
+Under the GDPR (EU/EEA) and the nLPD (Switzerland), you have the right to
+access, rectify, erase, restrict, port and object to the processing of your
+personal data, and to withdraw consent at any time.
+
+- **Telemetry consent**: withdraw in Settings, or by email. Withdrawal is
+  immediate and does not require a reason.
+- **Account data**: ask for deletion by email.
+- **Local data**: delete `~/.munrel-dictate/` and your account's folder under
+  `~/.munrel/users/`. On our side, only your account record remains (section 4).
+- **Complaint**: you may lodge a complaint with your supervisory authority (in
+  Switzerland, the FDPIC; in the EU, your national DPA).
+
+We answer requests within 30 days at hello@munrel.com.
+
+## 7. Children
+
+The app is not directed at children under 16 and we do not knowingly collect
+data from them.
+
+## 8. Changes
+
+A change to this policy that widens what leaves the device is a breaking change:
+it ships with a version bump that says so in the release notes, and any new
+telemetry category starts switched off. The history of this file is in the
+public repository (`docs/PRIVACY.md`) — you can read every past version.
+
+## 9. Contact
+
+- Privacy: hello@munrel.com
+- Security: `SECURITY.md`
+- Everything else: https://munrel.com
+
+Powered by Munrel — https://munrel.com

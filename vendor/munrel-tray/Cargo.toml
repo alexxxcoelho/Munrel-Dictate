@@ -1,0 +1,19 @@
+[package]
+name = "munrel-tray"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+description = "Menu bar / notification area icon and Dock visibility for a desktop app that keeps running without a window"
+
+[dependencies]
+
+# The status item and its menu. MIT OR Apache-2.0. Only the two desktop
+# targets the apps ship on: on Linux it would pull GTK for nothing.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tray-icon = { version = "0.27", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSImage"] }
+objc2-foundation = { version = "0.3", features = ["NSData"] }

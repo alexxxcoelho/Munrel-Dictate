@@ -1,0 +1,80 @@
+# NOTICE
+
+Munrel Dictate — Copyright (C) 2026 Munrel. All rights reserved except as
+expressly granted below.
+
+## Application code
+
+Licensed under the **GNU Affero General Public License, version 3 only**
+(`AGPL-3.0-only`), see `LICENSE`, with an optional commercial licence, see
+`COMMERCIAL.md`.
+
+## Attribution requirement — AGPL section 7(b)
+
+The "Powered by Munrel" attribution — visible in the application's About page,
+in the window's about panel, and in this repository's README — is an
+**additional term under section 7(b) of the AGPL**. It must remain visible in
+the About page of any modified version you distribute, together with a link to
+https://munrel.com. You may relocate it inside the About page, but you may not
+remove it or make it unreadable, and you may not imply that a modified version
+is an official Munrel release. The commercial licence carries the equivalent
+obligation.
+
+## Models
+
+Speech-recognition models keep their upstream licence; their attribution is
+required and reproduced here:
+
+- **Parakeet TDT 0.6B v3** (recommended model, installed from the catalogue) — by NVIDIA, licensed under **CC BY 4.0**.
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+- **Canary** models (optional download) — by NVIDIA, licensed under
+  **CC BY 4.0**. https://huggingface.co/nvidia
+- **Whisper** models (optional download) — © OpenAI, **MIT**.
+  https://github.com/openai/whisper
+
+Converted files (GGUF, ONNX) keep the licence of the model they come from.
+
+Bundled components:
+
+- **Silero VAD** v5 (bundled voice-activity detector, `silero_vad.onnx`) —
+  © Silero Team, **MIT**. https://github.com/snakers4/silero-vad
+- **llama.cpp** `llama-server` (bundled Scribe runtime, release b11617) —
+  © The ggml authors, **MIT**. https://github.com/ggml-org/llama.cpp
+  Its licence text ships next to the binary as `LICENSE-llama.cpp.txt`.
+
+The **Scribe** cleanup model (optional download) is distributed by Munrel under
+the Munrel Scribe Model Licence, `LICENSE-MODELS.md`: free through the official
+Munrel apps (including at work), for research and for personal use; a licence
+is required to integrate or redistribute it; attribution is required. Scribe is
+a fine-tune of **Qwen3-0.6B**, © 2024 Alibaba Cloud, licensed under the
+**Apache License 2.0** (https://huggingface.co/Qwen/Qwen3-0.6B).
+
+## Third-party components
+
+- **Slint** — UI toolkit, © SixtyFPS GmbH (Slint). Used under its
+  **GPL-3.0-only** option, which GPLv3 section 13 allows to combine with this
+  project's AGPL-3.0-only licence. A
+  commercial Slint licence is available and is an option for proprietary
+  builds. https://slint.dev
+- **llama.cpp / `llama-server`** (if bundled) — © The ggml authors, **MIT**.
+  https://github.com/ggml-org/llama.cpp
+- **transcribe.cpp** (inference engine behind `transcribe-cpp`, derived from
+  whisper.cpp) — © The transcribe.cpp and ggml authors, **MIT**.
+  https://github.com/handy-computer/transcribe.cpp
+- **Instrument Sans** — © The Instrument Sans Project Authors, **SIL Open Font
+  License 1.1**, see `vendor/munrel-first-run/assets/fonts/OFL-InstrumentSans.txt`.
+- **JetBrains Mono** — © The JetBrains Mono Project Authors, **SIL Open Font
+  License 1.1**, see `vendor/munrel-first-run/assets/fonts/OFL-JetBrainsMono.txt`.
+
+The complete list of direct dependencies with their licences is in
+`THIRD_PARTY_LICENSES.md`; the generated, build-accurate list shipped inside the
+application is `THIRD_PARTY_LICENSES.txt`.
+
+## Trademarks
+
+"Munrel", "Munrel Dictate" and "Scribe" are marks of Munrel.
+The AGPL grants you rights over the code, not over these names: a modified
+version must not present itself as an official Munrel build. See section 7 of
+the AGPL and, for the marks specifically, ask at hello@munrel.com.
+
+Powered by Munrel — https://munrel.com

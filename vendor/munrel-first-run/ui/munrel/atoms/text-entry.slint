@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// TextEntry: the editable text of TextField and TextArea, with its placeholder
+// laid over it while empty. Single-line (centred, elided) or multi-line (top, wrapped).
+import { Theme } from "../tokens/theme.slint";
+import { Body } from "text.slint";
+
+export component TextEntry inherits Rectangle {
+    in property <string> placeholder;
+    // Rotating placeholders (a new chat): each one slides up and fades out for the
+    // next, every few seconds, while the field is empty. Empty = `placeholder`.
+    in property <[string]> placeholders;
+    property <int> cycle;
+    property <bool> leaving;
+    property <bool> rotating: root.placeholders.length > 1 && input.text == "";
+    Timer {
+        interval: 3200ms;
+        running: root.rotating && !root.leaving;
+        triggered => { root.leaving = true; }
+    }
+    Timer {
+        interval: 280ms;
+        running: root.leaving;
+        triggered => {
+            root.cycle = Math.mod(root.cycle + 1, max(1, root.placeholders.length));
+            root.leaving = false;
+        }
+    }
+    in property <bool> multiline;
+    // Masked single-line input (API keys).
+    in property <bool> password;
+    in property <bool> enabled: true;
+    in property <length> text-size: Theme.font-body;
+    // Line pitch over the font's natural line (1 = natural; chat prompt: 1.343).
+    in property <float> line-height-factor: 1;
+    // Accessible label of the input.
+    in property <string> label;
+    in-out property <string> text;
+    out property <bool> has-focus: input.has-focus;
+    // Height the text needs at the current width (auto-growing composers).
+    out property <length> content-height: input.preferred-height;
+    // Height the placeholder needs at the current width (a multi-line
+    // placeholder that wraps makes the composer taller while empty).
+    out property <length> placeholder-height: hint.preferred-height;
+    callback accepted(string);
+    callback edited(string);
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    horizontal-stretch: 1;
+    // One line's pitch (the caret's height), to keep it fully in view.
+    property <length> caret-line: root.text-size * root.line-height-factor * 1.25;
+    // Single-line: at least one line tall. Its children are sized in % (the
+    // Flickable), so without this the entry has no height of its own, and a
+    // layout that centres it (FieldContent: every TextField, the rails'
+    // search) gives it 0 px: the placeholder still draws, nothing takes the
+    // click.
+    min-height: root.multiline ? 0px : root.caret-line;
+
+    hint := Body {
+        width: 100%;
+        height: 100%;
+        y: root.leaving ? -8px : 0px;
+        opacity: root.leaving ? 0 : 1;
+        animate y, opacity { duration: 260ms; easing: ease-in-out; }
+        visible: input.text == "";
+        text: root.placeholders.length > 0 ? root.placeholders[Math.mod(root.cycle, root.placeholders.length)] : root.placeholder;
+        color: Theme.text-hint;
+        font-size: root.text-size;
+        line-height-factor: root.line-height-factor;
+        vertical-alignment: root.multiline ? TextVerticalAlignment.top : TextVerticalAlignment.center;
+        wrap: root.multiline ? TextWrap.word-wrap : TextWrap.no-wrap;
+        overflow: elide;
+    }
+    // A long text (a pasted prompt) scrolls inside the field: wheel / trackpad,
+    // and the caret is kept in view while typing or moving through it. No drag
+    // pan, so a drag still selects text.
+    flick := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: input.height;
+        mouse-drag-pan-enabled: false;
+        input := TextInput {
+            width: flick.width;
+            // Multi-line: as tall as its text (the flickable scrolls it);
+            // single-line: the field's height.
+            height: root.multiline ? max(flick.height, self.preferred-height) : flick.height;
+            text <=> root.text;
+            enabled: root.enabled;
+            single-line: !root.multiline;
+            input-type: root.password ? InputType.password : InputType.text;
+            wrap: root.multiline ? TextWrap.word-wrap : TextWrap.no-wrap;
+            color: Theme.text-primary;
+            selection-background-color: Theme.accent-soft;
+            font-family: Theme.font;
+            font-size: root.text-size;
+            line-height-factor: root.line-height-factor;
+            vertical-alignment: root.multiline ? TextVerticalAlignment.top : TextVerticalAlignment.center;
+            accessible-label: root.label;
+            cursor-position-changed(pos) => {
+                // pos is the caret's top-left in the input; keep its line visible.
+                if (pos.y + flick.content-y < 0px) {
+                    flick.content-y = -pos.y;
+                } else if (pos.y + root.caret-line + flick.content-y > flick.height) {
+                    flick.content-y = flick.height - pos.y - root.caret-line;
+                }
+            }
+            accepted => { root.accepted(self.text); }
+            edited => { root.edited(self.text); }
+        }
+    }
+}

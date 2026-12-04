@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// HeroSplit: the shared frame of the login and onboarding windows:
+// full-bleed photo + scrim, hero pane (logo + eyebrow,
+// serif headline, Munrel mark with its typewriter line, done-step chips) and
+// the glass body pane that holds the window's content (@children).
+// Rule: one frame for both windows; content and step logic stay in the window.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { HeroInk, HeroText, HeroHeadline, HeroNote, HeroRoundButton, HeroTypewriter } from "hero-parts.slint";
+
+export component HeroSplit inherits Rectangle {
+    in property <image> backdrop;
+    in property <string> eyebrow;
+    in property <string> headline-a;
+    in property <string> headline-b;
+    // 1, or less when a headline line is wider than the hero column.
+    property <float> headline-scale: min(1.0, (root.hero-width - 80px)
+        / max(headline-a-probe.preferred-width, headline-b-probe.preferred-width, 1px));
+    // Typewriter text, pre-split in lines that fit the 237 px column.
+    in property <[string]> tagline;
+    // Bump to type the tagline again (step change).
+    in property <int> tagline-key;
+    // Done-step chips (onboarding); `show-notes` reserves their row.
+    in property <bool> show-notes;
+    in property <[string]> notes;
+    // How many chips fit on the first row (the rest wrap under it).
+    in property <int> notes-first-row: 4;
+    in property <bool> show-minimize;
+    in property <bool> close-enabled: true;
+    callback close();
+    callback minimize();
+
+    // grid-template-columns: 1.1fr 1fr inside the 1 px border.
+    out property <length> hero-width: (root.width - 2px) * 1.1 / 2.1;
+
+    background: Theme.bg-base;
+    border-radius: Theme.radius-dialog;
+    border-width: 1px;
+    border-color: #FFFFFF14;
+    clip: true;
+
+    // Photo (object-fit: cover) + .stage-scrim.
+    Image {
+        width: root.width;
+        height: root.height;
+        source: root.backdrop;
+        image-fit: cover;
+    }
+    Rectangle {
+        background: @linear-gradient(90deg, #00000026 0%, #00000059 100%);
+    }
+
+    // Hero pane.
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: root.hero-width;
+        height: root.height - 2px;
+        background: @linear-gradient(90deg, #00000040 0%, #00000000 100%);
+
+        // The headline at full size, unseen: a line wider than the column
+        // (German, Spanish) shrinks both lines together instead of clipping.
+        headline-a-probe := HeroHeadline { visible: false; text: root.headline-a; }
+        headline-b-probe := HeroHeadline { visible: false; font-italic: true; text: root.headline-b; }
+
+        VerticalLayout {
+            padding-top: 38px;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-bottom: 54px;
+            spacing: 18px;
+
+            // Eyebrow: white logo + accent caps.
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Image {
+                    width: 14px;
+                    height: 18px;
+                    source: @image-url("../../assets/onboarding/logo-white.png");
+                    image-fit: contain;
+                    opacity: 0.95;
+                }
+                HeroText {
+                    text: root.eyebrow.to-uppercase();
+                    font-size: 12px;
+                    font-weight: 600;
+                    letter-spacing: 1.44px;
+                    color: Theme.accent;
+                    vertical-alignment: center;
+                }
+            }
+            // Headline (margin-top 6): white line + italic accent line, lines
+            // pulled together to the mockup's leading (boxes overlap, nothing clips).
+            VerticalLayout {
+                padding-top: 6px;
+                spacing: -8px;
+                HeroHeadline {
+                    text: root.headline-a;
+                    font-size: 38px * root.headline-scale;
+                    color: #FFFFFF;
+                }
+                HeroHeadline {
+                    text: root.headline-b;
+                    font-size: 38px * root.headline-scale;
+                    font-italic: true;
+                    color: Theme.accent;
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+
+            // Mascot stage: 170 px, the mark anchored bottom-left, the line beside it.
+            Rectangle {
+                height: 170px;
+                Image {
+                    x: 42px;
+                    y: 76px;
+                    width: 86px;
+                    height: 110px;
+                    source: @image-url("../munrel/assets/munrel-symbol.png");
+                    image-fit: contain;
+                    colorize: #FFFFFF;
+                    opacity: 0.9;
+                }
+                HeroTypewriter {
+                    x: 200px;
+                    y: 0px;
+                    width: parent.width - 216px;
+                    height: parent.height;
+                    lines: root.tagline;
+                    key: root.tagline-key;
+                }
+            }
+            // margin-bottom 32 (login) / 32 + notes margin-top 10 (onboarding).
+            Rectangle { height: root.show-notes ? 24px : 14px; }
+
+            if root.show-notes : VerticalLayout {
+                spacing: 6px;
+                min-height: 26px;
+                alignment: start;
+                // Chips wrap like flex-wrap: the first `notes-first-row` on
+                // row one, the rest on row two (a hidden chip takes no room).
+                HorizontalLayout {
+                    alignment: start;
+                    for note[i] in root.notes : Rectangle {
+                        visible: i < root.notes-first-row;
+                        width: self.visible ? first.preferred-width + 6px : 0px;
+                        height: 23px;
+                        first := HeroNote { x: 0px; width: self.preferred-width; text: note; }
+                    }
+                }
+                if root.notes.length > root.notes-first-row : HorizontalLayout {
+                    alignment: start;
+                    for note[i] in root.notes : Rectangle {
+                        visible: i >= root.notes-first-row;
+                        width: self.visible ? second.preferred-width + 6px : 0px;
+                        height: 23px;
+                        second := HeroNote { x: 0px; width: self.preferred-width; text: note; }
+                    }
+                }
+            }
+        }
+    }
+
+    // Body pane: glass gradient from transparent (the photo reads through).
+    Rectangle {
+        x: 1px + root.hero-width;
+        y: 1px;
+        width: root.width - 2px - root.hero-width;
+        height: root.height - 2px;
+        background: @linear-gradient(90deg, #0A090800 0%, #0A09088C 22%, #0A0908C6 100%);
+        @children
+    }
+
+    // Window controls (.ob-window-controls): top 14, right 16, gap 6.
+    HorizontalLayout {
+        x: root.width - 16px - self.preferred-width;
+        y: 14px;
+        width: self.preferred-width;
+        height: 26px;
+        spacing: 6px;
+        if root.show-minimize : HeroRoundButton {
+            icon: Icons.minus;
+            label: @tr("Réduire");
+            clicked => { root.minimize(); }
+        }
+        HeroRoundButton {
+            icon: Icons.close;
+            label: @tr("Fermer");
+            danger: true;
+            enabled: root.close-enabled;
+            clicked => { root.close(); }
+        }
+    }
+}

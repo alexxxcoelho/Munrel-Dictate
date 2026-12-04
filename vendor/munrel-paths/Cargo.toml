@@ -1,0 +1,21 @@
+[package]
+name    = "munrel-paths"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Munrel user-data root (~/.munrel) and account-scoped folders"
+
+[dependencies]
+dirs = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Only for `process::NoConsole` on `tokio::process::Command` (feature `tokio`).
+tokio = { version = "1", optional = true, default-features = false, features = ["process"] }
+
+[features]
+default = []
+tokio = ["dep:tokio"]
+
+[dev-dependencies]
+tempfile = "3"

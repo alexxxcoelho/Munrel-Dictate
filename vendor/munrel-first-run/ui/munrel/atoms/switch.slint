@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Switch atom: 32x18 track with sliding knob, optional trailing label.
+// Space toggles when focused; click toggles; disabled dims. Frame: ChoiceControl.
+import { Theme } from "../tokens/theme.slint";
+import { ChoiceControl } from "choice.slint";
+import { FocusHalo } from "focus-halo.slint";
+
+export component Switch inherits ChoiceControl {
+    // `text` and `enabled` come from ChoiceControl.
+    in-out property <bool> checked;
+    // Default size (onboarding rows): 42x24 track, 18px knob.
+    in property <bool> large;
+    callback toggled(bool);
+
+    gap: Theme.space-m;
+    height: root.large ? 24px : 20px;
+    accessible-role: AccessibleRole.switch;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.flip(); }
+
+    function flip() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+    activated => { root.flip(); }
+
+    track := Rectangle {
+        width: root.large ? 42px : 32px;
+        height: root.large ? 24px : 18px;
+        border-radius: self.height / 2;
+        background: root.checked ? Theme.accent : Theme.bg-active;
+        animate background { duration: 120ms; }
+        FocusHalo {
+            shown: root.focused;
+            target-width: track.width;
+            target-height: track.height;
+            target-radius: track.border-radius;
+        }
+        Rectangle {
+            x: root.checked ? (root.large ? 21px : 16px) : (root.large ? 3px : 2px);
+            y: root.large ? 3px : 2px;
+            width: root.large ? 18px : 14px;
+            height: self.width;
+            border-radius: self.height / 2;
+            background: root.checked ? Theme.accent-ink : Theme.text-primary;
+            animate x { duration: 120ms; easing: ease-out; }
+        }
+    }
+}

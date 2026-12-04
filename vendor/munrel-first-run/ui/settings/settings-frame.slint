@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings window frame: the 208px rail (unlabelled groups of 28px entries, "Vérifier les
+// mises à jour" at the bottom) and the 46px page header (macOS overlay title bar: the
+// traffic lights sit in the rail's 46px top band).
+// Rule: ids out, no data kept; an entry with a non-empty `section` starts a new group.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { NavItem } from "../munrel/tokens/nav-item.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Body, Small, RowLabel } from "../munrel/atoms/text.slint";
+import { ItemSurface } from "../munrel/atoms/item-surface.slint";
+import { Pressable } from "../munrel/atoms/pressable.slint";
+import { Hairline } from "../munrel/atoms/hairline.slint";
+import { SettingsLook } from "settings-kit.slint";
+
+// One rail entry: 15px icon (accent when current), 13/500 label, bg-hover plate when current.
+export component SettingsNavRow inherits ItemSurface {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> active;
+
+    height: SettingsLook.nav-item-height;
+    border-radius: Theme.radius-control;
+    selected: root.active;
+    selected-background: Theme.bg-hover;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.active;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 9px;
+        Icon {
+            d: root.icon;
+            color: root.active ? Theme.accent : Theme.text-tertiary;
+        }
+        RowLabel {
+            horizontal-stretch: 1;
+            text: root.text;
+            color: root.active || root.hovered ? Theme.text-primary : Theme.text-tertiary;
+            font-weight: 500;
+        }
+    }
+}
+
+export component SettingsRail inherits Rectangle {
+    in property <[NavItem]> items;
+    in-out property <string> current-id;
+    callback activated(string);
+    callback check-updates();
+    // Foot of the rail: « Version x » and, off store builds, « Vérifier les mises à jour ».
+    in property <string> version;
+    in property <bool> can-check: true;
+    // What the last check said (« Munrel Dictate est à jour »…), shown in
+    // place of « Vérifier les mises à jour »; empty = the plain link.
+    in property <string> update-status;
+
+    property <int> cur-index: -1;
+
+    width: SettingsLook.rail-width;
+    horizontal-stretch: 0;
+    background: Theme.bg-surface;
+    accessible-role: AccessibleRole.list;
+
+    function pick(index: int) {
+        if (index >= 0 && index < root.items.length) {
+            root.current-id = root.items[index].id;
+            root.activated(root.items[index].id);
+        }
+    }
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.DownArrow) {
+                root.pick(root.cur-index + 1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.pick(max(0, root.cur-index - 1));
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    VerticalLayout {
+        padding-top: SettingsLook.header-height + Theme.space-m;
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l + 1px;
+        padding-bottom: Theme.space-m;
+        spacing: 0px;
+
+        for entry[i] in root.items : VerticalLayout {
+            // 6px between entries, 20px between groups.
+            padding-top: i == 0 ? 0px : entry.section != "" ? SettingsLook.section-gap : Theme.gap-inline;
+            SettingsNavRow {
+                icon: entry.icon;
+                text: entry.label;
+                active: entry.id == root.current-id;
+                // Arrow keys start from the current entry, however it was chosen
+                // (click, « Vérifier les mises à jour », a section opened by code).
+                init => { if (self.active) { root.cur-index = i; } }
+                changed active => { if (self.active) { root.cur-index = i; } }
+                clicked => {
+                    root.cur-index = i;
+                    root.current-id = entry.id;
+                    root.activated(entry.id);
+                }
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        if root.version != "" : HorizontalLayout {
+            alignment: start;
+            padding-left: Theme.space-s + 1px;
+            Small {
+                height: 17px;
+                text: @tr("Version {}", root.version);
+                color: Theme.text-tertiary;
+            }
+        }
+        if root.can-check : HorizontalLayout {
+            alignment: start;
+            padding-left: Theme.space-s + 1px;
+            footer := Rectangle {
+                height: 17px;
+                accessible-role: AccessibleRole.button;
+                accessible-label: @tr("Vérifier les mises à jour");
+                accessible-action-default => { root.check-updates(); }
+                HorizontalLayout {
+                    Small {
+                        text: root.update-status != "" ? root.update-status : @tr("Vérifier les mises à jour");
+                        color: footer-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
+                    }
+                }
+                footer-press := Pressable {
+                    activated => { root.check-updates(); }
+                }
+            }
+        }
+    }
+
+    Hairline { edge: "right"; }
+}
+
+// Page header: the section title, 14/600, in a 46px band (no line under it).
+// A sub-page shows "‹ Parent / Title": `parent` is the crumb (14/500 tertiary, bg-hover
+// plate on hover, 24px, 6px radius) that calls back().
+export component SettingsHeader inherits Rectangle {
+    in property <string> title;
+    in property <string> parent;
+    callback back();
+    height: SettingsLook.header-height;
+
+    HorizontalLayout {
+        padding-left: SettingsLook.content-inset + Theme.space-xxs - (root.parent != "" ? 6px : 0px);
+        alignment: start;
+        if root.parent != "" : VerticalLayout {
+            alignment: center;
+            crumb := Rectangle {
+                height: 24px;
+                border-radius: Theme.radius-control;
+                background: crumb-press.has-hover ? Theme.bg-hover : transparent;
+                accessible-role: AccessibleRole.button;
+                accessible-label: root.parent;
+                accessible-action-default => { root.back(); }
+                HorizontalLayout {
+                    padding-left: 2px;
+                    padding-right: 6px;
+                    spacing: 2px;
+                    Icon {
+                        d: Icons.chevron-left;
+                        size: 13px;
+                        color: crumb-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
+                    }
+                    Body {
+                        text: root.parent;
+                        font-weight: 500;
+                        color: crumb-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
+                        vertical-alignment: center;
+                    }
+                }
+                crumb-press := Pressable {
+                    activated => { root.back(); }
+                }
+            }
+        }
+        if root.parent != "" : HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 8px;
+            Body {
+                text: "/";
+                color: Theme.text-tertiary;
+                vertical-alignment: center;
+            }
+        }
+        Body {
+            text: root.title;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}

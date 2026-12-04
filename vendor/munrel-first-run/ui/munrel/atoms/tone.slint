@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Tone: the one mapping from a tone name ("success" | "warning" | "error" /
+// "danger" | "accent" | other = neutral) to its colour, icon and 14% tint.
+// ToneIcon draws the tone's icon in the tone's colour.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Icon } from "icon.slint";
+
+export global Tone {
+    // `neutral` is returned for any other tone name.
+    public pure function color(tone: string, neutral: color) -> color {
+        return tone == "success" ? Theme.success
+            : tone == "warning" ? Theme.warning
+            : (tone == "error" || tone == "danger") ? Theme.error
+            : tone == "accent" ? Theme.accent
+            : neutral;
+    }
+    public pure function icon(tone: string) -> string {
+        return tone == "success" ? Icons.check : (tone == "error" || tone == "warning" || tone == "danger") ? Icons.alert : Icons.info;
+    }
+    // Tinted background: flat control fill for "neutral", else `c` at 14%.
+    public pure function tint(tone: string, c: color) -> color {
+        return tone == "neutral" ? Theme.bg-control : c.with-alpha(0.14);
+    }
+}
+
+export component ToneIcon inherits Icon {
+    in property <string> tone: "info";
+    d: Tone.icon(root.tone);
+    color: Tone.color(root.tone, Theme.text-tertiary);
+}

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// ModelsData: the real STT catalogue and download queue, filled by the host app.
+// Fed by Rust while the settings or onboarding window is visible; `live` stays false
+// without the backend (demo, failed start) and every page then keeps
+// its demo rows. Actions go through `action(id, arg)`, never SettingsStore.action:
+//   pause_download · resume_download · force_download · retry_download ·
+//   cancel_download · remove_download · reveal_download (arg = download id),
+//   clear_finished_downloads (""), install_model · remove_model (arg = model id).
+
+// One line of Settings › Données › Téléchargements.
+import { PickerOption } from "../munrel/molecules/picker.slint";
+
+export struct DownloadB {
+    id: string,
+    name: string,
+    // queued | preparing | downloading | paused | waiting_retry | verifying | finalizing | completed | failed | cancelled
+    status: string,
+    meta: string,
+    percent: int,
+    // « Détails » lines (source, destination, dates, retries, error), \n-separated.
+    details: string,
+}
+
+// One row of the Dictée « Modèles vocaux » table.
+export struct SpeechModelRow {
+    id: string,
+    name: string,
+    // Language column: up to two names, else « n langues ».
+    languages: string,
+    size: string,
+    // Leaderboard meters, 1–5 bars (0 = the catalogue does not rate it).
+    speed: int,
+    accuracy: int,
+    // installed | available | busy | failed
+    state: string,
+    percent: int,
+    // Installed, not the active model, and not owned by another app.
+    removable: bool,
+}
+
+// One card of the onboarding model step.
+export struct ModelChoice {
+    id: string,
+    name: string,
+    meta: string,
+    recommended: bool,
+    installed: bool,
+    busy: bool,
+    // 0-100 while busy.
+    percent: int,
+}
+
+export global ModelsData {
+    // The backend answered at least once (catalogue or installed models).
+    in property <bool> live;
+    // Last action outcome or backend notice ("" = nothing to say).
+    in property <string> status;
+    in property <[DownloadB]> running;
+    in property <[DownloadB]> waiting;
+    in property <[DownloadB]> finished;
+    // Installed selectable STT models (« Modèle vocal » select).
+    in property <[string]> installed-ids;
+    in property <[string]> installed-names;
+    in property <[SpeechModelRow]> rows;
+    // « Modèle vocal » select: every catalogue model, installed
+    // or not. Labels: the name, « · taille » when not installed, « · n % » while busy.
+    in property <[string]> select-ids;
+    in property <[string]> select-labels;
+    in property <[bool]> select-installed;
+    // The same models as Picker options: grouped
+    // by family, state chips, footer « langues · taille » and the leaderboard meters
+    // (Vitesse, Précision) when the catalogue rates the model.
+    in property <[PickerOption]> select-items;
+    // The model being downloaded, « Nom · n % » ("" = none), shown beside the select.
+    in property <string> select-pending;
+    // « Appareil de calcul »:
+    // "auto", each detected GPU's index, "cpu".
+    in property <[string]> compute-values: ["auto", "cpu"];
+    in property <[string]> compute-names: [@tr("Automatique"), @tr("CPU seulement")];
+    in property <[ModelChoice]> choices;
+    // Index in `choices` the onboarding opens on (installed model, else recommended).
+    in property <int> choice-default;
+    callback action(string /* id */, string /* arg */);
+
+    // ── Audio devices (munrel_live::devices) ──
+    // Values written to echo.default_audio_device / echo.default_audio_output_device:
+    // "" = the system default, then each device. A stored value the list does not
+    // know (unplugged, or a status-bar « _mixed » source) is listed too, so the
+    // select never shows blank.
+    in property <[string]> input-ids: [""];
+    in property <[string]> input-names: [@tr("Par défaut du système")];
+    in property <[string]> output-ids: [""];
+    in property <[string]> output-names: [@tr("Par défaut du système")];
+    // Row of the stored device in `input-ids` / `output-ids` (0 = the default).
+    in property <int> input-current;
+    in property <int> output-current;
+    // The host wired the devices (lists and tests are real).
+    in property <bool> audio-live;
+    // Microphone test (record 4 s, play back): idle | recording | recorded | playing.
+    in property <string> mic-test: "idle";
+    // Last test notice ("" = nothing): no sound received, device unavailable…
+    in property <string> audio-status;
+    // Microphone level 0..1 for the « Niveau » row (the host feeds it while the
+    // settings show; 0 = silence or nothing measured).
+    in property <float> level;
+    // mic_test (arg: device id) · output_test · refresh_devices · onboarding_model (arg: model id).
+    callback audio(string /* id */, string /* arg */);
+}

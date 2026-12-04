@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// AboutState: Settings › À propos and its « Événements et journaux » sub-page,
+// filled by the real backend (src/backend/about.rs: version, build, distribution,
+// update check / install, app events and log journal). Without a backend
+// (`live` false) the page keeps these placeholders and its buttons answer
+// « pas encore disponible ».
+// Actions (SettingsStore.action, served by about.rs): app.check_for_update ·
+// app.install_update · app_events.clear · app_logs.clear · app_journal.export.
+
+// One line of the sub-page: an app event or a log journal line.
+export struct AppLogRow {
+    // Local time, "01/12 14:03:22".
+    time: string,
+    // "error" | "warning" | "info" | "debug" | "trace" | "unknown".
+    level: string,
+    // Event source or log target ("updater", "munrel_live::capture"…).
+    source: string,
+    text: string,
+}
+
+export global AboutState {
+    in-out property <bool> live: false;
+
+    // ---- Version (get_current_version, is_appstore_build)
+    in-out property <string> version: "";
+    // "release · macOS arm64", "debug · …" (+ the release script's build id).
+    in-out property <string> build: "";
+    // "direct" (in-app update) | "store" (the store updates the app) |
+    // "unsupported" (no update package published for this platform).
+    in-out property <string> distribution: "direct";
+
+    // ---- Update (munrel-updater)
+    // "idle" | "checking" | "up-to-date" | "available" | "downloading" | "installing"
+    // | "restarting" | "error".
+    in-out property <string> update-state: "idle";
+    in-out property <string> update-version;
+    in-out property <string> update-notes;
+    // Download progress 0..1, -1 = size unknown.
+    in-out property <float> update-progress: -1;
+    // Last check, local time ("" = never).
+    in-out property <string> checked-at;
+
+    // ---- « Événements et journaux » sub-page
+    // 0 = événements de l'app, 1 = journal (fichiers de logs).
+    in-out property <int> origin: 0;
+    // 0 = tous, 1 = erreur, 2 = avertissement, 3 = info, 4 = débogage.
+    in-out property <int> level: 0;
+    in-out property <string> query;
+    // Journal files, newest first; index 0 = « Fichier le plus récent ».
+    in-out property <[string]> file-labels: [];
+    in-out property <int> file-index: 0;
+    in-out property <[AppLogRow]> rows: [];
+    in-out property <bool> loading;
+    // More lines than shown (journal read from its last 5 MB / 2000 lines).
+    in-out property <bool> truncated;
+    // Size of the log files ("3,2 Mo").
+    in-out property <string> journal-size;
+    // Re-reads `rows` with the filters above (Rust, off the UI thread).
+    callback refresh();
+    // « Niveau enregistré » (echo.log_level): the log file's level, applied at once.
+    callback log-level-picked(string /* trace | debug | info | warn | error */);
+    // « Notifier à partir de » (echo.event_notification_threshold): app events at
+    // or above it also show as a toast in the main window.
+    callback threshold-picked(string /* debug | info | warning | error */);
+}

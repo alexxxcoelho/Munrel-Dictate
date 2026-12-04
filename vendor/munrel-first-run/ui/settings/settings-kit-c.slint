@@ -1,0 +1,587 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings kit C: the pieces of Appareils / Confidentialité / Compte / À propos that
+// settings-kit.slint does not have — a ghost button, a store-bound switch, the device
+// pairing parts (PeerIdentity, CodeDigits, ReceiveScopeForm), PIN / dialog fields, the
+// credits gauge — and SettingsDialogC, the state of their in-window dialogs.
+// Rule: sections fill SettingsDialogC and open the modal through SettingsNav; the dialog
+// layer (settings-dialogs-c.slint) only draws it and reports through `emit`.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Body, Label, Small, Caption, Mono, RowLabel, Typeface } from "../munrel/atoms/text.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { Progress } from "../munrel/atoms/progress.slint";
+import { Spinner } from "../munrel/atoms/spinner.slint";
+import { ItemSurface } from "../munrel/atoms/item-surface.slint";
+import { FocusHalo } from "../munrel/atoms/focus-halo.slint";
+import { FieldBox, FieldContent } from "../munrel/atoms/field-box.slint";
+import { FieldColumn } from "../munrel/atoms/field-column.slint";
+import { SettingsStore } from "settings-store.slint";
+import { SettingsLook, SettingsSelectBox, SettingsInput } from "settings-kit.slint";
+
+// ---- Demo / backend models (filled by Rust later) --------------------------------
+
+// One device of « Vos appareils » (React SyncPeer + NearbyDevice in one list).
+export struct SyncDeviceC {
+    id: string,
+    name: string,
+    // "macos" | "ios" | "windows" | other (@tr("Appareil"))
+    platform: string,
+    // "peer" (paired) | "nearby" (found by a scan, not paired) | "hidden" (neither)
+    kind: string,
+    online: bool,
+    // false = receive scope not chosen yet (« À configurer »).
+    configured: bool,
+}
+
+// One remote job of « Tâches distantes » (React RemoteJob).
+export struct RemoteJobC {
+    id: string,
+    // queued | running | completed | failed | cancelled | interrupted
+    status: string,
+    result: string,
+}
+
+// Backend side of Settings › Appareils (src/backend/devices.rs). The section binds its
+// state here two-way; the defaults are the demo data. `live` = filled from the real
+// stores: the section then sends its actions here instead of SettingsStore.action.
+export global DevicesBackend {
+    in-out property <bool> live;
+    in-out property <string> device-name;
+    in-out property <[SyncDeviceC]> devices: [
+        { id: "mac-mini", name: "Mac mini", platform: "macos", kind: "hidden", online: true, configured: false },
+        { id: "iphone", name: "iPhone", platform: "ios", kind: "hidden", online: true, configured: false },
+    ];
+    in-out property <int> paired-count: 0;
+    in-out property <bool> transport-running: true;
+    in-out property <string> last-sync;
+    in-out property <[RemoteJobC]> jobs: [];
+    in-out property <bool> teams-connected: false;
+    in-out property <bool> teams-running: false;
+    in-out property <string> teams-last-run;
+    in-out property <bool> busy;
+    // One short line under the page title: an action the prototype cannot run, a failed read.
+    in-out property <string> notice;
+    // The page opened: reload from the stores.
+    callback refresh();
+    callback action(string /* id */, string /* arg */);
+}
+
+// ---- Dialog state --------------------------------------------------------------
+
+// Modal ids (SettingsNav.modal) drawn by SettingsDialogsC:
+//   devices.pair    PairingModal        devices.scope   ReceiveScopeModal
+//   devices.result  job result          privacy.pin     PIN set / change / disable / ttl
+//   about.bug       BugReportDialog     account.delete  AccountDeletionRow modal
+export global SettingsDialogC {
+    // Pairing (PairSession): waiting_accept | comparing | waiting_peer | paired | failed
+    in-out property <string> pair-state;
+    // true = this device was asked (role responder).
+    in-out property <bool> pair-incoming;
+    in-out property <string> peer-id;
+    in-out property <string> peer-name;
+    in-out property <string> peer-platform;
+    // The 6 digits of the SAS code, one string per digit.
+    in-out property <[string]> code;
+    // Translated failure / action error shown in the dialog ("" = none).
+    in-out property <string> error;
+    in-out property <bool> busy;
+
+    // Receive scope draft: range index in ReceiveScopeRanges (0 none … 5 all).
+    in-out property <int> scope-transcriptions: 5;
+    in-out property <int> scope-audio: 5;
+    in-out property <int> scope-chats: 5;
+    in-out property <string> since-transcriptions;
+    in-out property <string> since-audio;
+    in-out property <string> since-chats;
+    in-out property <bool> scope-documents: true;
+    in-out property <bool> scope-workflows: true;
+    in-out property <bool> scope-settings: true;
+
+    // Job result text (« Résultat d’exécution »).
+    in-out property <string> result-text;
+
+    // PIN dialog: enable | change | disable | ttl, and the ttl being chosen (minutes).
+    in-out property <string> pin-mode;
+    in-out property <int> pin-ttl: 15;
+    // The PINs typed when « Enregistrer » was pressed (also in the emitted JSON).
+    in-out property <string> pin-current;
+    in-out property <string> pin-new;
+
+    // Account deletion outcome: "" | deleted | manual_action_required | local_cleanup_pending | unconfirmed
+    in-out property <string> delete-outcome;
+
+    // What the user did in a dialog: serial grows by one per event.
+    in-out property <int> outcome-serial;
+    in-out property <string> outcome-id;
+    in-out property <string> outcome-arg;
+
+    public function emit(id: string, arg: string) {
+        root.outcome-id = id;
+        root.outcome-arg = arg;
+        root.outcome-serial += 1;
+    }
+
+    // Draft from the desktop default (lan_sync::scope::ReceiveScope::default_for("macos")).
+    public function reset-scope() {
+        root.scope-transcriptions = 5;
+        root.scope-audio = 5;
+        root.scope-chats = 5;
+        root.since-transcriptions = "";
+        root.since-audio = "";
+        root.since-chats = "";
+        root.scope-documents = true;
+        root.scope-workflows = true;
+        root.scope-settings = true;
+    }
+
+    // A @tr("Depuis une date…") range needs a YYYY-MM-DD date.
+    pure function range-ok(index: int, date: string) -> bool {
+        return index != 4 || (date.character-count == 10 && date.replace-all("-", "").is-float()
+            && date.replace-all("-", "").character-count == 8);
+    }
+    public pure function scope-complete() -> bool {
+        return root.range-ok(root.scope-transcriptions, root.since-transcriptions)
+            && root.range-ok(root.scope-audio, root.since-audio)
+            && root.range-ok(root.scope-chats, root.since-chats);
+    }
+
+    pure function range-json(index: int, date: string) -> string {
+        return index == 0 ? "{\"mode\":\"none\"}"
+            : index == 1 ? "{\"mode\":\"days\",\"days\":7}"
+            : index == 2 ? "{\"mode\":\"days\",\"days\":30}"
+            : index == 3 ? "{\"mode\":\"days\",\"days\":90}"
+            : index == 4 ? "{\"mode\":\"since\",\"date\":\"" + date + "\"}"
+            : "{\"mode\":\"all\"}";
+    }
+    // The draft as the real ReceiveScope JSON (sync_set_receive { deviceId, scope }).
+    public pure function scope-json() -> string {
+        return "{\"v\":1,\"transcriptions\":" + root.range-json(root.scope-transcriptions, root.since-transcriptions)
+            + ",\"audio\":" + root.range-json(root.scope-audio, root.since-audio)
+            + ",\"chats\":" + root.range-json(root.scope-chats, root.since-chats)
+            + ",\"documents\":" + (root.scope-documents ? "true" : "false")
+            + ",\"workflows\":" + (root.scope-workflows ? "true" : "false")
+            + ",\"settings\":" + (root.scope-settings ? "true" : "false") + "}";
+    }
+
+    // JSON string literal of a user text (action arguments).
+    public pure function json-text(text: string) -> string {
+        return "\"" + text.replace-all("\\", "\\\\").replace-all("\"", "\\\"").replace-all("\n", "\\n") + "\"";
+    }
+
+    // 4–6 digits (privacy_lock PIN_SHAPE).
+    public pure function pin-ok(pin: string) -> bool {
+        return pin.character-count >= 4 && pin.character-count <= 6 && pin.is-float()
+            && pin.replace-all(".", "") == pin && pin.replace-all("e", "") == pin
+            && pin.replace-all("E", "") == pin && pin.replace-all("-", "") == pin
+            && pin.replace-all("+", "") == pin && pin.replace-all(" ", "") == pin
+            && pin.replace-all("n", "") == pin && pin.replace-all("N", "") == pin
+            && pin.replace-all("i", "") == pin && pin.replace-all("I", "") == pin;
+    }
+
+    // sync.platform.* labels.
+    public pure function platform-label(platform: string) -> string {
+        return platform == "macos" ? "Mac"
+            : platform == "ios" ? "iPhone"
+            : platform == "windows" ? "Windows" : @tr("Appareil");
+    }
+}
+
+// Range choices of the receive form (sync.scope.range.*), index = SettingsDialogC scope-*.
+export global ReceiveScopeRanges {
+    out property <[string]> labels: [
+        @tr("Aucun"), @tr("7 derniers jours"), @tr("30 derniers jours"), @tr("90 derniers jours"), @tr("Depuis une date…"), @tr("Tout")
+    ];
+}
+
+// ---- Controls ------------------------------------------------------------------
+
+// React Button variant="ghost" size="sm" in a settings row (« Retirer », « Annuler »,
+// « Voir le résultat »): no plate until hover, 13/500 secondary label.
+export component SettingsGhostButton inherits ItemSurface {
+    in property <string> text;
+
+    height: Theme.control-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-control;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    FocusHalo {
+        shown: root.focused && root.enabled;
+        spread: 2px;
+        target-width: root.width;
+        target-height: root.height;
+        target-radius: root.border-radius;
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        alignment: center;
+        RowLabel {
+            text: root.text;
+            color: root.hovered ? Theme.text-primary : Theme.text-secondary;
+            font-weight: 500;
+        }
+    }
+}
+
+// React SettingStatus without a status: the 12px text alone, no dot, centred in the row.
+export component StatusTextC inherits VerticalLayout {
+    in property <string> text;
+    alignment: center;
+    horizontal-stretch: 0;
+    Small { text: root.text; }
+}
+
+// Switch on a boolean store key, centred for a SettingsRow's control run. `inverted`
+// shows the opposite of the key (echo.analytics_opted_out read as « send statistics »).
+export component StoreSwitchC inherits VerticalLayout {
+    in property <string> key;
+    in property <string> label;
+    in property <bool> inverted;
+    in property <bool> enabled: true;
+    callback changed-value(bool);
+
+    property <bool> stored: SettingsStore.flag(root.key, SettingsStore.revision);
+    property <bool> shown: root.inverted ? !root.stored : root.stored;
+
+    alignment: center;
+    init => { sw.checked = root.shown; }
+    changed shown => { sw.checked = root.shown; }
+
+    sw := Switch {
+        enabled: root.enabled;
+        accessible-label: root.label;
+        toggled(value) => {
+            SettingsStore.set(root.key, (root.inverted ? !value : value) ? "true" : "false");
+            root.changed-value(value);
+        }
+    }
+}
+
+// The device name (React Input w-230, plateless, right-aligned 13/500, hover/focus plate).
+// Commits on Enter and when it loses focus (React onBlur), only a non-empty change.
+export component InlineNameField inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> enabled: true;
+    callback committed(string);
+
+    width: 230px;
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: input.has-focus || area.has-hover ? Theme.bg-hover : transparent;
+    opacity: root.enabled ? 1 : 0.5;
+
+    init => { input.text = root.value; }
+    changed value => { if (!input.has-focus) { input.text = root.value; } }
+
+    function commit() {
+        if (input.text != "" && input.text != root.value) {
+            root.committed(input.text);
+        } else {
+            input.text = root.value;
+        }
+    }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    input := TextInput {
+        x: 6px;
+        width: parent.width - 12px;
+        height: parent.height;
+        enabled: root.enabled;
+        single-line: true;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        color: Theme.text-primary;
+        selection-background-color: Theme.accent-soft;
+        font-family: Theme.font;
+        font-size: Theme.font-label;
+        font-weight: 500;
+        accessible-label: root.label;
+        accepted => { self.clear-focus(); }
+        changed has-focus => { if (!self.has-focus) { root.commit(); } }
+    }
+}
+
+// « Crédits IA » gauge of a paid offer: 260px, progress + « 72 % » (tabular, secondary).
+export component CreditsGaugeC inherits HorizontalLayout {
+    // 0..100
+    in property <float> percent;
+    in property <string> tone: "accent";
+
+    width: 260px;
+    spacing: Theme.space-m;
+    alignment: stretch;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Progress { progress: root.percent / 100; }
+    }
+    Small {
+        horizontal-stretch: 0;
+        text: root.percent > 0 && root.percent < 1 ? "< 1 %" : Math.floor(root.percent) + " %";
+        color: Theme.text-secondary;
+    }
+}
+
+// Spinner + label on one line (React Spinner label=…), in rows and dialogs.
+export component SpinnerLabelC inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> large;
+    spacing: Theme.space-s;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Spinner { size: root.large ? 20px : 16px; }
+    }
+    if root.large : Body { text: root.text; color: Theme.text-secondary; vertical-alignment: center; }
+    if !root.large : Small { text: root.text; color: Theme.text-secondary; }
+}
+
+// ---- Pairing parts -------------------------------------------------------------
+
+// PeerIdentity (md): 40px bg-tertiary circle with the monitor icon, name 14/500, platform 12.
+export component PeerIdentityC inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> platform;
+
+    spacing: Theme.space-m;
+    alignment: start;
+    Rectangle {
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        background: Theme.bg-tertiary;
+        Icon { d: Icons.monitor; size: 20px; color: Theme.text-secondary; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Body { text: root.name; font-weight: 500; overflow: elide; }
+        Small { text: SettingsDialogC.platform-label(root.platform); }
+    }
+}
+
+// CodeDigits: the 6 SAS digits in 40×48 bg-tertiary cells, two groups of 3 (gap 16 / 8).
+export component CodeDigitsC inherits HorizontalLayout {
+    in property <[string]> digits;
+
+    alignment: center;
+    spacing: Theme.space-l;
+    accessible-role: AccessibleRole.text;
+    accessible-label: (root.digits.length > 5)
+        ? root.digits[0] + root.digits[1] + root.digits[2] + root.digits[3] + root.digits[4] + root.digits[5] : "";
+
+    for group in [0, 3] : HorizontalLayout {
+        spacing: Theme.space-s;
+        for offset in [0, 1, 2] : Rectangle {
+            width: 40px;
+            height: 48px;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-tertiary;
+            Mono {
+                text: group + offset < root.digits.length ? root.digits[group + offset] : "";
+                font-size: 20px;
+                font-weight: 600;
+                color: Theme.text-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// One range row of the receive form: label 14/500, then the select (and the date field
+// when « Depuis une date… » is chosen). Hairline under it.
+component ScopeRangeRowC inherits Rectangle {
+    in property <string> label;
+    in-out property <int> current-index;
+    in-out property <string> since;
+    in property <bool> enabled: true;
+
+    VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: 11px;
+        spacing: Theme.space-s;
+        Body { text: root.label; font-weight: 500; }
+        HorizontalLayout {
+            alignment: start;
+            SettingsSelectBox {
+                label: root.label;
+                enabled: root.enabled;
+                options: ReceiveScopeRanges.labels;
+                current-index <=> root.current-index;
+                changed-index(i) => {
+                    // React seeds the date 30 days back; the demo seeds a fixed day.
+                    if (i == 4 && root.since == "") { root.since = "2026-10-31"; }
+                }
+            }
+        }
+        if root.current-index == 4 : HorizontalLayout {
+            alignment: start;
+            SettingsInput {
+                box-width: 160px;
+                label: @tr("Depuis le");
+                placeholder: @tr("AAAA-MM-JJ");
+                text <=> root.since;
+            }
+        }
+    }
+    Rectangle { x: 0px; y: root.height - 1px; width: root.width; height: 1px; background: Theme.hairline; }
+}
+
+component ScopeToggleRowC inherits Rectangle {
+    in property <string> label;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <bool> last;
+
+    min-height: 49px;
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 11px;
+        spacing: Theme.space-l;
+        Body { horizontal-stretch: 1; text: root.label; font-weight: 500; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Switch { checked <=> root.checked; enabled: root.enabled; accessible-label: root.label; }
+        }
+    }
+    if !root.last : Rectangle { x: 0px; y: root.height - 1px; width: root.width; height: 1px; background: Theme.hairline; }
+}
+
+// ReceiveScopeForm (« Recevoir sur cet appareil »): bound to the SettingsDialogC draft.
+export component ReceiveScopeFormC inherits VerticalLayout {
+    in property <string> peer-name;
+    in property <bool> enabled: true;
+
+    VerticalLayout {
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+        Caption { text: @tr("RECEVOIR SUR CET APPAREIL"); font-weight: 600; color: Theme.text-secondary; }
+        Small {
+            text: @tr("Ce qui arrive sur cet appareil depuis {}. Une transcription reste lisible sans son audio.", root.peer-name);
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+    }
+    ScopeRangeRowC {
+        label: @tr("Transcriptions");
+        enabled: root.enabled;
+        current-index <=> SettingsDialogC.scope-transcriptions;
+        since <=> SettingsDialogC.since-transcriptions;
+    }
+    ScopeRangeRowC {
+        label: @tr("Audios");
+        enabled: root.enabled;
+        current-index <=> SettingsDialogC.scope-audio;
+        since <=> SettingsDialogC.since-audio;
+    }
+    ScopeRangeRowC {
+        label: @tr("Chats de l'assistant");
+        enabled: root.enabled;
+        current-index <=> SettingsDialogC.scope-chats;
+        since <=> SettingsDialogC.since-chats;
+    }
+    ScopeToggleRowC { label: @tr("Documents"); enabled: root.enabled; checked <=> SettingsDialogC.scope-documents; }
+    ScopeToggleRowC { label: @tr("Workflows et snippets"); enabled: root.enabled; checked <=> SettingsDialogC.scope-workflows; }
+    ScopeToggleRowC { label: @tr("Réglages"); enabled: root.enabled; checked <=> SettingsDialogC.scope-settings; last: true; }
+}
+
+// ---- Dialog fields -------------------------------------------------------------
+
+// The kit modal Input as a masked numeric PIN (type=password, 6 chars max), with hint or error.
+export component PinFieldC inherits FieldColumn {
+    in-out property <string> text;
+    in property <string> error;
+    out property <bool> has-focus: input.has-focus;
+    // Last accepted text (maxLength={6}).
+    property <string> kept;
+
+    public function focus-input() { input.focus(); }
+
+    label-size: Theme.font-label;
+    hint-is-error: root.error != "";
+
+    FieldBox {
+        height: 32px;
+        background: Theme.bg-tertiary;
+        border-radius: Theme.radius-small;
+        focused: false;
+        border-color: root.error != "" ? Theme.error : input.has-focus ? Theme.text-tertiary : Theme.border;
+        FieldContent {
+            input := TextInput {
+                horizontal-stretch: 1;
+                text <=> root.text;
+                input-type: InputType.password;
+                single-line: true;
+                vertical-alignment: center;
+                color: Theme.text-primary;
+                selection-background-color: Theme.accent-soft;
+                font-family: Theme.font;
+                font-size: Theme.font-body;
+                accessible-label: root.label;
+                edited => {
+                    if (self.text.character-count > 6) {
+                        self.text = root.kept;
+                    } else {
+                        root.kept = self.text;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The kit modal Textarea: label 13/500, bg-tertiary box of `rows` lines.
+export component DialogTextAreaC inherits FieldColumn {
+    in property <string> placeholder;
+    in property <length> box-height: 136px;
+    in property <bool> read-only;
+    in-out property <string> text;
+
+    label-size: Theme.font-label;
+
+    FieldBox {
+        height: root.box-height;
+        background: Theme.bg-tertiary;
+        border-radius: Theme.radius-small;
+        focused: false;
+        border-color: input.has-focus ? Theme.text-tertiary : Theme.border;
+        clip: true;
+        Body {
+            x: Theme.space-m;
+            y: Theme.space-s;
+            width: parent.width - 2 * Theme.space-m;
+            visible: input.text == "";
+            text: root.placeholder;
+            color: Theme.text-hint;
+            wrap: word-wrap;
+            vertical-alignment: top;
+        }
+        input := TextInput {
+            x: Theme.space-m;
+            y: Theme.space-s;
+            width: parent.width - 2 * Theme.space-m;
+            height: parent.height - 2 * Theme.space-s;
+            text <=> root.text;
+            read-only: root.read-only;
+            single-line: false;
+            wrap: word-wrap;
+            vertical-alignment: top;
+            color: Theme.text-primary;
+            selection-background-color: Theme.accent-soft;
+            font-family: root.read-only ? Typeface.mono : Theme.font;
+            font-size: root.read-only ? Theme.font-small : Theme.font-body;
+            accessible-label: root.label;
+        }
+    }
+}

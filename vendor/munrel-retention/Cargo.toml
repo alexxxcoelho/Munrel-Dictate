@@ -1,0 +1,27 @@
+[package]
+name = "munrel-retention"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Retention policies: ordered rules (item type + conditions + action) stored per account, take admission, periodic sweep, « à garder » locks"
+
+[features]
+default = []
+# The capture history as a sweep source (recordings: dictations, meetings, imports).
+history = ["dep:munrel-history", "dep:munrel-erase"]
+
+[dependencies]
+munrel-paths = { path = "../munrel-paths" }
+# Same line as the other rusqlite users: one libsqlite3-sys, unifies to
+# SQLCipher when a consumer enables it.
+rusqlite = { version = "0.43", features = ["bundled", "fallible_uint"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+munrel-history = { path = "../munrel-history", optional = true }
+# Complete deletion (every record of the item, not only the history row).
+munrel-erase = { path = "../munrel-erase", optional = true }
+
+[dev-dependencies]
+tempfile = "3"

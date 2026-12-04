@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// CaptionBand: a group title (Caption) sitting at the bottom of a short band,
+// inset like the rows under it. MenuLabel and NavCaption are CaptionBands.
+import { Theme } from "../tokens/theme.slint";
+import { Caption } from "text.slint";
+
+export component CaptionBand inherits VerticalLayout {
+    in property <string> text;
+    alignment: end;
+    padding-left: Theme.space-s;
+    padding-bottom: Theme.space-xs;
+    Caption { text: root.text; }
+}

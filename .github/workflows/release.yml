@@ -1,0 +1,426 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+#
+# Release pipeline for Munrel Dictate.
+#
+#   * tag push  v*        -> build, sign (if secrets exist), publish
+#   * workflow_dispatch   -> same, with the version passed explicitly
+#
+# A fork without the Apple/Windows secrets still builds: the signing steps are
+# guarded and the artifacts are unsigned. Unsigned binaries are never
+# published. macOS decides: built without its signing secrets, the GitHub
+# release is created as a DRAFT (invisible to users and to the self-update,
+# which reads the latest published release) and the run says why. Windows is
+# optional while there is no certificate: an unsigned (or failed) Windows build
+# is simply left out (no setup.exe, no windows entry in latest.json) and the
+# macOS release is published without it.
+# Publishing is a human decision, made by having the secrets in the repository.
+#
+# Secrets used:
+#   APPLE_CERTIFICATE_P12, APPLE_CERTIFICATE_PASSWORD, APPLE_KEYCHAIN_PASSWORD,
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD, CODESIGN_IDENTITY,
+#   WINDOWS_CERT_PFX_BASE64, WINDOWS_CERT_PASSWORD, WINDOWS_TIMESTAMP_URL (opt.),
+#   MUNREL_DICTATE_UPDATE_SIGNING_KEY (minisign secret key of the update channel)
+# Secrets or variables (public values, compiled into the app; absent = the
+# feature is off in that build):
+#   MUNREL_DICTATE_POSTHOG_KEY    PostHog project key (opt-in telemetry)
+#   MUNREL_DICTATE_UPDATE_PUBKEY  minisign public key of the update channel
+#
+# Artifact names (docs/RELEASE.md and the website depend on them):
+#   Munrel-Dictate-<version>-arm64.dmg   (macOS ships for Apple silicon only)
+#   Munrel-Dictate-<version>-setup.exe
+# Self-update (src/core/updates.rs reads latest.json from the newest release):
+#   Munrel-Dictate-<version>-arm64.app.tar.gz
+#   latest.json  (version, notes, per-platform url + minisign signature)
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the leading v (e.g. 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ---------------------------------------------------------------------------
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: macos-14
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple silicon only (M1 or later): no Intel build is shipped.
+          - arch: arm64
+            target: aarch64-apple-darwin
+    env:
+      APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_KEYCHAIN_PASSWORD: ${{ secrets.APPLE_KEYCHAIN_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          version="${{ github.event.inputs.version || github.ref_name }}"
+          version="${version#v}"
+          case "$version" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "error: '$version' is not X.Y.Z" >&2; exit 1 ;;
+          esac
+          cargo_version="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)"
+          if [ "$cargo_version" != "$version" ]; then
+            echo "error: tag/input version $version does not match Cargo.toml ($cargo_version)" >&2
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Signing secrets present?
+        id: signing
+        run: |
+          if [ -n "$APPLE_CERTIFICATE_P12" ] && [ -n "$APPLE_ID" ] && [ -n "$CODESIGN_IDENTITY" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Apple signing secrets absent: this build is unsigned and the release will stay a draft."
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Fetch and verify the bundled VAD (speech models install at first launch)
+        run: |
+          ./scripts/fetch-default-model.sh --manifest assets/models/vad-model.json
+
+      - name: Fetch and verify the Scribe runtime (llama.cpp, pinned)
+        run: |
+          ./scripts/fetch-scribe-runtime.sh --platform "macos-${{ matrix.arch }}" \
+            --stage-dir "build/scribe-runtime-${{ matrix.arch }}"
+
+      - name: Build
+        env:
+          MUNREL_DICTATE_POSTHOG_KEY: ${{ secrets.MUNREL_DICTATE_POSTHOG_KEY || vars.MUNREL_DICTATE_POSTHOG_KEY }}
+          MUNREL_DICTATE_UPDATE_PUBKEY: ${{ secrets.MUNREL_DICTATE_UPDATE_PUBKEY || vars.MUNREL_DICTATE_UPDATE_PUBKEY }}
+        # The app and the update helper the .app ships next to it.
+        run: |
+          cargo build --release --locked --target "${{ matrix.target }}"
+          cargo build --release --locked --target "${{ matrix.target }}" -p munrel-update-helper
+
+      - name: Generate third-party notices
+        run: |
+          cargo install cargo-about --locked
+          ./scripts/third-party-licenses.sh
+
+      - name: Import signing certificate
+        if: env.APPLE_CERTIFICATE_P12 != ''
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/app-signing.keychain-db"
+          echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$APPLE_KEYCHAIN_PASSWORD" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$APPLE_KEYCHAIN_PASSWORD" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -k "$APPLE_KEYCHAIN_PASSWORD" "$keychain" >/dev/null
+          security list-keychain -d user -s "$keychain" login.keychain-db
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Package (signed and notarised)
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          ./scripts/package-macos.sh \
+            --arch "${{ matrix.arch }}" \
+            --version "${{ steps.version.outputs.value }}" \
+            --binary "target/${{ matrix.target }}/release/munrel-dictate" \
+            --scribe-runtime "build/scribe-runtime-${{ matrix.arch }}"
+
+      - name: Package (unsigned, fork without secrets)
+        if: steps.signing.outputs.signed != 'true'
+        run: |
+          echo "::warning::Apple secrets absent — building an UNSIGNED DMG. Do not publish it."
+          ./scripts/package-macos.sh \
+            --arch "${{ matrix.arch }}" \
+            --version "${{ steps.version.outputs.value }}" \
+            --binary "target/${{ matrix.target }}/release/munrel-dictate" \
+            --scribe-runtime "build/scribe-runtime-${{ matrix.arch }}" \
+            --dry-run
+
+      - name: Archive the app for self-update
+        run: |
+          set -euo pipefail
+          # The signed, notarised and stapled bundle the DMG was made from.
+          # No AppleDouble files (COPYFILE_DISABLE): the updater skips them anyway.
+          COPYFILE_DISABLE=1 tar -czf \
+            "dist/Munrel-Dictate-${{ steps.version.outputs.value }}-${{ matrix.arch }}.app.tar.gz" \
+            -C "dist/build-${{ matrix.arch }}" "Munrel Dictate.app"
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: |
+            dist/Munrel-Dictate-${{ steps.version.outputs.value }}-${{ matrix.arch }}.dmg
+            dist/Munrel-Dictate-${{ steps.version.outputs.value }}-${{ matrix.arch }}.app.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Clean up keychain
+        if: always() && env.APPLE_CERTIFICATE_P12 != ''
+        run: |
+          security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
+
+  # ---------------------------------------------------------------------------
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    env:
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+      WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ github.event.inputs.version || github.ref_name }}"
+          version="${version#v}"
+          case "$version" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "error: '$version' is not X.Y.Z" >&2; exit 1 ;;
+          esac
+          cargo_version="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' Cargo.toml | head -n1)"
+          if [ "$cargo_version" != "$version" ]; then
+            echo "error: tag/input version $version does not match Cargo.toml ($cargo_version)" >&2
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Signing secrets present?
+        id: signing
+        shell: bash
+        run: |
+          if [ -n "$WINDOWS_CERT_PFX_BASE64" ] && [ -n "$WINDOWS_CERT_PASSWORD" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Windows certificate absent: the installer is unsigned and will be left out of the release."
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # MSVC, Vulkan SDK (the speech engine's GPU backend) and CMake settings,
+      # the same as CI.
+      - uses: ./.github/actions/windows-build-env
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Fetch and verify the bundled VAD (speech models install at first launch)
+        shell: bash
+        run: |
+          ./scripts/fetch-default-model.sh --manifest assets/models/vad-model.json
+
+      - name: Fetch and verify the Scribe runtime (llama.cpp, pinned)
+        shell: bash
+        run: ./scripts/fetch-scribe-runtime.sh --platform windows-x64 --stage-dir build/scribe-runtime-windows
+
+      - name: Build
+        env:
+          MUNREL_DICTATE_POSTHOG_KEY: ${{ secrets.MUNREL_DICTATE_POSTHOG_KEY || vars.MUNREL_DICTATE_POSTHOG_KEY }}
+          MUNREL_DICTATE_UPDATE_PUBKEY: ${{ secrets.MUNREL_DICTATE_UPDATE_PUBKEY || vars.MUNREL_DICTATE_UPDATE_PUBKEY }}
+        # The app and the update helper the installer puts next to it.
+        run: |
+          cargo build --release --locked
+          cargo build --release --locked -p munrel-update-helper
+
+      - name: Generate third-party notices
+        shell: bash
+        run: |
+          cargo install cargo-about --locked
+          ./scripts/third-party-licenses.sh
+
+      - name: Package installer
+        shell: pwsh
+        env:
+          GITHUB_ACTIONS: "true"
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64)) {
+            Write-Host "::warning::Windows certificate absent — building an UNSIGNED installer."
+          }
+          ./scripts/package-windows.ps1 -Version "${{ steps.version.outputs.value }}" `
+            -ScribeRuntimeDir build/scribe-runtime-windows
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/Munrel-Dictate-${{ steps.version.outputs.value }}-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  release:
+    name: GitHub Release
+    needs: [macos, windows]
+    # Windows may fail or be unsigned: the release only needs macOS.
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    runs-on: ubuntu-latest
+    # The only build-adjacent job that writes: it creates the release and its
+    # assets. Everything above is read-only.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          version="${{ github.event.inputs.version || github.ref_name }}"
+          echo "value=${version#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish or keep as draft
+        id: publish
+        env:
+          MACOS_SIGNED: ${{ needs.macos.outputs.signed }}
+          WINDOWS_SIGNED: ${{ needs.windows.outputs.signed }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: |
+          if [ "$MACOS_SIGNED" = "true" ]; then
+            echo "draft=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "draft=true" >> "$GITHUB_OUTPUT"
+            message="Unsigned macOS build: the release is created as a DRAFT and must not be published."
+            echo "::error::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          # Windows ships only signed and built.
+          if [ "$WINDOWS_RESULT" = "success" ] && [ "$WINDOWS_SIGNED" = "true" ]; then
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "windows=false" >> "$GITHUB_OUTPUT"
+            message="Windows left out of this release (build: ${WINDOWS_RESULT:-none}, signed: ${WINDOWS_SIGNED:-false}): macOS only."
+            echo "::warning::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect assets
+        env:
+          WINDOWS: ${{ steps.publish.outputs.windows }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.value }}"
+          mkdir -p release
+          find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.app.tar.gz' \) -exec cp {} release/ \;
+          required=("Munrel-Dictate-${VERSION}-arm64.dmg" "Munrel-Dictate-${VERSION}-arm64.app.tar.gz")
+          if [ "$WINDOWS" = "true" ]; then
+            required+=("Munrel-Dictate-${VERSION}-setup.exe")
+          else
+            rm -f release/*.exe   # an unsigned installer is never published
+          fi
+          ls -l release
+          for name in "${required[@]}"
+          do
+            [ -f "release/${name}" ] || { echo "error: missing asset ${name}" >&2; exit 1; }
+          done
+
+      - name: Sign the update archives and write latest.json
+        env:
+          MUNREL_DICTATE_UPDATE_SIGNING_KEY: ${{ secrets.MUNREL_DICTATE_UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.value }}"
+          if [ -z "${MUNREL_DICTATE_UPDATE_SIGNING_KEY}" ]; then
+            echo "::warning::MUNREL_DICTATE_UPDATE_SIGNING_KEY absent — no latest.json: installed apps will not see this release."
+            exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          key="$RUNNER_TEMP/update.key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$MUNREL_DICTATE_UPDATE_SIGNING_KEY" > "$key"
+          chmod 600 "$key"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${VERSION}"
+          entry() {
+            # entry <platform> <file>: sign <file>, print its manifest entry.
+            local file="release/$2"
+            minisign -S -s "$key" -m "$file" -x "$file.sig" -t "file:$2 version:${VERSION}" >/dev/null
+            jq -n --arg url "$base/$2" --arg sig "$(base64 -w0 "$file.sig")" \
+              '{($ARGS.positional[0]): {url: $url, signature: $sig}}' --args "$1"
+          }
+          {
+            entry darwin-aarch64 "Munrel-Dictate-${VERSION}-arm64.app.tar.gz"
+            if [ -f "release/Munrel-Dictate-${VERSION}-setup.exe" ]; then
+              entry windows-x86_64 "Munrel-Dictate-${VERSION}-setup.exe"
+            fi
+          } | jq -s --arg version "$VERSION" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                --arg notes "Munrel Dictate ${VERSION}" \
+                '{version: $version, pub_date: $date, notes: $notes, platforms: add}' > release/latest.json
+          rm -f release/*.sig
+          cat release/latest.json
+
+      - name: Write SHA256SUMS
+        run: |
+          cd release
+          shopt -s nullglob
+          shasum -a 256 ./*.dmg ./*.exe ./*.app.tar.gz | sed 's#\./##' > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.value }}
+          name: Munrel Dictate ${{ steps.version.outputs.value }}
+          # Never publish unsigned binaries (see the step above).
+          draft: ${{ steps.publish.outputs.draft == 'true' }}
+          prerelease: false
+          generate_release_notes: true
+          # latest.json is absent when the signing key is, setup.exe while
+          # Windows is left out: not an error.
+          fail_on_unmatched_files: false
+          files: |
+            release/Munrel-Dictate-${{ steps.version.outputs.value }}-arm64.dmg
+            release/Munrel-Dictate-${{ steps.version.outputs.value }}-setup.exe
+            release/Munrel-Dictate-${{ steps.version.outputs.value }}-arm64.app.tar.gz
+            release/latest.json
+            release/SHA256SUMS

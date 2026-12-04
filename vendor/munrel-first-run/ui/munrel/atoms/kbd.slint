@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Kbd atom: one 20px key cap per entry in `keys` (Caption text).
+// `on-accent` restyles the caps for use inside a primary button.
+import { Theme } from "../tokens/theme.slint";
+import { Caption } from "text.slint";
+import { RowLayout } from "layout.slint";
+
+export component Kbd inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    cross-axis-alignment: center;
+    in property <[string]> keys;
+    in property <bool> on-accent;
+    // Status-bar caps: white 12% plate, no outline, 11/700 primary.
+    in property <bool> strong;
+    spacing: Theme.space-xxs;
+    alignment: start;
+    for key in root.keys : Rectangle {
+        height: 20px;
+        min-width: 20px;
+        border-radius: Theme.radius-small;
+        background: root.on-accent ? #00000020 : root.strong ? #FFFFFF1F : Theme.bg-control;
+        border-width: root.strong ? 0px : 1px;
+        border-color: root.on-accent ? #0000002E : Theme.border;
+        RowLayout {
+            inset: Theme.space-xs;
+            Caption {
+                text: key;
+                color: root.on-accent ? Theme.accent-ink : root.strong ? Theme.text-primary : Theme.text-tertiary;
+                font-weight: root.strong ? 700 : 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

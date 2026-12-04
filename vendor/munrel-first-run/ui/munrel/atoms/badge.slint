@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Badge: 20px pill label. tone: "neutral" | "success" | "warning" | "error".
+// Neutral is a flat control chip; other tones are tinted (Tone.tint).
+import { Theme } from "../tokens/theme.slint";
+import { Caption } from "text.slint";
+import { RowLayout } from "layout.slint";
+import { Tone } from "tone.slint";
+
+export component Badge inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> text;
+    in property <string> tone: "neutral";
+    // Small badge: an 18px chip, 4px corners, 10px label.
+    in property <bool> compact;
+    property <color> c: Tone.color(root.tone, Theme.text-secondary);
+
+    height: root.compact ? 18px : 20px;
+    border-radius: root.compact ? Theme.radius-small : self.height / 2;
+    background: Tone.tint(root.tone, root.c);
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    RowLayout {
+        inset: root.compact ? 5px : Theme.space-s;
+        Caption {
+            text: root.text;
+            color: root.c;
+            font-size: root.compact ? 10px : Theme.font-caption;
+            vertical-alignment: center;
+        }
+    }
+}

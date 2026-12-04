@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings kit B: the pieces of Modèles / Code / Remember / Données that settings-kit.slint
+// does not have, plus SettingsLists (string lists stored as JSON arrays under one store
+// key) and SettingsDialogB (the state of these sections' in-window dialogs).
+// Rule: persisted values live in SettingsStore / SettingsLists only; a dialog is opened
+// with SettingsNav.open-modal("b.*", i) after filling SettingsDialogB, and answers
+// through SettingsDialogB.outcome-serial (drawn by settings-dialogs-b.slint).
+//
+// Keys of JSON-object configs name the field after "#": "echo.capture.settings#ocr_enabled"
+// is the `ocr_enabled` field of config echo/capture.settings (see the section headers).
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Body, Label, Small, Hint, Mono, RowLabel } from "../munrel/atoms/text.slint";
+import { Slider } from "../munrel/atoms/slider.slint";
+import { IconButton } from "../munrel/atoms/icon-button.slint";
+import { ItemSurface } from "../munrel/atoms/item-surface.slint";
+import { FocusHalo } from "../munrel/atoms/focus-halo.slint";
+import { Pressable } from "../munrel/atoms/pressable.slint";
+import { Tone } from "../munrel/atoms/tone.slint";
+import { PickerAnchor, PickerOption } from "../munrel/molecules/picker.slint";
+import { SettingsStore } from "settings-store.slint";
+import { SettingsLook, SettingsButton, SettingsInput } from "settings-kit.slint";
+
+// ---- Stored lists ----------------------------------------------------------------
+
+// A store key whose value is a JSON array of strings (rules, exclusions, OCR languages,
+// disabled skills / servers, hidden harnesses). Backed by src/settings_store.rs like
+// SettingsStore; every write bumps SettingsStore.revision.
+export global SettingsLists {
+    pure callback items(string /* key */, int /* revision */) -> [string];
+    pure callback has(string /* key */, string /* item */, int /* revision */) -> bool;
+    // Adds a trimmed, non-empty item once (no duplicate).
+    callback add(string /* key */, string /* item */);
+    callback remove(string /* key */, string /* item */);
+    // present = true adds, false removes.
+    callback set-present(string /* key */, string /* item */, bool /* present */);
+}
+
+// ---- Dialog state ----------------------------------------------------------------
+
+// Modal ids (SettingsNav.modal) drawn by SettingsDialogsB:
+//   b.confirm   title / description / up to three buttons (alt, confirm)
+//   b.list      one SettingsListEditorB on `list-key` + « Terminé »
+//   b.skill     Nouvelle compétence / Modifier la compétence
+//   b.github    Importer depuis GitHub          b.mcp       Ajouter un serveur MCP
+//   b.category  Ajouter / Modifier une catégorie
+//   b.purge     purge of one data category       b.archive   Archiver des transcriptions
+//   b.import    Importer une archive             b.queue     File d'attente d'un dossier
+export global SettingsDialogB {
+    // Who asked (the section matches it in its outcome handler).
+    in-out property <string> tag;
+    in-out property <string> title;
+    in-out property <string> description;
+    in-out property <string> confirm-text: @tr("Confirmer");
+    in-out property <string> cancel-text: @tr("Annuler");
+    // Middle button ("" = none): « Garder les deux (renommer) », « Seulement à partir de maintenant ».
+    in-out property <string> alt-text;
+    in-out property <bool> danger;
+    in-out property <bool> alt-danger;
+    // b.confirm whose confirm button is secondary (import « Importer »).
+    in-out property <bool> plain;
+
+    // Form values (b.skill, b.github, b.mcp, b.category).
+    in-out property <string> f0;
+    in-out property <string> f1;
+    in-out property <string> f2;
+    in-out property <string> f3;
+    in-out property <int> choice;
+    in-out property <int> tab;
+    in-out property <string> error;
+
+    // b.list.
+    in-out property <string> list-key;
+    in-out property <string> list-placeholder;
+    in-out property <string> list-empty: @tr("Aucun");
+
+    // b.purge / b.archive: 0 all, 1 older than, 2 range.
+    in-out property <int> range-mode;
+    in-out property <string> older;
+    in-out property <string> from;
+    in-out property <string> to;
+    in-out property <bool> check;
+    in-out property <bool> show-check;
+    in-out property <string> check-text;
+    in-out property <string> summary;
+
+    // b.queue: lines of the three groups.
+    in-out property <[string]> queue-running;
+    in-out property <[string]> queue-pending;
+    in-out property <[string]> queue-done;
+
+    // Answer: serial grows on each answer; action "confirm" | "alt" | "cancel".
+    in-out property <int> outcome-serial;
+    in-out property <string> outcome-tag;
+    in-out property <string> outcome-action;
+
+    public function confirm(tag: string, title: string, description: string, confirm-text: string, danger: bool) {
+        SettingsDialogB.tag = tag;
+        SettingsDialogB.title = title;
+        SettingsDialogB.description = description;
+        SettingsDialogB.confirm-text = confirm-text;
+        SettingsDialogB.cancel-text = @tr("Annuler");
+        SettingsDialogB.alt-text = "";
+        SettingsDialogB.danger = danger;
+        SettingsDialogB.alt-danger = false;
+        SettingsDialogB.plain = false;
+        SettingsDialogB.error = "";
+    }
+    public function answer(action: string) {
+        SettingsDialogB.outcome-tag = SettingsDialogB.tag;
+        SettingsDialogB.outcome-action = action;
+        SettingsDialogB.outcome-serial += 1;
+    }
+}
+
+// ---- Controls --------------------------------------------------------------------
+
+// Slider of a settings row (React Slider in a SettingRow): the value text above, right
+// aligned (12px tertiary), over the track. `decimals` 1 = "0.1"; `suffix` " s", " jours".
+export component SettingsSliderB inherits VerticalLayout {
+    in property <string> label;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1;
+    in property <float> step: 0.1;
+    in property <int> decimals: 0;
+    in property <string> suffix;
+    in property <length> track-width: 128px;
+    in-out property <float> value;
+    callback changed-value(float);
+
+    alignment: center;
+    spacing: Theme.space-xxs;
+    HorizontalLayout {
+        alignment: end;
+        Small {
+            text: (root.decimals == 0 ? round(root.value) : round(root.value * 10) / 10) + root.suffix;
+        }
+    }
+    Slider {
+        width: root.track-width;
+        label: root.label;
+        show-value: false;
+        minimum: root.minimum;
+        maximum: root.maximum;
+        step: root.step;
+        value <=> root.value;
+        changed-value(v) => { root.changed-value(v); }
+    }
+}
+
+// React SearchSelect closed: a 260×32 bordered box, search icon + value; a click unfolds
+// the animated Picker panel with its search field (molecules/picker.slint).
+export component SettingsSearchSelectB inherits ItemSurface {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    in property <string> placeholder;
+    in property <string> label;
+    in property <length> box-width: 260px;
+    // Picker extras (molecules/picker.slint): parallel icons / descriptions / badges, or
+    // rich items (then `options` may stay empty), search, footer of the hovered option.
+    in property <[PickerOption]> items;
+    in property <[string]> icons;
+    in property <[string]> descriptions;
+    in property <[string]> badges;
+    // Group of each option (parallel), headers in the list.
+    in property <[string]> groups;
+    in property <bool> details: root.descriptions.length > 0;
+    callback changed-index(int);
+
+    property <int> count: root.items.length > 0 ? root.items.length : root.options.length;
+
+    width: root.box-width;
+    height: SettingsLook.field-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: anchor.is-open ? Theme.accent : SettingsLook.control-border;
+    background: SettingsLook.control-fill;
+    accessible-role: AccessibleRole.combobox;
+    accessible-label: root.label;
+    accessible-action-default => { anchor.show(); }
+    clicked => { anchor.show(); }
+
+    // Hidden while the picker panel lies over the box.
+    Rectangle {
+        opacity: anchor.covering ? 0 : 1;
+        HorizontalLayout {
+            padding-left: SettingsLook.row-inset;
+            padding-right: SettingsLook.row-inset;
+            spacing: Theme.space-s;
+            Icon { d: Icons.search; size: 13px; color: Theme.text-tertiary; }
+            RowLabel {
+                horizontal-stretch: 1;
+                text: root.current-index >= 0 && root.current-index < root.count
+                    ? (root.items.length > 0 ? root.items[root.current-index].label : root.options[root.current-index])
+                    : root.placeholder;
+                color: Theme.text-primary;
+                font-size: Theme.font-body;
+            }
+        }
+    }
+    anchor := PickerAnchor {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        options: root.options;
+        current-index: root.current-index;
+        items: root.items;
+        icons: root.icons;
+        descriptions: root.descriptions;
+        badges: root.badges;
+        groups: root.groups;
+        searchable: true;
+        details: root.details;
+        label-x: SettingsLook.row-inset + 13px + Theme.space-s;
+        trigger-radius: Theme.radius-control;
+        picked-index(i) => {
+            root.current-index = i;
+            root.changed-index(i);
+        }
+    }
+}
+
+// Danger-tinted ghost button of a list row (« Supprimer », trash 28×28).
+export component SettingsIconActionB inherits ItemSurface {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> danger;
+
+    width: Theme.control-height;
+    height: Theme.control-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: SettingsLook.control-border;
+    background: root.hovered ? Theme.bg-hover : SettingsLook.control-fill;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Icon {
+        d: root.icon;
+        size: 13px;
+        color: root.danger && root.hovered ? Theme.error : Theme.text-primary;
+    }
+}
+
+// React ExclusionList in a settings row: input + « Add » on one line, then the items
+// (13px, a × on hover removes). The list is the JSON array under `key`.
+export component SettingsListEditorB inherits VerticalLayout {
+    in property <string> key;
+    in property <string> placeholder;
+    in property <string> empty-text: @tr("Aucun");
+    in property <string> label;
+    in property <length> box-width: 260px;
+    property <[string]> items: SettingsLists.items(root.key, SettingsStore.revision);
+
+    width: root.box-width;
+    horizontal-stretch: 0;
+    alignment: center;
+    spacing: Theme.space-xs;
+
+    function commit() {
+        if (!field.text.is-empty) {
+            SettingsLists.add(root.key, field.text);
+            field.text = "";
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        field := SettingsInput {
+            box-width: root.box-width - 52px;
+            placeholder: root.placeholder;
+            label: root.label;
+        }
+        Rectangle {
+            width: 44px;
+            height: SettingsLook.field-height;
+            SettingsButton {
+                width: parent.width;
+                height: parent.height;
+                text: @tr("Add");
+                enabled: !field.text.is-empty;
+                clicked => { root.commit(); }
+            }
+        }
+    }
+    if root.items.length == 0 : HorizontalLayout {
+        padding-left: Theme.space-s;
+        height: 32px;
+        Small { text: root.empty-text; }
+    }
+    for item in root.items : Rectangle {
+        height: 32px;
+        line-hover := TouchArea { }
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-xs;
+            spacing: Theme.space-s;
+            RowLabel { horizontal-stretch: 1; text: item; color: Theme.text-primary; }
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: Icons.close;
+                    size: 20px;
+                    icon-size: 12px;
+                    label: @tr("Retirer {}", item);
+                    opacity: line-hover.has-hover || self.hovered ? 1 : 0;
+                    clicked => { SettingsLists.remove(root.key, item); }
+                }
+            }
+        }
+    }
+}
+
+// Caption over a card with an optional description and actions on the right (React
+// SectionCard header: « Terminés · 1   Effacer les terminés », category header).
+export component SettingsCaptionB inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> description;
+    padding-left: Theme.space-xxs;
+    spacing: Theme.space-m;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: end;
+        spacing: 1px;
+        Label { height: 17px; text: root.title; color: Theme.text-secondary; vertical-alignment: center; }
+        if root.description != "" : Small { text: root.description; font-size: 11px; wrap: word-wrap; }
+    }
+    @children
+}
+
+// Top of a sub-page that has its own heading (React PageHeader): 15/600 + 12px text.
+export component SettingsIntroB inherits VerticalLayout {
+    in property <string> title;
+    in property <string> description;
+    spacing: Theme.space-xxs;
+    Body { text: root.title; font-weight: 600; font-size: 15px; }
+    if root.description != "" : Small { text: root.description; color: Theme.text-secondary; wrap: word-wrap; }
+}
+
+// Note line at the top of a card (React SectionCard description inside the card).
+export component SettingsNoteB inherits HorizontalLayout {
+    in property <string> text;
+    padding-left: SettingsLook.row-inset;
+    padding-right: SettingsLook.row-inset;
+    padding-top: Theme.space-xs;
+    padding-bottom: Theme.space-xs;
+    Small { text: root.text; color: Theme.text-secondary; wrap: word-wrap; }
+}
+
+// Bordered alert (React Alert): 12/13px text in the tone colour, tone border.
+export component SettingsAlertB inherits Rectangle {
+    in property <string> text;
+    // "info" (accent) | "warning" | "error" | "success"
+    in property <string> tone: "info";
+    property <color> c: root.tone == "info" ? Theme.accent : Tone.color(root.tone, Theme.accent);
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: root.c;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    HorizontalLayout {
+        padding: Theme.space-m;
+        RowLabel { text: root.text; color: root.c; wrap: word-wrap; overflow: clip; }
+    }
+}
+
+// Plain one-line message centred in a card (React DataList empty text): 14px secondary.
+export component SettingsEmptyLineB inherits Rectangle {
+    in property <string> text;
+    height: 68px;
+    Body { text: root.text; color: Theme.text-secondary; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// Card line with free content (list rows of the sub-pages): hairline on top except the
+// first, `inset` 12px, min 44px.
+export component SettingsLineB inherits Rectangle {
+    in property <bool> first;
+    in property <length> inset: SettingsLook.row-inset;
+    in property <length> line-height: 44px;
+    // Hidden and zero high (a row filtered out of a fixed model).
+    in property <bool> collapsed;
+    min-height: root.collapsed ? 0px : root.line-height;
+    max-height: root.collapsed ? 0px : 100000px;
+    visible: !root.collapsed;
+    if !root.first : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: 1px;
+        background: Theme.hairline;
+    }
+    HorizontalLayout {
+        padding-left: root.inset;
+        padding-right: root.inset;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-m;
+        @children
+    }
+}
+
+// Tinted dot + coloured state word (MCP « ● Connecté » in green, « ● Erreur » in red).
+export component SettingsToneWordB inherits HorizontalLayout {
+    in property <string> tone: "neutral";
+    in property <string> text;
+    horizontal-stretch: 0;
+    spacing: Theme.space-s;
+    property <color> c: Tone.color(root.tone, Theme.text-tertiary);
+    VerticalLayout {
+        alignment: center;
+        Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.c; }
+    }
+    Small { text: root.text; color: root.tone == "neutral" ? Theme.text-tertiary : root.c; }
+}

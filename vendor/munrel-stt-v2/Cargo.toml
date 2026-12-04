@@ -1,0 +1,61 @@
+[package]
+name = "munrel-stt-v2"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Decoder-agnostic live and incremental-batch transcription primitives for Munrel"
+
+[features]
+default = []
+silero = ["dep:ort", "dep:munrel-ort-env"]
+# silence_gate_required descriptors need a VAD, and ort's download-binaries is
+# what makes OrtGetApiBase resolvable on Windows — hence silero here, not as
+# decoration.
+# Windows is STATIC on purpose (no `transcribe-cpp/shared`): a shared posture
+# drops ggml.dll / ggml-base.dll / ggml-vulkan.dll next to the host executable,
+# at the MSIX package root. For a packaged app the loader searches the package
+# root BEFORE the calling exe's own folder, so a child process (llama-server.exe
+# in a resources/ subfolder) picked up the host's older ggml.dll instead of its
+# own and died with "ggml_rope_set_offset could not be located". Static linking
+# leaves no ggml*.dll at the root.
+transcribe-cpp-vulkan = ["dep:transcribe-cpp", "transcribe-cpp/vulkan", "silero"]
+transcribe-cpp-metal  = ["dep:transcribe-cpp", "transcribe-cpp/metal",  "transcribe-cpp/shared", "silero"]
+# CPU-only transcribe.cpp runtime, WITHOUT silero/ort: this is what the iOS
+# build of a host app links — ort's download-binaries tree has no iOS/Android
+# answer yet.
+# Static linking (no `shared`):
+# a mobile app has no business shipping a libtranscribe dylib next to the
+# cdylib. Desktop features above are untouched by this.
+transcribe-cpp-cpu    = ["dep:transcribe-cpp"]
+# Same static, ort-free runtime WITH the Metal backend: the iPhone GPU. The
+# sys crate already treats iOS as Apple (TRANSCRIBE_METAL=ON, embedded
+# metallib), so this is only the feature that lets a mobile build ask for it.
+transcribe-cpp-metal-static = ["dep:transcribe-cpp", "transcribe-cpp/metal"]
+# Kept as NAMES because downstream per-target feature lists spell them; they no
+# longer select a runtime, only a platform.
+# `cohere` no longer gates any code: since transcribe.cpp 0.5 Cohere is one more
+# arch of the generic runtime (`TranscribeCppRuntime`), `CohereRuntime` is gone.
+# The name stays for the feature lists that spell it. It no longer
+# implies `silero`: the desktop backends (`transcribe-cpp-metal`/`-vulkan`)
+# bring the ort VAD themselves, and iOS pairs `cohere` with
+# `transcribe-cpp-metal-static` where the silence gate is a fail-open stub.
+# Linux (no backend) must ask for `silero` explicitly.
+cohere = []
+cohere-gguf-vulkan = ["cohere", "transcribe-cpp-vulkan"]
+whisper-gguf-vulkan = ["transcribe-cpp-vulkan"]
+
+[dependencies]
+munrel-paths = { path = "../munrel-paths" }
+hound = "3.5.1"
+munrel-ort-env = { path = "../munrel-ort-env", optional = true }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-28", "download-binaries", "copy-dylibs", "tls-native"], optional = true }
+transcribe-cpp = { version = "=0.5.2", default-features = false, optional = true }
+
+[[bin]]
+name = "stt-v2-demo"
+path = "src/bin/stt-v2-demo.rs"
+
+[dev-dependencies]
+munrel-core = { path = "../munrel-core" }
+serde_json = { workspace = true }

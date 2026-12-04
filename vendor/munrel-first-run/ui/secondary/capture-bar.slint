@@ -1,0 +1,396 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// CaptureBar: THE capture surface of every Munrel app (Munrel, Munrel Dictate),
+// notch or bubble. One component, one behaviour; only its place differs:
+//   kind "notch"       black shape glued under the menu bar, folds to a 2 px
+//                      strip (hover unfolds it);
+//   kind "notch-lens"  the same, split around a camera housing;
+//   kind "bubble"      the floating graphite pill, folds to a 36 px circle.
+// Faces (the host derives them from its take and the hover):
+//   strip       folded;
+//   rest        idle: the HOST'S controls — `idle-left` in the left ear,
+//               `idle-right` then the history chevron in the right one
+//               (Munrel: Transcrire · Ask | annotation · voix ; Dictate:
+//               Dicter | …) — each reported as `control(id)`;
+//   recording   ● m:ss | ⏸ ■ ✕ · chevron (a voice exchange: ⏸ ✕); without
+//               the cursor, folded to ● m:ss alone (`hover`);
+//   processing  spinner (+ `processing-text`);
+//   ended       the result line (✓ text, copy, expand); the host may put a
+//               body under it (@children, laid out from `bar-h` / `line-h`);
+//   notice      one icon and one line (« Aucune voix détectée »…).
+// Rule: holds no take and no timer; the host sets the face and handles every
+// callback. Sizes follow bubbleGeometry.ts (surfaceLayout).
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import {
+    NotchShape, PillShape, BubbleButton, StackChevron, BubbleClock, BubbleText,
+    TakeDot, BubbleSpinner, ReadyMark, ResultLine,
+} from "bubble-parts.slint";
+
+// One idle control of the bar, given by the host app.
+export struct SurfaceControl {
+    id: string,
+    icon: string,
+    label: string,
+    // White disc (an active toggle: « Réponse vocale » on).
+    solid: bool,
+    enabled: bool,
+}
+
+// A run of squares in one ear (6 px apart, centred on the bar).
+component Ear inherits HorizontalLayout {
+    spacing: 6px;
+    cross-axis-alignment: center;
+}
+
+export component CaptureBar inherits Rectangle {
+    // "notch" | "notch-lens" | "bubble"
+    in property <string> kind: "notch";
+    // strip | rest | recording | processing | ended | notice
+    in property <string> face: "strip";
+    in property <bool> paused;
+    in property <int> elapsed;
+    // The cursor is on the surface (the host holds it a moment after it
+    // left). A take folds to ● m:ss without it; hovered, ⏸ ■ ✕ unfold.
+    in property <bool> hover: true;
+    // ── rest: the host's controls ──
+    in property <[SurfaceControl]> idle-left;
+    in property <[SurfaceControl]> idle-right;
+    // ── the history chevron (rest and recording) ──
+    in property <bool> chevron: true;
+    in property <bool> chevron-enabled: true;
+    // The history holds dictations only (Dictate's wording on the chevron).
+    in property <bool> chevron-dictations;
+    in property <bool> stack-open;
+    in property <int> unseen;
+    // ── recording / processing variants ──
+    // A voice exchange (Munrel): ⏸ ✕ instead of ⏸ ■ ✕, no chevron.
+    in property <bool> voice;
+    // Processing a spoken question (Munrel): « end the exchange » · ✕.
+    in property <bool> voice-thinking;
+    // Beside the spinner ("" = the bare spinner).
+    in property <string> processing-text;
+    in property <string> ready-text: @tr("Transcription prête");
+    // notice: its icon, colour and line.
+    in property <string> notice-icon;
+    in property <color> notice-color: Theme.notch-foreground-muted;
+    in property <string> notice-text;
+    // ── ended: the take's text ──
+    in property <string> result-text;
+    in property <bool> scribe-pending;
+    in-out property <bool> expanded;
+    in-out property <bool> copied;
+    // Height of the host's body under the result line (0 = none).
+    in property <length> body-h;
+    // The narrowest width the ended surface takes (the host's body needs room).
+    in property <length> body-min-w;
+    // The narrowest unfolded bar (0 = sized from its content only).
+    in property <length> min-w;
+
+    callback control(string /* id */);
+    callback pause();
+    callback stop();
+    callback cancel();
+    callback toggle-stack();
+    callback copy();
+    // A click on the bar outside its buttons (rest only), on the folded
+    // notch's hot zone, on the folded bubble's circle.
+    callback bar-clicked();
+    callback strip-clicked();
+    callback unfold();
+    callback voice-end();
+    // The floating bubble pressed outside its buttons: the host moves the
+    // window by hand (Windows: the system's move loop; macOS moves it itself).
+    callback drag();
+
+    // ── what the host reads (hit rects, layout of what hangs under it) ──
+    out property <bool> hovered: shell-touch.has-hover || strip-touch.has-hover;
+    out property <length> shape-w: root.face == "strip" ? (root.floating ? 36px : root.lens > 0 ? root.lens : 160px)
+        : min(520px, max(root.min-w, max(root.bar-w, root.below-min)));
+    out property <length> shape-h: root.face == "strip" ? (root.floating ? 36px : 2px)
+        : min(460px, root.bar-h + root.below-h);
+    out property <length> bar-h: root.floating ? 36px : 37px;
+    out property <length> pad: root.flare + 12px;
+    // The result line under a lens takes 40 px under the bar.
+    out property <length> line-h: root.has-line ? 40px : 0px;
+    out property <bool> single-line: root.face == "ended" && root.lens == 0;
+    out property <bool> has-line: root.face == "ended" && root.lens > 0;
+    // The painted shape's box, for the host's click-through rects.
+    out property <length> hit-w: shell.width;
+    out property <length> hit-h: max(shell.height, 12px);
+
+    property <bool> floating: root.kind == "bubble";
+    property <length> lens: root.kind == "notch-lens" ? 200px : 0px;
+    property <length> flare: root.floating ? 0px : 12px;
+    property <length> chrome: 2 * root.flare + 2 * 12px;
+    property <length> btn: root.lens > 0 ? 24px : 28px;
+    property <length> ear-max: root.lens > 0 ? Math.floor((520px - root.chrome - root.lens - 20px) / 1px / 2) * 1px
+        : Math.floor((520px - root.chrome - 6px) / 1px / 2) * 1px;
+    // n squares 6 px apart: 28 px, 24 px beside a camera housing (three
+    // controls and the chevron then fit in one ear).
+    property <length> idle-left-w: root.idle-left.length > 0 ? root.idle-left.length * (root.btn + 6px) - 6px : 0px;
+    property <length> idle-right-w: (root.idle-right.length > 0 ? root.idle-right.length * (root.btn + 6px) - 6px : 0px)
+        + (root.chevron ? (root.idle-right.length > 0 ? 6px : 0px) + 28px : 0px);
+    property <length> left-w: root.face == "rest" ? root.idle-left-w
+        : root.face == "recording" ? 8px + 6px + max(36px, clock-width.preferred-width)
+        : root.face == "processing" ? (root.processing-text != "" ? 16px + 6px + processing-width.preferred-width : 16px)
+        : root.face == "ended" ? min(root.ear-max, 18px + 6px + ready-width.preferred-width)
+        : root.face == "notice" ? min(root.ear-max, 14px + 6px + notice-width.preferred-width)
+        : 0px;
+    property <length> right-w: root.face == "rest" ? root.idle-right-w
+        : root.face == "recording" && !root.hover ? 0px
+        : root.face == "recording" ? (root.voice ? 28px + 6px + 28px
+            : 3 * root.btn + 2 * 4px + (root.chevron ? 6px + 28px : 0px))
+        : root.face == "processing" && root.voice-thinking ? 28px + 6px + 28px
+        : 0px;
+    property <length> bar-w: root.lens > 0
+        ? root.chrome + root.lens + 20px + 2 * max(min(root.left-w, root.ear-max), min(root.right-w, root.ear-max))
+        : root.chrome + root.left-w + (root.right-w > 0 ? 6px + root.right-w : 0px);
+    property <length> below-min: root.body-h > 0 ? max(root.body-min-w, 380px) : root.single-line || root.has-line ? 380px : 0px;
+    property <length> below-h: root.line-h + root.body-h;
+
+    height: max(root.shape-h, 12px);
+
+    // The ears' labels, measured once (the bar is sized from its content).
+    processing-width := BubbleText { visible: false; text: root.processing-text; }
+    ready-width := BubbleText { visible: false; text: root.ready-text; }
+    notice-width := BubbleText { visible: false; text: root.notice-text; }
+    clock-width := BubbleClock { visible: false; text: CaptureClock.format(root.elapsed); }
+
+    shell := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 0;
+        width: root.shape-w;
+        height: root.shape-h;
+        clip: true;
+        animate width, height { duration: 180ms; easing: ease-out-quint; }
+
+        if !root.floating : NotchShape { }
+        if root.floating && root.face != "strip" : PillShape { }
+
+        shell-touch := TouchArea {
+            // A click on the bar, not on one of its buttons (never during a take).
+            clicked => {
+                if (root.face == "rest") { root.bar-clicked(); }
+            }
+            pointer-event(event) => {
+                if (root.floating && root.face != "strip" && event.kind == PointerEventKind.down
+                    && event.button == PointerEventButton.left) {
+                    root.drag();
+                }
+            }
+            // Folded floating bubble: a small circle that says what it is.
+            if root.face == "strip" && root.floating : PillShape {
+                TouchArea { clicked => { root.unfold(); } }
+                Icon { d: Icons.mic; size: 16px; color: Theme.notch-foreground-muted; }
+            }
+
+            // ── The bar: [left ear] | lens | [right ear] ──
+            if root.face != "strip" && !root.single-line : HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: root.shape-w;
+                height: root.bar-h;
+                padding-left: root.pad;
+                padding-right: root.pad;
+                spacing: root.lens > 0 ? 10px : 6px;
+
+                Ear {
+                    alignment: start;
+                    horizontal-stretch: 1;
+                    // rest: the host's left controls.
+                    if root.face == "rest" : HorizontalLayout {
+                        spacing: 6px;
+                        for c in root.idle-left : BubbleButton {
+                            size: root.btn;
+                            icon: c.icon;
+                            label: c.label;
+                            solid: c.solid;
+                            enabled: c.enabled;
+                            clicked => { root.control(c.id); }
+                        }
+                    }
+                    // recording: dot · m:ss
+                    if root.face == "recording" : TakeDot { paused: root.paused; }
+                    if root.face == "recording" : BubbleClock {
+                        paused: root.paused;
+                        text: CaptureClock.format(root.elapsed);
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: root.paused ? @tr("En pause") : @tr("Enregistrement");
+                    }
+                    // processing: the spinner, and the host's word when it gives one.
+                    if root.face == "processing" : BubbleSpinner {
+                        accessible-label: root.processing-text != "" ? root.processing-text : @tr("Transcription…");
+                    }
+                    if root.face == "processing" && root.processing-text != "" : BubbleText { text: root.processing-text; }
+                    // notice: icon · line.
+                    if root.face == "notice" : VerticalLayout {
+                        alignment: center;
+                        Icon { d: root.notice-icon; size: 14px; color: root.notice-color; }
+                    }
+                    if root.face == "notice" : BubbleText { text: root.notice-text; }
+                    // ended beside a lens: ✓ « Transcription prête ».
+                    if root.face == "ended" : ReadyMark { }
+                    if root.face == "ended" : BubbleText {
+                        max-width: root.ear-max - 24px;
+                        text: root.ready-text;
+                    }
+                }
+
+                if root.lens > 0 : Rectangle { width: root.lens; }
+
+                Ear {
+                    alignment: end;
+                    horizontal-stretch: 1;
+                    // rest: the host's right controls, then the history chevron.
+                    if root.face == "rest" : HorizontalLayout {
+                        spacing: 6px;
+                        for c in root.idle-right : BubbleButton {
+                            size: root.btn;
+                            icon: c.icon;
+                            label: c.label;
+                            solid: c.solid;
+                            enabled: c.enabled;
+                            accessible-checkable: c.solid;
+                            accessible-checked: c.solid;
+                            clicked => { root.control(c.id); }
+                        }
+                    }
+                    if root.face == "rest" && root.chevron : StackChevron {
+                        open: root.stack-open;
+                        unseen: root.unseen;
+                        dictations: root.chevron-dictations;
+                        enabled: root.chevron-enabled;
+                        clicked => { root.toggle-stack(); }
+                    }
+                    // A voice exchange: ⏸ (mic and voice together) · ✕ ends it.
+                    if root.face == "recording" && root.hover && root.voice : BubbleButton {
+                        icon: root.paused ? Icons.transport-play : Icons.transport-pause;
+                        filled: true;
+                        label: root.paused ? @tr("Reprendre") : @tr("Pause");
+                        clicked => { root.pause(); }
+                    }
+                    if root.face == "recording" && root.hover && root.voice : BubbleButton {
+                        icon: Icons.close;
+                        label: @tr("Arrêter et fermer");
+                        clicked => { root.cancel(); }
+                    }
+                    // A take: ⏸ ■ ✕ (one tight cluster) · the history chevron.
+                    if root.face == "recording" && root.hover && !root.voice : HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        cross-axis-alignment: center;
+                        BubbleButton {
+                            look: "plate";
+                            size: root.btn;
+                            filled: true;
+                            icon: root.paused ? Icons.transport-play : Icons.transport-pause;
+                            label: root.paused ? @tr("Reprendre") : @tr("Pause");
+                            clicked => { root.pause(); }
+                        }
+                        BubbleButton {
+                            look: "plate";
+                            size: root.btn;
+                            filled: true;
+                            icon: Icons.transport-stop;
+                            label: @tr("Arrêter");
+                            clicked => { root.stop(); }
+                        }
+                        BubbleButton {
+                            look: "plate";
+                            size: root.btn;
+                            icon: Icons.close;
+                            label: @tr("Annuler");
+                            clicked => { root.cancel(); }
+                        }
+                    }
+                    if root.face == "recording" && root.hover && !root.voice && root.chevron : StackChevron {
+                        open: root.stack-open;
+                        unseen: root.unseen;
+                        dictations: root.chevron-dictations;
+                        enabled: root.chevron-enabled;
+                        clicked => { root.toggle-stack(); }
+                    }
+                    // A spoken question being answered: end the exchange · ✕.
+                    if root.face == "processing" && root.voice-thinking : BubbleButton {
+                        icon: Icons.audio-waveform;
+                        label: @tr("Terminer l'échange vocal");
+                        live: true;
+                        clicked => { root.voice-end(); }
+                    }
+                    if root.face == "processing" && root.voice-thinking : BubbleButton {
+                        icon: Icons.close;
+                        label: @tr("Arrêter et fermer");
+                        clicked => { root.cancel(); }
+                    }
+                }
+            }
+
+            // A finished take, no lens: the result line IS the bar.
+            if root.single-line : HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: root.shape-w;
+                height: root.bar-h;
+                padding-left: root.pad;
+                padding-right: root.pad;
+                ResultLine {
+                    text: root.result-text;
+                    scribe-pending: root.scribe-pending;
+                    expanded: root.expanded;
+                    copied: root.copied;
+                    copy => {
+                        root.copied = true;
+                        root.copy();
+                    }
+                    toggle => { root.expanded = !root.expanded; }
+                }
+            }
+            // Beside a lens: the line goes under the bar.
+            if root.has-line : HorizontalLayout {
+                x: 0;
+                y: root.bar-h;
+                width: root.shape-w;
+                height: 40px;
+                padding-left: root.pad;
+                padding-right: root.pad;
+                padding-top: 2px;
+                padding-bottom: 10px;
+                ResultLine {
+                    text: root.result-text;
+                    scribe-pending: root.scribe-pending;
+                    show-ready: false;
+                    expanded: root.expanded;
+                    copied: root.copied;
+                    copy => {
+                        root.copied = true;
+                        root.copy();
+                    }
+                    toggle => { root.expanded = !root.expanded; }
+                }
+            }
+
+            // The host's body under the result line (Munrel: Transcription /
+            // Version Scribe · Lancer ▾ …), placed at y = bar-h + line-h.
+            @children
+        }
+    }
+
+    // The folded notch paints 2 px but the bar takes 12 px: this zone
+    // covers them — hover unfolds, a click goes to the host.
+    strip-touch := TouchArea {
+        x: (root.width - self.width) / 2;
+        y: 0;
+        width: max(root.shape-w, 160px);
+        height: 12px;
+        enabled: root.face == "strip" && !root.floating;
+        visible: self.enabled;
+        clicked => { root.strip-clicked(); }
+    }
+}
+
+// m:ss of a take (the clock grows past 9:59).
+export global CaptureClock {
+    public pure function format(seconds: int) -> string {
+        return Math.floor(seconds / 60) + ":" + (Math.mod(seconds, 60) < 10 ? "0" : "") + Math.mod(seconds, 60);
+    }
+}

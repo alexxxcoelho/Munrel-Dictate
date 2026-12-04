@@ -1,0 +1,20 @@
+[package]
+name = "munrel-store"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Domain-oriented SQLite persistence for Munrel apps (HistoryStore, ...)"
+
+[dependencies]
+# Bundled so the crate is self-contained (no system sqlite needed). If another
+# crate in the same build enables rusqlite's `bundled-sqlcipher` feature, feature
+# unification selects the SQLCipher build instead. It is API-compatible, and
+# plain databases stay plain.
+rusqlite = { version = "0.43", features = ["bundled", "fallible_uint"] }
+thiserror = "2.0.21"
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3.10"

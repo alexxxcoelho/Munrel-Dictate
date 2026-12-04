@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// SettingsNav: where the settings window is inside a rail entry (React SettingsSectionHost):
+// the open sub-page (« ‹ Général / Notifications ») and the open modal of a section.
+// The window shows the crumb in SettingsHeader and resets everything when the rail entry
+// changes; SettingsOverlayLayer draws the modal named by `modal` above the whole window.
+// Rule: sections only call these functions; "" = no sub-page / no modal.
+export global SettingsNav {
+    // Sub-page id ("" = the rail entry's own page) and its title (React nav label).
+    in-out property <string> subpage;
+    in-out property <string> subpage-title;
+    // Open modal id ("" = none) and the row it is about (-1 = none / a new one).
+    in-out property <string> modal;
+    in-out property <int> modal-index: -1;
+    // Window notice (src/settings_store.rs): an action that did not answer "ok", a write
+    // the store refused, a saved value that could not be applied live. "" = none;
+    // SettingsToastLayer shows it, Rust clears it after 8 s. Tone: "error" | "warning" | "info".
+    in-out property <string> toast-tone: "error";
+    in-out property <string> toast-title;
+    in-out property <string> toast-message;
+    public function dismiss-toast() {
+        SettingsNav.toast-title = "";
+        SettingsNav.toast-message = "";
+    }
+
+    public function open-subpage(id: string, title: string) {
+        SettingsNav.modal = "";
+        SettingsNav.modal-index = -1;
+        SettingsNav.subpage = id;
+        SettingsNav.subpage-title = title;
+    }
+    public function back() {
+        // A provider's model table goes back to the providers, not to the section.
+        if (SettingsNav.subpage == "provider-models") {
+            SettingsNav.open-subpage("providers", @tr("Fournisseurs"));
+        } else {
+            SettingsNav.modal = "";
+            SettingsNav.modal-index = -1;
+            SettingsNav.subpage = "";
+            SettingsNav.subpage-title = "";
+        }
+    }
+    public function open-modal(id: string, index: int) {
+        SettingsNav.modal = id;
+        SettingsNav.modal-index = index;
+    }
+    public function close-modal() {
+        SettingsNav.modal = "";
+        SettingsNav.modal-index = -1;
+    }
+    public function reset() {
+        SettingsNav.modal = "";
+        SettingsNav.modal-index = -1;
+        SettingsNav.subpage = "";
+        SettingsNav.subpage-title = "";
+    }
+}

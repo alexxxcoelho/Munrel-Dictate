@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+
+[package]
+name = "munrel-updater"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+description = "Self-update for an app distributed outside the stores: signed manifest (the app's own channel and minisign key), verified download, in-place replacement and relaunch"
+
+[features]
+default = []
+# Build distribué par un store (Mac App Store, Microsoft Store) : la mise à
+# jour intégrée est coupée, le store s'en charge.
+store = []
+
+[dependencies]
+serde      = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+semver     = "1"
+thiserror  = "2"
+tracing    = "0.1"
+base64     = "0.23"
+# Minisign (Ed25519) signature verification — the crate tauri-plugin-updater uses.
+minisign-verify = "0.2"
+reqwest    = { version = "0.13", default-features = false, features = ["rustls"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# <App>.app.tar.gz archives.
+flate2 = "1"
+tar    = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+# Installer wrapped in a .zip.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "macros"] }

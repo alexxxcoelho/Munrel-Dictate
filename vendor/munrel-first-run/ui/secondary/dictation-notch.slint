@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// The dictation notch: the black shape under the menu bar, from the first
+// word to the paste, built from the shared surface parts (no assistant, no
+// annotation, no read-aloud: a host app adds its own beside them).
+//   idle         mic (start) on the left, chevron (recent dictations) on the right;
+//   listening    the red dot and the clock, nothing else (key held);
+//   hands-free   dot, clock, then ✕ Annuler and ■ Terminer;
+//   transcribing three dots and « Transcription »;
+//   cleaning     the yellow sparkle and « Scribe »;
+//   pasted       the bar empty, the green card of the take under it (the host
+//                goes back to idle ~2 s later: the card rises into the notch);
+//   no-voice     ⚠ « Aucune voix détectée »;
+//   cancelled    ✕ « Dictée annulée ».
+// The chevron opens the stack of recent dictations under the bar.
+// Rule: holds no take; the host sets `phase` / `elapsed` and handles the callbacks.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import {
+    BubbleColors, BubbleText, BubbleClock, NotchShape, GlassCard, BubbleButton, StackChevron, TakeDot,
+} from "bubble-parts.slint";
+import { StackEntry, StackText, StackCard } from "stack-card.slint";
+
+// m:ss of a take (the clock grows past 9:59).
+export global NotchClock {
+    public pure function format(seconds: int) -> string {
+        return Math.floor(seconds / 60) + ":" + (Math.mod(seconds, 60) < 10 ? "0" : "") + Math.mod(seconds, 60);
+    }
+}
+
+// Three 6 px dots lighting up in turn (local transcription in flight).
+export component WorkingDots inherits HorizontalLayout {
+    property <duration> t: animation-tick();
+    property <int> lit: Math.mod(Math.floor(root.t / 400ms), 3);
+    spacing: 3px;
+    alignment: LayoutAlignment.center;
+    for i in 3 : VerticalLayout {
+        alignment: LayoutAlignment.center;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.notch-foreground;
+            opacity: i == root.lit ? 1 : 0.4;
+        }
+    }
+}
+
+// The green card of a pasted take: its start, then where it went, and the
+// link to the raw version when Scribe changed it.
+export component PastedCard inherits GlassCard {
+    in property <string> title;
+    in property <string> details;
+    in property <string> link;
+    callback open();
+    callback open-link();
+
+    kind: "recording";
+    border-radius: min(Theme.radius-dialog, self.height / 2);
+    preferred-height: content.preferred-height + 2px;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.title;
+    accessible-action-default => { root.open(); }
+
+    TouchArea {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        clicked => { root.open(); }
+        content := VerticalLayout {
+            padding-left: Theme.space-m;
+            padding-right: Theme.space-m;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: 2px;
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                cross-axis-alignment: center;
+                Icon { d: Icons.mic; size: 14px; color: BubbleColors.tint("recording"); }
+                StackText {
+                    text: root.title;
+                    font-weight: 600;
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    height: 18px;
+                }
+            }
+            HorizontalLayout {
+                spacing: 0px;
+                StackText {
+                    text: root.details;
+                    font-weight: 400;
+                    color: Theme.notch-foreground-muted;
+                    horizontal-stretch: 0;
+                }
+                if root.link != "" : StackText {
+                    text: " · ";
+                    font-weight: 400;
+                    color: Theme.notch-foreground-muted;
+                }
+                if root.link != "" : Rectangle {
+                    width: link-text.preferred-width;
+                    link-text := StackText {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.link;
+                        font-weight: 400;
+                        color: BubbleColors.tint("recording");
+                    }
+                    TouchArea { clicked => { root.open-link(); } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+    }
+}
+
+export component DictationNotch inherits Rectangle {
+    // "idle" | "listening" | "hands-free" | "transcribing" | "cleaning" |
+    // "pasted" | "no-voice" | "cancelled".
+    in property <string> phase: "idle";
+    // Seconds of the take.
+    in property <int> elapsed;
+    // The recent dictations (kind "recording").
+    in property <[StackEntry]> recent;
+    in-out property <bool> recent-open;
+    // The pasted take: its start, « Collé dans Mail · 48 mots », « Version brute » ("" = none).
+    in property <string> pasted-title;
+    in property <string> pasted-details;
+    in property <string> pasted-link;
+    callback start();
+    callback stop();
+    callback cancel();
+    callback open-recent(int /* index */);
+    callback open-pasted();
+    callback open-pasted-link();
+
+    // The bar: flared 12 px top corners, 12 px inner padding, a 37 px row.
+    property <length> flare: 12px;
+    property <length> pad: root.flare + 12px;
+    property <length> bar-h: 37px;
+    property <bool> recording: root.phase == "listening" || root.phase == "hands-free";
+    property <bool> stack-visible: root.recent-open && root.phase == "idle" && root.recent.length > 0;
+    // The resting bar keeps room between its two ends; a message sizes to its text.
+    property <length> min-bar: root.phase == "idle" || root.recording || root.phase == "pasted" ? 300px : 200px;
+    property <length> shape-w: min(root.width, max(root.min-bar, bar.preferred-width + 2 * root.pad));
+    // What the host's window must keep visible (its click-through rects).
+    out property <length> notch-width: root.shape-w;
+    out property <length> notch-height: root.bar-h;
+    out property <length> below-height: below.preferred-height;
+
+    background: transparent;
+
+    shell := NotchShape {
+        x: (root.width - self.width) / 2;
+        y: 0;
+        width: root.shape-w;
+        height: root.bar-h;
+        animate width { duration: 180ms; easing: ease-out-quint; }
+
+        bar := HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: root.bar-h;
+            padding-left: root.pad;
+            padding-right: root.pad;
+            spacing: 6px;
+            alignment: root.phase == "idle" || root.recording ? LayoutAlignment.space-between : LayoutAlignment.center;
+
+            // idle: Dicter … chevron
+            if root.phase == "idle" : BubbleButton {
+                icon: Icons.mic;
+                label: @tr("Dicter");
+                clicked => { root.start(); }
+            }
+            if root.phase == "idle" : StackChevron {
+                dictations: true;
+                open: root.stack-visible;
+                enabled: root.recent.length > 0;
+                clicked => { root.recent-open = !root.recent-open; }
+            }
+            // listening / hands-free: dot · m:ss (· ✕ ■)
+            if root.recording : HorizontalLayout {
+                spacing: 6px;
+                alignment: LayoutAlignment.start;
+                cross-axis-alignment: center;
+                TakeDot { }
+                BubbleClock {
+                    text: NotchClock.format(root.elapsed);
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: @tr("Enregistrement");
+                }
+            }
+            if root.phase == "hands-free" : HorizontalLayout {
+                spacing: Theme.space-xs;
+                alignment: LayoutAlignment.end;
+                cross-axis-alignment: center;
+                BubbleButton {
+                    look: "plate";
+                    icon: Icons.close;
+                    label: @tr("Annuler");
+                    clicked => { root.cancel(); }
+                }
+                BubbleButton {
+                    look: "plate";
+                    filled: true;
+                    icon: Icons.transport-stop;
+                    label: @tr("Terminer");
+                    clicked => { root.stop(); }
+                }
+            }
+            // transcribing: ••• Transcription
+            if root.phase == "transcribing" : WorkingDots { }
+            if root.phase == "transcribing" : BubbleText {
+                text: @tr("Transcription");
+                color: Theme.notch-foreground-muted;
+            }
+            // cleaning: ✦ Scribe
+            if root.phase == "cleaning" : VerticalLayout {
+                alignment: LayoutAlignment.center;
+                Icon { d: Icons.sparkle; size: 14px; color: Theme.warning; }
+            }
+            if root.phase == "cleaning" : BubbleText { text: @tr("Scribe"); }
+            // no-voice: ⚠ Aucune voix détectée
+            if root.phase == "no-voice" : VerticalLayout {
+                alignment: LayoutAlignment.center;
+                Icon { d: Icons.alert; size: 14px; color: Theme.warning; }
+            }
+            if root.phase == "no-voice" : BubbleText { text: @tr("Aucune voix détectée"); }
+            // cancelled: ✕ Dictée annulée
+            if root.phase == "cancelled" : VerticalLayout {
+                alignment: LayoutAlignment.center;
+                Icon { d: Icons.close; size: 14px; color: Theme.notch-foreground-muted; }
+            }
+            if root.phase == "cancelled" : BubbleText { text: @tr("Dictée annulée"); }
+        }
+    }
+
+    // Under the bar: the pasted card, or the recent dictations.
+    below := VerticalLayout {
+        x: (root.width - self.width) / 2;
+        y: root.bar-h + 6px;
+        width: clamp(root.shape-w, 300px, 360px);
+        spacing: 2px;
+        alignment: LayoutAlignment.start;
+
+        if root.phase == "pasted" : PastedCard {
+            title: root.pasted-title;
+            details: root.pasted-details;
+            link: root.pasted-link;
+            open => { root.open-pasted(); }
+            open-link => { root.open-pasted-link(); }
+        }
+        if root.stack-visible : VerticalLayout {
+            spacing: 2px;
+            for item[i] in root.recent : StackCard {
+                kind: item.kind;
+                icon: Icons.mic;
+                title: item.title;
+                reply: item.reply;
+                status: item.status;
+                closable: false;
+                open => { root.open-recent(i); }
+            }
+        }
+    }
+}

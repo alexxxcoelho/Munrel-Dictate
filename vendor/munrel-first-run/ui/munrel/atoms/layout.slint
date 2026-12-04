@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Layout atoms: RowLayout (a centred horizontal run with symmetric `inset`),
+// VCenter / HCenter (centre one child on the other axis). Layouts take their
+// padding and spacing from Theme.space-*, never from raw numbers.
+export component RowLayout inherits HorizontalLayout {
+    // Left and right padding; set padding-left/right directly for asymmetric rows.
+    in property <length> inset: 0px;
+    cross-axis-alignment: center;
+    padding-left: root.inset;
+    padding-right: root.inset;
+}
+
+export component VCenter inherits VerticalLayout {
+    alignment: center;
+}
+
+export component HCenter inherits HorizontalLayout {
+    alignment: center;
+    cross-axis-alignment: center;
+}

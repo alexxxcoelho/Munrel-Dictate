@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// The menu bar popover of every Munrel app (Munrel, Munrel Dictate): opened
+// by a click on the status item (left or right; the notification area on
+// Windows). Top to bottom:
+//   the app's name and its state (« Prêt », « J’écoute… »…);
+//   the big « Dicter » button (« Arrêter » during a take);
+//   the last dictation (its time, the start of its text, « Copier »);
+//   the rows the HOST builds from its state, in its order — Micro, Modèle,
+//   Langue (sub-lists), Nettoyage Scribe (a switch), then its actions
+//   (Historique, Importer, Réglages…, Quitter);
+//   an optional footer (Dictate: « Passer à Munrel »).
+// Composition of the shared theme and atoms only; the host handles every id.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { ItemSurface } from "../munrel/atoms/item-surface.slint";
+import { Pressable } from "../munrel/atoms/pressable.slint";
+import { Divider } from "../munrel/atoms/divider.slint";
+import { Heading, Body, RowLabel, Small } from "../munrel/atoms/text.slint";
+import { RowLayout, VCenter } from "../munrel/atoms/layout.slint";
+
+// One line of the popover's list, built by the host from its state.
+export struct PopoverRow {
+    id: string,
+    // "entry" (label + action), "submenu" (label, value, ›), "back" (‹ label),
+    // "choice" (an option of a sub-list, `checked` = the current one),
+    // "toggle" (label + switch, `checked` = on), "separator".
+    kind: string,
+    label: string,
+    value: string,
+    checked: bool,
+    enabled: bool,
+}
+
+// A clickable line of the list.
+component PopoverItem inherits ItemSurface {
+    in property <PopoverRow> entry;
+    height: 30px;
+    border-radius: Theme.radius-small;
+    focusable: false;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.entry.label;
+    accessible-enabled: root.enabled;
+
+    RowLayout {
+        inset: Theme.space-s;
+        spacing: Theme.space-s;
+        if root.entry.kind == "back" : Icon { d: Icons.chevron-left; size: 13px; color: Theme.text-tertiary; }
+        RowLabel {
+            horizontal-stretch: 1;
+            text: root.entry.label;
+            color: Theme.text-primary;
+        }
+        if root.entry.kind == "submenu" : Small { text: root.entry.value; overflow: elide; }
+        if root.entry.kind == "submenu" : Icon { d: Icons.chevron-right; size: 13px; color: Theme.text-tertiary; }
+        if root.entry.kind == "choice" && root.entry.checked : Icon { d: Icons.check; size: 14px; color: Theme.accent; }
+        // A click on the switch is a click on the row: the host flips it.
+        if root.entry.kind == "toggle" : VCenter {
+            Switch {
+                checked: root.entry.checked;
+                enabled: root.entry.enabled;
+                toggled(on) => { root.clicked(); }
+            }
+        }
+    }
+}
+
+export component PopoverWindow inherits Window {
+    // The app's name in the header (« Munrel », « Munrel Dictate »).
+    in property <string> app-name;
+    // Header state (« Prêt »…) and its dot: "ready" | "recording" | "working" | "error".
+    in property <string> state-text;
+    in property <string> state-tone: "ready";
+    // A take runs: the big button stops it.
+    in property <bool> busy;
+    in property <bool> has-last;
+    // The last dictation's time (« 14:30 »).
+    in property <string> last-meta;
+    in property <string> last-text;
+    in property <[PopoverRow]> rows;
+    callback dictate();
+    callback copy-last();
+    callback picked(string /* row id */);
+    // Optional footer ("" = none): its words and its link.
+    in property <string> upsell-features;
+    in property <string> upsell-link;
+    callback upgrade();
+    callback dismiss();
+
+    property <length> margin: 10px;
+    property <color> dot: root.state-tone == "recording" ? Theme.recording
+        : root.state-tone == "working" ? Theme.accent
+        : root.state-tone == "error" ? Theme.error
+        : Theme.success;
+
+    title: root.app-name;
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 300px + 2 * root.margin;
+    height: panel.preferred-height + 2 * root.margin;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+
+        panel := Rectangle {
+            x: root.margin;
+            y: root.margin;
+            width: 300px;
+            height: self.preferred-height;
+            background: Theme.bg-surface;
+            border-radius: Theme.radius-dialog;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: #00000066;
+            clip: true;
+
+            VerticalLayout {
+                // Header and « Dicter ».
+                VerticalLayout {
+                    padding: Theme.space-l;
+                    spacing: Theme.space-m;
+                    RowLayout {
+                        spacing: Theme.space-s;
+                        Heading { text: root.app-name; horizontal-stretch: 1; }
+                        VCenter {
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                border-radius: 3.5px;
+                                background: root.dot;
+                            }
+                        }
+                        Small { text: root.state-text; overflow: elide; }
+                    }
+                    SmallButton {
+                        kind: "primary";
+                        height: 36px;
+                        horizontal-stretch: 1;
+                        icon: root.busy ? Icons.stop : Icons.mic;
+                        text: root.busy ? @tr("Arrêter") : @tr("Dicter");
+                        clicked => { root.dictate(); }
+                    }
+                }
+                Divider { }
+                // Last dictation.
+                VerticalLayout {
+                    padding: Theme.space-l;
+                    padding-top: Theme.space-m;
+                    padding-bottom: Theme.space-m;
+                    spacing: Theme.space-s;
+                    RowLayout {
+                        Small { text: @tr("Dernière dictée"); horizontal-stretch: 1; }
+                        if root.has-last : Small { text: root.last-meta; color: Theme.accent; }
+                    }
+                    if root.has-last : Body { text: root.last-text; wrap: word-wrap; color: Theme.text-secondary; }
+                    if root.has-last : HorizontalLayout {
+                        alignment: start;
+                        SmallButton { kind: "soft"; icon: Icons.copy; text: @tr("Copier"); clicked => { root.copy-last(); } }
+                    }
+                    if !root.has-last : Small { text: @tr("Aucune dictée pour l’instant."); }
+                }
+                Divider { }
+                // Rows built by the host.
+                VerticalLayout {
+                    padding: Theme.space-xs;
+                    for entry in root.rows : VerticalLayout {
+                        if entry.kind == "separator" : VerticalLayout {
+                            padding-top: Theme.space-xs;
+                            padding-bottom: Theme.space-xs;
+                            Divider { }
+                        }
+                        if entry.kind != "separator" : PopoverItem {
+                            entry: entry;
+                            enabled: entry.enabled;
+                            clicked => { root.picked(entry.id); }
+                        }
+                    }
+                }
+                // Footer (Dictate's « Passer à Munrel »).
+                if root.upsell-link != "" : Divider { }
+                if root.upsell-link != "" : RowLayout {
+                    padding-top: Theme.space-m;
+                    padding-bottom: Theme.space-m;
+                    inset: Theme.space-l;
+                    spacing: Theme.space-s;
+                    Small { text: root.upsell-features; horizontal-stretch: 1; overflow: elide; }
+                    Rectangle {
+                        width: upgrade-label.preferred-width;
+                        height: upgrade-label.preferred-height;
+                        accessible-role: AccessibleRole.button;
+                        accessible-label: upgrade-label.text;
+                        upgrade-label := Small { text: root.upsell-link; color: Theme.accent; }
+                        Pressable { focusable: false; activated => { root.upgrade(); } }
+                    }
+                }
+            }
+        }
+    }
+}

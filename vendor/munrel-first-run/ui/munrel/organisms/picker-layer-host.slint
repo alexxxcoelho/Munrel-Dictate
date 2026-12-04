@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// PickerLayerHost: draws the window's open Picker (PickerLayerState) in-window, with
+// The panel unfolds out of its trigger (a trigger-shaped
+// window that opens onto the whole panel, the current row staying where the trigger's
+// label was), and folds back carrying the picked row into the trigger. Mounted by
+// MenuLayerHost, so every window that has a menu layer has it. Rule: no PopupWindow.
+import { Motion } from "../tokens/motion.slint";
+import { Floating } from "../atoms/surface.slint";
+import { PickerLayerState, PickerLook, PickerPanel } from "../molecules/picker.slint";
+
+// The open picker: created when PickerLayerState.phase leaves 0, gone when it is back.
+component PickerLayer inherits Rectangle {
+    in property <length> edge;
+    // Grows on a window resize: the picker folds back.
+    in property <int> resize-serial;
+    changed resize-serial => { root.dismiss(); }
+
+    // Opening: current row's label over the trigger's label, kept inside the window.
+    init => {
+        root.place-x = max(root.edge, min(
+            PickerLayerState.trigger-x + PickerLayerState.label-x - panel.row-label-x,
+            root.width - root.edge - root.pw));
+        root.place-y = max(root.edge, min(
+            PickerLayerState.trigger-y + PickerLayerState.trigger-height / 2 - panel.current-center,
+            root.height - root.edge - panel.preferred-height));
+        root.open-start = animation-tick();
+    }
+
+    public function dismiss() {
+        // Folds back onto the current option.
+        root.fold(PickerLayerState.current-index);
+    }
+    function fold(i: int) {
+        if (PickerLayerState.phase != 1) {
+            return;
+        }
+        panel.fold-index = i;
+        root.from-x = root.place-x;
+        root.from-y = root.place-y;
+        root.close-w = root.pw;
+        root.close-h = root.shown-h;
+        // The folded row rides back to the trigger; a row scrolled out of the list
+        // would end on an empty window, so the content stays and fades instead.
+        root.fold-aligned = panel.fold-visible;
+        root.to-x = panel.fold-visible ? PickerLayerState.trigger-x + PickerLayerState.label-x - panel.row-label-x : root.place-x;
+        root.to-y = panel.fold-visible ? PickerLayerState.trigger-y + PickerLayerState.trigger-height / 2 - panel.fold-center : root.place-y;
+        root.close-start = animation-tick();
+        PickerLayerState.phase = 2;
+    }
+    function pick(i: int) {
+        PickerLayerState.picked-owner = PickerLayerState.owner;
+        PickerLayerState.picked-index = i;
+        PickerLayerState.picked-serial += 1;
+        root.fold(i);
+    }
+
+    property <bool> closing: PickerLayerState.phase == 2;
+    property <length> pw: PickerLayerState.panel-width;
+    // Panel height; a search that changes it slides the surface (SLIDE spring).
+    property <length> shown-h: panel.preferred-height;
+    animate shown-h { duration: PickerLook.slide-duration; easing: cubic-bezier(0.3, 1.2, 0.6, 1); }
+
+    property <length> place-x;
+    property <length> place-y;
+    // The panel's top, kept inside the window whatever its height is now (the
+    // footer and the search change it after the opening placement).
+    property <length> fit-y: max(root.edge, min(root.place-y, root.height - root.edge - root.shown-h));
+    property <duration> open-start;
+    property <duration> close-start;
+    property <length> from-x;
+    property <length> from-y;
+    property <length> to-x;
+    property <length> to-y;
+    property <length> close-w;
+    property <length> close-h;
+    property <bool> fold-aligned;
+
+    // Springs (this layer exists only while it moves or shows).
+    property <duration> now: animation-tick();
+    property <float> po: Motion.spring(Motion.progress(root.now, root.open-start, PickerLook.open-duration), PickerLook.open-bounce);
+    property <float> pc: Motion.spring(Motion.progress(root.now, root.close-start, PickerLook.close-duration), PickerLook.close-bounce);
+
+    // The window: trigger rect → panel rect (open), panel rect → trigger rect (close).
+    property <length> win-x: root.closing
+        ? Motion.mix(root.from-x, PickerLayerState.trigger-x, root.pc)
+        : Motion.mix(PickerLayerState.trigger-x, root.place-x, root.po);
+    property <length> win-y: root.closing
+        ? Motion.mix(root.from-y, PickerLayerState.trigger-y, root.pc)
+        : Motion.mix(PickerLayerState.trigger-y, root.fit-y, root.po);
+    property <length> win-w: root.closing
+        ? Motion.mix(root.close-w, PickerLayerState.trigger-width, root.pc)
+        : Motion.mix(PickerLayerState.trigger-width, root.pw, root.po);
+    property <length> win-h: root.closing
+        ? Motion.mix(root.close-h, PickerLayerState.trigger-height, root.pc)
+        : Motion.mix(PickerLayerState.trigger-height, root.shown-h, root.po);
+    property <length> win-r: root.closing
+        ? Motion.mix(PickerLook.panel-radius, PickerLayerState.trigger-radius, root.pc)
+        : Motion.mix(PickerLayerState.trigger-radius, PickerLook.panel-radius, root.po);
+    // The content: fixed at its place while open, riding to the trigger while closing.
+    property <length> content-x: root.closing ? Motion.mix(root.from-x, root.to-x, root.pc) : root.place-x;
+    property <length> content-y: root.closing ? Motion.mix(root.from-y, root.to-y, root.pc) : root.fit-y;
+    // Surface: fades in over 120 ms; on close it leaves after 100 ms, over 200 ms.
+    property <float> surface-opacity: root.closing
+        ? 1 - Motion.progress(root.now, root.close-start + 100ms, 200ms)
+        : Motion.progress(root.now, root.open-start, 120ms);
+    property <float> content-opacity: root.closing && !root.fold-aligned
+        ? 1 - Motion.progress(root.now, root.close-start, 120ms) : 1;
+
+    // Outside click or scroll folds it back onto the current option; while folding,
+    // clicks go through. A wheel over the panel itself never closes it: the list
+    // scrolls when it can, and the rest (a short list, the footer, the first event
+    // of a trackpad gesture, the end of the list) falls through to here and is
+    // simply swallowed.
+    if !root.closing : TouchArea {
+        clicked => { root.dismiss(); }
+        scroll-event(e) => {
+            if (self.mouse-x >= root.win-x && self.mouse-x <= root.win-x + root.win-w
+                && self.mouse-y >= root.win-y && self.mouse-y <= root.win-y + root.win-h) {
+                return accept;
+            }
+            root.dismiss();
+            return reject;
+        }
+    }
+
+    Floating {
+        x: root.win-x;
+        y: root.win-y;
+        width: root.win-w;
+        height: root.win-h;
+        border-radius: root.win-r;
+        opacity: root.surface-opacity;
+    }
+    Rectangle {
+        x: root.win-x;
+        y: root.win-y;
+        width: root.win-w;
+        height: root.win-h;
+        border-radius: root.win-r;
+        clip: true;
+        opacity: root.content-opacity;
+
+        panel := PickerPanel {
+            x: root.content-x - root.win-x;
+            y: root.content-y - root.win-y;
+            width: root.pw;
+            use-items: PickerLayerState.use-items;
+            items: PickerLayerState.items;
+            labels: PickerLayerState.labels;
+            icons: PickerLayerState.icons;
+            descriptions: PickerLayerState.descriptions;
+            badges: PickerLayerState.badges;
+            groups: PickerLayerState.groups;
+            tints: PickerLayerState.tints;
+            current-index: PickerLayerState.current-index;
+            searchable: PickerLayerState.searchable;
+            details: PickerLayerState.details;
+            search-placeholder: PickerLayerState.search-placeholder;
+            empty-text: PickerLayerState.empty-text;
+            remote: PickerLayerState.remote;
+            loading: PickerLayerState.loading;
+            revision: PickerLayerState.revision;
+            closing: root.closing;
+            picked(i) => { root.pick(i); }
+            dismissed => { root.dismiss(); }
+            query-edited(q) => {
+                PickerLayerState.query = q;
+                PickerLayerState.query-serial += 1;
+            }
+            reached-end => { PickerLayerState.more-serial += 1; }
+        }
+    }
+}
+
+export component PickerLayerHost inherits Rectangle {
+    // EDGE: margin kept between the panel and the window edges.
+    in property <length> edge: PickerLook.edge;
+
+    init => { PickerLayerState.mounted = true; }
+
+    // Folding back ends with the CLOSE spring; the trigger shows itself again.
+    Timer {
+        interval: PickerLook.close-duration;
+        running: PickerLayerState.phase == 2;
+        triggered => { PickerLayerState.phase = 0; }
+    }
+
+    property <int> resize-serial;
+    changed width => { root.resize-serial += 1; }
+    changed height => { root.resize-serial += 1; }
+
+    if PickerLayerState.phase != 0 : PickerLayer {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        edge: root.edge;
+        resize-serial: root.resize-serial;
+    }
+}

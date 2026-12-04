@@ -1,0 +1,604 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Onboarding step bodies, one per known step (the window's `flow` picks them):
+// welcome · language · hotkey · permissions · accessibility · mic · model ·
+// scribe · personalization · tts · llm · analytics · ready · account.
+// OnboardingConfig.product picks the texts written for the dictation app.
+// Rule: the window owns the step index and the answers; this file only draws
+// the current step and reports changes (selects through `select-picked`).
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { Progress } from "../munrel/atoms/progress.slint";
+import {
+    HeroInk, HeroText, HeroSmall, HeroFeature, HeroSelect, HeroHotkey, HeroCard, HeroSettingRow,
+    HeroStackedRow, HeroBadge, HeroSmallButton, HeroPrimaryButton, HeroOptionCard, HeroInfoBox, HeroKey
+} from "hero-parts.slint";
+import { ModelsData, ModelChoice } from "../settings/models-data.slint";
+// Real config writes + permission checks (by the host app); without
+// the backend `live` is false and the buttons keep their demo effect.
+import { OnboardingConfig } from "onboarding-config.slint";
+import { SignInForm } from "sign-in-form.slint";
+import { LoginState } from "../settings/login-state.slint";
+
+// Demo row of the model / cleanup-language lists.
+export struct HeroOption {
+    name: string,
+    meta: string,
+    recommended: bool,
+    installed: bool
+}
+
+export component OnboardingSteps inherits Rectangle {
+    in property <int> step;
+    // Language
+    in property <[string]> ui-languages;
+    in property <[string]> stt-languages;
+    in property <int> ui-language;
+    in property <int> stt-language;
+    // Mic check
+    in property <[string]> inputs;
+    in property <[string]> outputs;
+    in property <int> input;
+    in property <int> output;
+    // Which select is open ("" = none): its box stays highlighted.
+    in-out property <[string]> hotkey;
+    in-out property <bool> mic-granted;
+    in-out property <bool> keychain-granted;
+    in-out property <bool> accessibility-granted;
+    // Model step: real STT catalogue (ModelsData.live) or the window's demo cards.
+    in-out property <[ModelChoice]> models;
+    in-out property <int> model;
+    in-out property <[HeroOption]> cleanup;
+    in-out property <[bool]> cleanup-on;
+    in-out property <bool> context-enabled;
+    in-out property <bool> auto-copy;
+    in-out property <bool> auto-paste;
+    in-out property <bool> tts-enabled;
+    in-out property <bool> analytics-yes;
+    // A step select picked option i ("ui-language" | "stt-language" | "input" | "output").
+    callback select-picked(string, int);
+    // The accessibility grant auto-advances after 1.2 s (badge seen first).
+    callback advance();
+
+    // Mic test: "idle" | "recording" | "recorded" | "playing" — the real 4 s test of
+    // host app (ModelsData.mic-test) with the backend, else a demo.
+    property <string> demo-mic-test: "idle";
+    property <string> mic-test: ModelsData.audio-live ? ModelsData.mic-test : root.demo-mic-test;
+    property <float> download: -1;
+    property <bool> accessibility-checked;
+    property <bool> advanced;
+    property <bool> dictate: OnboardingConfig.product == "dictate";
+    // Account step: the sign-in form's fields, and the advance once signed in.
+    property <string> account-email;
+    property <string> account-password;
+    property <bool> account-password-visible;
+    property <string> account-demo-status;
+    property <bool> account-advanced;
+
+    // Signed in on the account step: advance once the confirmation was seen.
+    Timer {
+        interval: 900ms;
+        running: root.step == 13 && OnboardingConfig.signed-in && !root.account-advanced;
+        triggered => {
+            root.account-advanced = true;
+            root.advance();
+        }
+    }
+
+    // Accessibility granted on its step: advance once the badge was seen.
+    Timer {
+        interval: 1200ms;
+        running: root.step == 4 && root.accessibility-granted && !root.advanced;
+        triggered => {
+            root.advanced = true;
+            root.advance();
+        }
+    }
+    // Simulated model download (2 % every 60 ms).
+    Timer {
+        interval: 60ms;
+        running: root.step == 6 && root.download >= 0;
+        triggered => {
+            root.download += 0.02;
+            if (root.download >= 1) {
+                root.models[root.model] = {
+                    id: root.models[root.model].id,
+                    name: root.models[root.model].name,
+                    meta: root.models[root.model].meta,
+                    recommended: root.models[root.model].recommended,
+                    installed: true
+                };
+                root.download = -1;
+            }
+        }
+    }
+
+    VerticalLayout {
+        alignment: start;
+
+        // ---------- 0 · Welcome ----------
+        if root.step == 0 : VerticalLayout {
+            padding-top: 20px;
+            spacing: 14px;
+            // Bold title + text, each translated (the language below switches them live).
+            if !root.dictate : HeroFeature { text: @markdown("**\{@tr("100% hors ligne")}**\{@tr(" : votre voix ne quitte jamais votre appareil")}"); }
+            if !root.dictate : HeroFeature { text: @markdown("**\{@tr("Ultra rapide")}**\{@tr(" : transcription instantanée")}"); }
+            if !root.dictate : HeroFeature { text: @markdown("**\{@tr("Snippets vocaux")}**\{@tr(" : automatisez avec votre voix")}"); }
+            if root.dictate : HeroFeature { text: @markdown("**\{@tr("Hors ligne")}**\{@tr(" : tout se passe sur cet ordinateur")}"); }
+            if root.dictate : HeroFeature { text: @markdown("**\{@tr("Rapide")}**\{@tr(" : le texte arrive dès que vous relâchez la touche")}"); }
+            if root.dictate : HeroFeature { text: @markdown("**\{@tr("Gratuit et open source")}**\{@tr(" : un compte gratuit suffit")}"); }
+            // Dictate has no Language step: the interface language is chosen here.
+            if root.dictate : VerticalLayout {
+                padding-top: 6px;
+                HeroSelect {
+                    label: @tr("Langue de l’application");
+                    options: root.ui-languages;
+                    current-index: root.ui-language;
+                    changed-index(i) => { root.select-picked("ui-language", i); }
+                }
+            }
+        }
+
+        // ---------- 1 · Language ----------
+        if root.step == 1 : VerticalLayout {
+            spacing: 0px;
+            HeroSelect {
+                label: @tr("Langue de l’interface");
+                options: root.ui-languages;
+                current-index: root.ui-language;
+                changed-index(i) => { root.select-picked("ui-language", i); }
+            }
+            HeroSelect {
+                label: @tr("Langue de transcription");
+                options: root.stt-languages;
+                current-index: root.stt-language;
+                searchable: true;
+                changed-index(i) => { root.select-picked("stt-language", i); }
+            }
+        }
+
+        // ---------- 2 · Hotkey ----------
+        if root.step == 2 : VerticalLayout {
+            padding-top: 8px;
+            spacing: 8px;
+            alignment: start;
+            HeroText {
+                text: @tr("Raccourci de dictée");
+                font-size: 12px;
+                font-weight: 500;
+                color: HeroInk.secondary;
+            }
+            HorizontalLayout {
+                alignment: start;
+                HeroHotkey {
+                    keys <=> root.hotkey;
+                    capture-hint: @tr("Appuyez sur une touche ou une combinaison…");
+                    capturing <=> OnboardingConfig.hotkey-capturing;
+                    // → echo.hotkey "RightOption", "Cmd+Shift+K"… (built in Rust).
+                    start => { OnboardingConfig.hotkey-start(); }
+                    key(text, down) => { OnboardingConfig.hotkey-key(text, down); }
+                }
+            }
+            VerticalLayout {
+                padding-top: 4px;
+                HeroSmall { text: @tr("Cliquez pour le modifier, ou gardez celui par défaut."); }
+            }
+        }
+
+        // ---------- 3 · Permissions ----------
+        if root.step == 3 : VerticalLayout {
+            spacing: 12px;
+            HeroCard {
+                HeroStackedRow {
+                    icon: Icons.mic;
+                    label: @tr("Microphone");
+                    description: @tr("Enregistrer votre voix quand vous commencez à dicter.");
+                    last: !OnboardingConfig.keychain-row;
+                    HeroBadge {
+                        text: root.mic-granted ? @tr("Autorisé") : @tr("En attente");
+                        tone: root.mic-granted ? "success" : "neutral";
+                    }
+                    HeroSmallButton {
+                        text: root.mic-granted ? @tr("Rouvrir") : @tr("Autoriser l’accès");
+                        // Real: TCC request (or System Settings), then re-check.
+                        clicked => {
+                            if (!OnboardingConfig.live) {
+                                root.mic-granted = true;
+                            }
+                            OnboardingConfig.action("mic.request", "");
+                        }
+                    }
+                }
+                // Only for an app that keeps a key there before any sign-in
+                // (the desktop's encryption key); Dictate's session goes to the
+                // Keychain at sign-in, with nothing to grant beforehand.
+                if OnboardingConfig.keychain-row : HeroStackedRow {
+                    icon: Icons.lock;
+                    label: @tr("Trousseau");
+                    description: @tr("Stocker votre clé de chiffrement en sécurité");
+                    last: true;
+                    HeroBadge {
+                        text: root.keychain-granted ? @tr("Autorisé") : @tr("En attente");
+                        tone: root.keychain-granted ? "success" : "neutral";
+                    }
+                    HeroSmallButton {
+                        text: root.keychain-granted ? @tr("Rouvrir") : @tr("Autoriser l’accès");
+                        // Real: read-only Keychain check (never promotes the key).
+                        clicked => {
+                            if (!OnboardingConfig.live) {
+                                root.keychain-granted = true;
+                            }
+                            OnboardingConfig.action("keychain.check", "");
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                HeroSmallButton {
+                    kind: "ghost";
+                    icon: Icons.refresh;
+                    text: @tr("Vérifier à nouveau les autorisations");
+                    clicked => { OnboardingConfig.action("permissions.refresh", ""); }
+                }
+            }
+        }
+
+        // ---------- 4 · Accessibility ----------
+        if root.step == 4 : VerticalLayout {
+            spacing: 12px;
+            HeroCard {
+                HeroSettingRow {
+                    icon: Icons.user;
+                    label: @tr("Accessibilité");
+                    description: root.dictate ? @tr("Coller le texte dicté dans l’app où vous écrivez")
+                        : @tr("Activer les raccourcis globaux et le collage de texte pour les snippets");
+                    last: true;
+                    HeroBadge {
+                        text: root.accessibility-granted ? @tr("Autorisé") : @tr("Vérification…");
+                        tone: root.accessibility-granted ? "success" : "neutral";
+                    }
+                }
+            }
+            HeroSmall {
+                color: HeroInk.secondary;
+                text: root.dictate
+                    ? @tr("Ouvrez la liste Accessibilité sous Confidentialité et sécurité dans les Réglages Système (Préférences Système sur les anciennes versions de macOS). Munrel Dictate apparaît en bas de la liste — activez-le. S’il n’y figure pas encore, ajoutez-le d’abord avec le bouton + (ou glissez l’app dans la liste).")
+                    : @tr("Ouvrez la liste Accessibilité sous Confidentialité et sécurité dans les Réglages Système (Préférences Système sur les anciennes versions de macOS). Munrel apparaît en bas de la liste — activez-le. S’il n’y figure pas encore, ajoutez-le d’abord avec le bouton + (ou glissez l’app dans la liste).");
+            }
+            VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                HeroSmallButton {
+                    text: @tr("Ouvrir les réglages d’Accessibilité");
+                    clicked => {
+                        root.accessibility-checked = true;
+                        if (!OnboardingConfig.live) {
+                            root.accessibility-granted = true;
+                        }
+                        // Real: AX prompt + the Accessibility pane; the poll advances.
+                        OnboardingConfig.action("accessibility.open", "");
+                    }
+                }
+                HeroSmallButton {
+                    kind: "ghost";
+                    icon: Icons.refresh;
+                    text: @tr("Relancer la vérification");
+                    clicked => {
+                        root.accessibility-checked = true;
+                        OnboardingConfig.action("accessibility.check", "");
+                    }
+                }
+            }
+            // The poll runs as soon as the step shows: the line is there from the start.
+            if !root.accessibility-granted : HeroSmall {
+                text: @tr("En attente du changement — l’étape avance d’elle-même une fois l’autorisation accordée.");
+            }
+            }
+        }
+
+        // ---------- 5 · Mic check ----------
+        if root.step == 5 : VerticalLayout {
+            spacing: 12px;
+            HeroSelect {
+                label: @tr("Microphone");
+                full: true;
+                options: root.inputs;
+                current-index: root.input;
+                changed-index(i) => { root.select-picked("input", i); }
+            }
+            HeroSelect {
+                label: @tr("Sortie audio");
+                full: true;
+                options: root.outputs;
+                current-index: root.output;
+                changed-index(i) => { root.select-picked("output", i); }
+            }
+            HorizontalLayout {
+                padding-top: 8px;
+                alignment: center;
+                HeroPrimaryButton {
+                    icon: root.mic-test == "idle" ? Icons.mic : root.mic-test == "recorded" ? Icons.play : Icons.stop;
+                    text: root.mic-test == "idle" ? @tr("Tester le micro") : root.mic-test == "recorded" ? @tr("Écouter") : @tr("Arrêter");
+                    clicked => {
+                        if (ModelsData.audio-live) {
+                            ModelsData.audio("mic_test", OnboardingConfig.get("echo.default_audio_device", OnboardingConfig.revision));
+                        } else {
+                            root.demo-mic-test = root.demo-mic-test == "idle" ? "recording"
+                                : root.demo-mic-test == "recording" ? "recorded"
+                                : root.demo-mic-test == "recorded" ? "playing" : "recorded";
+                        }
+                    }
+                }
+            }
+            // Why the test stopped (no sound, microphone busy or unavailable…),
+            // worded by the host (ModelsData.audio-status); "" = nothing to say.
+            if ModelsData.audio-live && ModelsData.audio-status != "" : HeroSmall {
+                text: ModelsData.audio-status;
+                horizontal-alignment: center;
+            }
+        }
+
+        // ---------- 6 · Model ----------
+        if root.step == 6 : VerticalLayout {
+            padding-top: 8px;
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 8px;
+                for option[i] in root.models : HeroOptionCard {
+                    text: option.name;
+                    meta: option.meta;
+                    badge: option.recommended ? @tr("Recommandé") : "";
+                    done: option.installed;
+                    selected: i == root.model;
+                    enabled: root.download < 0;
+                    clicked => {
+                        root.model = i;
+                        // An installed card becomes the active model now; a downloaded
+                        // one is activated by the host when its install ends.
+                        if (ModelsData.live && option.installed) {
+                            OnboardingConfig.set("echo.active_model_id", option.id);
+                        }
+                    }
+                }
+            }
+            if root.models.length > 0 && !root.models[root.model].installed && !root.models[root.model].busy && root.download < 0 : HorizontalLayout {
+                alignment: start;
+                HeroPrimaryButton {
+                    compact: true;
+                    horizontal-stretch: 0;
+                    text: @tr("Télécharger {} ({})", root.models[root.model].name, root.models[root.model].meta);
+                    // Live: the real install (host app); demo: simulated.
+                    clicked => {
+                        if (ModelsData.live) {
+                            ModelsData.action("install_model", root.models[root.model].id);
+                        } else {
+                            root.download = 0;
+                        }
+                    }
+                }
+            }
+            if root.download >= 0 || root.models[root.model].busy : VerticalLayout {
+                spacing: 4px;
+                HeroSmall { text: @tr("Téléchargement"); color: HeroInk.secondary; }
+                Progress { progress: root.download >= 0 ? root.download : root.models[root.model].percent / 100; }
+            }
+            if ModelsData.live && ModelsData.status != "" : HeroSmall { text: ModelsData.status; color: HeroInk.secondary; }
+            if root.models.length > 0 && root.models[root.model].installed : HeroText {
+                text: @tr("✓ {} prêt", root.models[root.model].name);
+                font-size: 12px;
+                color: Theme.success;
+            }
+            HeroSmall { text: @tr("Le modèle doit être entièrement téléchargé avant de pouvoir continuer."); }
+        }
+
+        // ---------- 7 · Cleanup languages (Scribe) ----------
+        if root.step == 7 : VerticalLayout {
+            padding-top: 8px;
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 8px;
+                for option[i] in root.cleanup : HeroOptionCard {
+                    checkbox: true;
+                    text: option.name;
+                    meta: option.meta;
+                    selected: root.cleanup-on[i];
+                    clicked => { root.cleanup-on[i] = !root.cleanup-on[i]; }
+                }
+            }
+            HeroSmall { text: @tr("Le nettoyage est facultatif. Vous pouvez continuer maintenant et ajouter des langues plus tard dans les Réglages."); }
+        }
+
+        // ---------- 8 · Personalization ----------
+        if root.step == 8 : VerticalLayout {
+            spacing: 8px;
+            HeroCard {
+                HeroSettingRow {
+                    label: @tr("Lire la fenêtre active");
+                    description: @tr("Utilise ce qui est à l'écran au début de la dictée pour bien orthographier noms et termes.");
+                    Switch { large: true; checked <=> root.context-enabled; toggled(on) => { OnboardingConfig.set("echo.transcription_context_enabled", on ? "true" : "false"); } }
+                }
+                HeroSettingRow {
+                    label: @tr("Copie automatique");
+                    description: @tr("Copier automatiquement les transcriptions");
+                    Switch { large: true; checked <=> root.auto-copy; toggled(on) => { OnboardingConfig.set("echo.auto_copy_to_clipboard", on ? "true" : "false"); } }
+                }
+                HeroSettingRow {
+                    label: @tr("Collage automatique");
+                    description: @tr("Coller automatiquement apres la copie");
+                    last: true;
+                    Switch { large: true; checked <=> root.auto-paste; toggled(on) => { OnboardingConfig.set("echo.auto_paste", on ? "true" : "false"); } }
+                }
+            }
+            HeroInfoBox {
+                HeroSmall {
+                    color: HeroInk.secondary;
+                    text: root.context-enabled
+                        ? @tr("Lit tout l'arbre d'accessibilité de la fenêtre où la dictée commence. Rien ne quitte votre machine.")
+                        : @tr("Rien n'est lu — pas même le nom de l'application.");
+                }
+                HeroSmall {
+                    text: root.context-enabled
+                        ? @tr("« Ouvre Figma et regarde la spec Aurora avec Marie. » — Munrel capte les détails à l'écran, comme le nom du projet et celui d'une collègue.")
+                        : @tr("« Ouvre Figma et regarde la spec aurora. » — une supposition générique, rien à l'écran n'a servi à la vérifier.");
+                }
+                if root.context-enabled : HeroSmall {
+                    color: root.accessibility-granted ? Theme.success : HeroInk.warning;
+                    text: root.accessibility-granted
+                        ? @tr("Accessibilité : autorisée.")
+                        : @tr("Accessibilité : requise avant de pouvoir activer le contexte.");
+                }
+            }
+        }
+
+        // ---------- 9 · Text to speech ----------
+        if root.step == 9 : VerticalLayout {
+            spacing: 12px;
+            HeroSettingRow {
+                label: @tr("Activer le retour vocal");
+                description: @tr("Lire à voix haute les résultats de workflow éligibles avec une voix locale.");
+                Switch { large: true; checked <=> root.tts-enabled; toggled(on) => { OnboardingConfig.set("echo.tts_automatic_feedback_enabled", on ? "true" : "false"); } }
+            }
+            if root.tts-enabled : HeroSmall {
+                text: @tr("Choisissez un pack de langue Kyutai Pocket TTS pour utiliser ses voix hors ligne.");
+            }
+            HeroInfoBox {
+                HeroSmall {
+                    color: HeroInk.secondary;
+                    text: @tr("La synthèse vocale est générée sur cet appareil.");
+                }
+            }
+        }
+
+        // ---------- 10 · AI and workflows ----------
+        if root.step == 10 : VerticalLayout {
+            spacing: 8px;
+            HeroSmall {
+                color: HeroInk.secondary;
+                text: @tr("Choisis le modèle qui répond et règle les décisions intelligentes.");
+            }
+            Rectangle {
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: Theme.border;
+                VerticalLayout {
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    HeroSmall {
+                        text: @tr("Aucun modele disponible");
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // ---------- 11 · Analytics ----------
+        if root.step == 11 : VerticalLayout {
+            spacing: 8px;
+            HeroSmall {
+                color: HeroInk.secondary;
+                text: root.dictate
+                    ? @tr("Acceptez-vous de contribuer à l'amélioration de Munrel Dictate en partageant des statistiques d'usage anonymes ? Nous ne collectons jamais l'audio, les transcriptions ni le contenu personnel.")
+                    : @tr("Acceptez-vous de contribuer à l'amélioration de Munrel en partageant des statistiques d'usage anonymes ? Nous ne collectons jamais l'audio, les transcriptions ni le contenu personnel.");
+            }
+            HeroOptionCard {
+                text: @tr("Oui, envoyer des statistiques anonymes");
+                selected: root.analytics-yes;
+                clicked => {
+                    root.analytics-yes = true;
+                    OnboardingConfig.set("echo.analytics_opted_out", "false");
+                }
+            }
+            HeroOptionCard {
+                text: @tr("Non, ne rien envoyer");
+                selected: !root.analytics-yes;
+                clicked => {
+                    root.analytics-yes = false;
+                    OnboardingConfig.set("echo.analytics_opted_out", "true");
+                }
+            }
+        }
+
+        // ---------- 12 · Ready ----------
+        if root.step == 12 : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            HeroText {
+                text: @tr("Votre raccourci de dictée");
+                color: HeroInk.secondary;
+                vertical-alignment: center;
+            }
+            for key in root.hotkey : HeroKey { text: key; }
+        }
+
+        // ---------- 13 · Account ----------
+        // The sign-in window's form (SignInForm), then the separate marketing
+        // consent, unticked. Signed in: the address, then the step advances.
+        if root.step == 13 && OnboardingConfig.signed-in : VerticalLayout {
+            spacing: 12px;
+            HeroCard {
+                HeroSettingRow {
+                    icon: Icons.user;
+                    label: @tr("Connecté");
+                    description: OnboardingConfig.signed-in-email;
+                    last: true;
+                    HeroBadge { text: @tr("Autorisé"); tone: "success"; }
+                }
+            }
+        }
+        if root.step == 13 && !OnboardingConfig.signed-in : VerticalLayout {
+            spacing: 12px;
+            SignInForm {
+                create: root.dictate && LoginState.creating;
+                divider-visible: !root.dictate;
+                email <=> root.account-email;
+                password <=> root.account-password;
+                password-visible <=> root.account-password-visible;
+                demo-status: root.account-demo-status;
+                submit => {
+                    if (root.account-email == "" || root.account-password == "") {
+                        return;
+                    }
+                    if (LoginState.live) {
+                        if (!LoginState.login-busy || LoginState.oauth-pending != "") {
+                            if (root.dictate && LoginState.creating) {
+                                LoginState.register-email(root.account-email, root.account-password);
+                            } else {
+                                LoginState.login-email(root.account-email, root.account-password);
+                            }
+                        }
+                    } else {
+                        OnboardingConfig.signed-in = true;
+                        OnboardingConfig.signed-in-email = root.account-email;
+                    }
+                }
+                oauth(provider) => {
+                    if (LoginState.live) {
+                        LoginState.login-oauth(provider);
+                    } else {
+                        OnboardingConfig.signed-in = true;
+                    }
+                }
+            }
+            HeroCard {
+                HeroSettingRow {
+                    label: root.dictate ? @tr("Conseils et nouveautés") : @tr("Recevoir les nouveautés par e-mail");
+                    description: root.dictate ? @tr("Quelques e-mails par an. Désabonnement à tout moment.")
+                        : @tr("Facultatif. Désabonnement en un clic.");
+                    last: true;
+                    Switch { large: true; checked <=> LoginState.marketing-consent; }
+                }
+            }
+            // Within the card's width: wraps instead of running past it.
+            if !root.dictate : HeroSmall {
+                text: @tr("Pas encore de compte ? Google, GitHub et Apple le créent pour vous.");
+                color: HeroInk.secondary;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

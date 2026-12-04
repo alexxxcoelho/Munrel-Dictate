@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Icon atom: draws one path from tokens/icons.slint at `size`, always centred
+// in the box the layout gives it, exactly like a lucide-react <svg>: the 24-unit
+// viewBox fills `size` × `size`, and `weight` is the SVG stroke-width in those
+// 24-grid units (lucide default 2), so the drawn stroke is weight × size / 24
+// (2 → 1.25 px at 15 px). Fill none, round caps and joins.
+// Not a Rectangle: Rectangle already owns a `color` property.
+import { Theme } from "../tokens/theme.slint";
+
+export component Icon {
+    in property <string> d;
+    in property <color> color: Theme.text-primary;
+    in property <length> size: Theme.icon-size;
+    // SVG strokeWidth on the 24 grid (lucide default 2), NOT pixels.
+    in property <float> weight: 2;
+    // true: the glyph is painted solid in `color` with no stroke, like the real
+    // app's <Play|Pause|Square fill="currentColor" strokeWidth={0} />.
+    in property <bool> filled: false;
+
+    // Never smaller than `size`, never grows along a layout's main axis. On the
+    // cross axis the layout may stretch the box (rows are 32/44 px tall): the
+    // path below stays centred, so the icon always sits in the middle of its row.
+    min-width: root.size;
+    min-height: root.size;
+    preferred-width: root.size;
+    preferred-height: root.size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    // Slint's Path insets its viewbox by stroke-width / 2 on every side (so the
+    // stroke stays inside the item), whereas SVG maps the viewBox to the full box
+    // and lets the stroke straddle it. Grow the Path by one stroke width so the
+    // 24-grid lands on exactly `size` px, as in the browser.
+    property <length> stroke-px: root.filled ? 0px : root.weight * root.size / 24;
+
+    Path {
+        x: (root.width - root.size - root.stroke-px) / 2;
+        y: (root.height - root.size - root.stroke-px) / 2;
+        width: root.size + root.stroke-px;
+        height: root.size + root.stroke-px;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.d;
+        fill: root.filled ? root.color : transparent;
+        stroke: root.filled ? transparent : root.color;
+        stroke-width: root.stroke-px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}

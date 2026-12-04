@@ -1,0 +1,2 @@
+# Keep hash-verified upstream originals byte-for-byte, including upstream EOF blanks.
+vendor/llama.cpp/** whitespace=-blank-at-eof

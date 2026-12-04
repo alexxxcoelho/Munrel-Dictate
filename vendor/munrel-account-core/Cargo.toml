@@ -1,0 +1,29 @@
+[package]
+name = "munrel-account-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+description = "Munrel account core: email and browser-OAuth sign-in with sign-up attribution, token refresh, session check at launch, sign-out with server revocation, marketing consent, and token storage in the OS secret store (macOS Keychain, Windows Credential Manager) with a private-file fallback. The gateway URL is given by the host app."
+
+[dependencies]
+async-trait = "0.1"
+# rustls only: no system OpenSSL, and the crate stays buildable for mobile targets.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+tracing = "0.1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3"
+
+# Windows Credential Manager, through the keyring ecosystem (MIT OR Apache-2.0).
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring-core = "1"
+windows-native-keyring-store = "1"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time", "sync"] }

@@ -1,0 +1,28 @@
+[package]
+name = "munrel-permissions"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+description = "System permissions of a dictation app: microphone and Accessibility checks, prompts and settings panes (macOS, Windows)"
+
+[features]
+default = ["direct-distribution"]
+# Accessibility (AXIsProcessTrusted) is a direct-distribution capability: a
+# store build turns the default features off, links no such API and answers
+# `false` / no-op.
+direct-distribution = []
+
+[dependencies]
+serde = { workspace = true }
+tracing = { workspace = true }
+# Opens the settings pane URL (MIT).
+open = "5"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }

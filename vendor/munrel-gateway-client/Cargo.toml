@@ -1,0 +1,10 @@
+[package]
+name = "munrel-gateway-client"
+version = "0.0.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Optional dependency, disabled in this product; never compiled."
+
+[lib]
+path = "src/lib.rs"

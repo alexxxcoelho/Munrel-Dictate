@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Dictation surface parts, shared by the apps: the exact colours the surface
+// uses, the notch and pill shapes, every square of the bar, the take's dot and
+// clock, the result line and its tabs. Rule: white on black. An app composes
+// its notch window from these and adds its own parts.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Body, Label, Caption, Mono } from "../munrel/atoms/text.slint";
+import { Spinner } from "../munrel/atoms/spinner.slint";
+import { ItemSurface } from "../munrel/atoms/item-surface.slint";
+
+// Values the surface reads that Theme does not carry (the stack tones, the
+// dot colours and the ✓, which differ from Theme's).
+export global BubbleColors {
+    out property <color> success: #4CAF50;
+    out property <color> warning: #FF9800;
+    out property <color> error: #DC3545;
+    out property <color> idle: #B0B0B0;
+    // Stack surface, border and icon tint per resource type. Code is lime
+    // (not the stack's violet): it must never read as a chat's blue.
+    public pure function surface(kind: string) -> color {
+        return kind == "chat" ? #1E3B64D1 : kind == "recording" ? #164A42D1 : kind == "code" ? #3B4416D1
+            : kind == "design" ? #5D2749D1 : kind == "document" ? #5C4118D1 : Theme.pill-surface;
+    }
+    public pure function edge(kind: string) -> color {
+        return kind == "chat" ? #73ABFF6B : kind == "recording" ? #5DDCB76B : kind == "code" ? #C8E66B6B
+            : kind == "design" ? #F589C06B : kind == "document" ? #F0BF636B : Theme.stack-border;
+    }
+    public pure function tint(kind: string) -> color {
+        return kind == "chat" ? #9BC4FF : kind == "recording" ? #7EE7C7 : kind == "code" ? #D6F08C
+            : kind == "design" ? #FFABD6 : kind == "document" ? #FFD48A : Theme.notch-foreground;
+    }
+}
+
+// Lucide glyphs the shared Icons set does not have yet (same node lists).
+export global BubbleGlyphs {
+    // lucide pen-line: the screen-annotation start.
+    out property <string> pen-line: "M13 21h8M21.174 6.812a1 1 0 0 0 -3.986 -3.987L3.842 16.174a2 2 0 0 0 -0.5 0.83l-1.321 4.352a0.5 0.5 0 0 0 0.623 0.622l4.353 -1.32a2 2 0 0 0 0.83 -0.497z";
+    // lucide pencil: « Répondre » on a stack entry.
+    out property <string> pencil: "M21.174 6.812a1 1 0 0 0 -3.986 -3.987L3.842 16.174a2 2 0 0 0 -0.5 0.83l-1.321 4.352a0.5 0.5 0 0 0 0.623 0.622l4.353 -1.32a2 2 0 0 0 0.83 -0.497zM15 5l4 4";
+}
+
+// ── Text of the surface (12 px, white on black) ──
+export component BubbleText inherits Label {
+    color: Theme.notch-foreground;
+    font-weight: 400;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// The take's timer: 12 px tabular mono, muted while paused.
+export component BubbleClock inherits Mono {
+    in property <bool> paused;
+    font-size: Theme.font-small;
+    color: root.paused ? Theme.notch-foreground-muted : Theme.notch-foreground;
+    vertical-alignment: center;
+    min-width: 36px;
+}
+
+// The alert count: 10/600 on the accent badge.
+component BadgeCount inherits Caption {
+    font-size: 10px;
+    font-weight: 600;
+    color: Theme.notch-foreground;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// ── Shapes ──
+
+// NotchShape: the black shape hanging from the menu bar — flared (concave) top
+// corners of 12 px, 20 px bottom radius.
+export component NotchShape inherits Rectangle {
+    property <length> flare: min(12px, root.width / 4, root.height / 3);
+    property <length> bottom: min(20px, root.width / 4, root.height / 2);
+
+    Rectangle {
+        x: root.flare;
+        y: 0;
+        width: root.width - 2 * root.flare;
+        height: root.height;
+        background: Theme.notch-surface;
+        border-bottom-left-radius: root.bottom;
+        border-bottom-right-radius: root.bottom;
+    }
+    Path {
+        x: 0;
+        y: 0;
+        width: root.flare;
+        height: root.flare;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        commands: "M0 0 Q12 0 12 12 L12 0 Z";
+        fill: Theme.notch-surface;
+    }
+    Path {
+        x: root.width - root.flare;
+        y: 0;
+        width: root.flare;
+        height: root.flare;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        commands: "M12 0 Q0 0 0 12 L0 0 Z";
+        fill: Theme.notch-surface;
+    }
+    @children
+}
+
+// PillShape: the floating bubble — translucent graphite, 1 px light edge,
+// radius min(h/2, the pill's max radius).
+export component PillShape inherits Rectangle {
+    background: Theme.pill-surface;
+    border-width: 1px;
+    border-color: Theme.stack-border;
+    border-radius: min(root.height / 2, Theme.radius-pill-max);
+    @children
+}
+
+// The translucent card under the pill (a card, a stack bubble):
+// radius-xl, 1 px edge, a surface per resource type.
+export component GlassCard inherits Rectangle {
+    in property <string> kind;
+    border-radius: Theme.radius-dialog;
+    background: BubbleColors.surface(root.kind);
+    border-width: 1px;
+    border-color: BubbleColors.edge(root.kind);
+    clip: true;
+}
+
+// ── Controls ──
+
+// BubbleButton: one square of the surface.
+//   "round" = the start square: a 28 px circle, 16 px white glyph, glass hover;
+//   "plate" = the kit's ghost IconButton sm (transport, result line, stack
+//   tools): 6 px corners, 14 px glyph.
+// `solid` is a card's white disc (send, stop); `live` the pulsing accent of
+// a voice exchange; `badge` > 0 draws the bell's count.
+export component BubbleButton inherits ItemSurface {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> look: "round";
+    in property <length> size: 28px;
+    in property <length> icon-size: root.look == "round" ? 16px : 14px;
+    in property <bool> filled;
+    in property <bool> solid;
+    in property <bool> live;
+    in property <bool> muted;
+    // Hover plate: the round squares use the glass tint, the kit's ghost
+    // buttons bg-hover (stack tools: glass).
+    in property <color> hover-background: root.look == "round" ? Theme.glass-hover : Theme.bg-hover;
+    // Disabled opacity (.5 from the kit, .4 on a card).
+    in property <float> disabled-opacity: 0.5;
+    in property <int> badge;
+
+    width: root.size;
+    height: root.size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    dim-disabled: false;
+    opacity: !root.enabled ? root.disabled-opacity
+        : root.live ? 0.775 + 0.225 * Math.cos(animation-tick() / 1.6s * 360deg) : 1;
+    border-radius: root.look == "round" ? root.size / 2 : Theme.radius-control;
+    background: root.solid ? Theme.notch-foreground
+        : root.live ? Theme.glass-active
+        : root.hovered ? root.hover-background
+        : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Icon {
+        d: root.icon;
+        size: root.icon-size;
+        filled: root.filled;
+        color: root.solid ? Theme.notch-surface
+            : root.live ? Theme.accent
+            : root.muted && !root.hovered ? Theme.notch-foreground-muted
+            : Theme.notch-foreground;
+    }
+    if root.badge > 0 : Rectangle {
+        // top -6 / right -5 of the glyph centred in the square.
+        width: max(14px, count.preferred-width + 6px);
+        height: 14px;
+        x: (root.size + root.icon-size) / 2 + 5px - self.width;
+        y: (root.size - root.icon-size) / 2 - 6px;
+        border-radius: 7px;
+        background: Theme.accent;
+        count := BadgeCount { text: "" + root.badge; }
+    }
+}
+
+// The stack's chevron: ⌄ / ⌃, or the bell with the
+// number of news while the stack is closed.
+export component StackChevron inherits BubbleButton {
+    in property <bool> open;
+    in property <int> unseen;
+    // The stack holds dictations only (a dictation app's notch).
+    in property <bool> dictations;
+    property <bool> alert: !root.open && root.unseen > 0;
+    icon: root.alert ? Icons.bell : root.open ? Icons.chevron-up : Icons.chevron;
+    badge: root.alert ? root.unseen : 0;
+    label: root.alert ? @tr("{n} nouveauté — afficher" | "{n} nouveautés — afficher" % root.unseen)
+        : root.dictations ? (root.open ? @tr("Masquer les dernières dictées") : @tr("Afficher les dernières dictées"))
+        : root.open ? @tr("Masquer les conversations") : @tr("Afficher les conversations");
+    accessible-expanded: root.open;
+}
+
+// The red (live) or amber (paused) 8 px dot of a take (StatusDot md).
+export component TakeDot inherits Rectangle {
+    in property <bool> paused;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: root.paused ? BubbleColors.warning : Theme.recording;
+    // Recording pulse (2 s), never while paused.
+    opacity: root.paused ? 1 : 0.65 + 0.35 * Math.cos(animation-tick() / 2s * 360deg);
+}
+
+// The notch's white spinner (Spinner size="sm" variant="white").
+export component BubbleSpinner inherits Spinner {
+    size: 16px;
+    arc-color: Theme.notch-foreground;
+    track-color: Theme.glass-active;
+}
+
+// The ✓ « ready » in an 18 px glass circle, accent glyph.
+export component ReadyMark inherits Rectangle {
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    background: Theme.glass-active;
+    Icon { d: Icons.check; size: 11px; color: Theme.accent; }
+}
+
+// ── Result ──
+
+// The result line: ✓ / « Scribe… », a few words, ⧉ Copier, V.
+export component ResultLine inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> scribe-pending;
+    in property <bool> expanded;
+    in property <bool> copied;
+    // false under a « Transcription prête » ear (camera notch): no ✓ twice.
+    in property <bool> show-ready: true;
+    callback copy();
+    callback toggle();
+
+    spacing: Theme.space-s;
+    alignment: stretch;
+    cross-axis-alignment: center;
+
+    if !root.scribe-pending && root.show-ready : Icon { d: Icons.check; size: 14px; color: BubbleColors.success; }
+    if root.scribe-pending : HorizontalLayout {
+        spacing: Theme.space-xs;
+        horizontal-stretch: 0;
+        cross-axis-alignment: center;
+        VerticalLayout { alignment: center; BubbleSpinner { } }
+        BubbleText { text: "Scribe…"; color: Theme.notch-foreground-muted; }
+    }
+    BubbleText {
+        text: root.text;
+        horizontal-stretch: 1;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-xs;
+        alignment: center;
+        horizontal-stretch: 0;
+        VerticalLayout {
+            alignment: center;
+            BubbleButton {
+                look: "plate";
+                muted: true;
+                icon: root.copied ? Icons.check : Icons.copy;
+                label: root.copied ? @tr("Copié") : @tr("Copier");
+                clicked => { root.copy(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            BubbleButton {
+                look: "plate";
+                muted: true;
+                icon: root.expanded ? Icons.chevron-up : Icons.chevron;
+                label: root.expanded ? @tr("Masquer le détail") : @tr("Afficher le détail");
+                accessible-expanded: root.expanded;
+                clicked => { root.toggle(); }
+            }
+        }
+    }
+}
+
+// Tabs variant="segmented" on the notch: bg-tertiary track, the chosen tab
+// on bg-elevated with an accent edge, 14 px labels.
+export component BubbleTabs inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    callback changed-index(int);
+
+    height: 34px;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control + 2px;
+    background: Theme.bg-tertiary;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    HorizontalLayout {
+        padding: Theme.space-xxs;
+        spacing: Theme.space-xxs;
+        for option[i] in root.options : ItemSurface {
+            border-radius: Theme.radius-control;
+            selected: i == root.current-index;
+            selected-background: Theme.bg-elevated;
+            border-width: i == root.current-index ? 1px : 0px;
+            border-color: Theme.accent;
+            accessible-role: AccessibleRole.tab;
+            accessible-label: option;
+            accessible-item-selectable: true;
+            accessible-item-selected: i == root.current-index;
+            clicked => {
+                root.current-index = i;
+                root.changed-index(i);
+            }
+            HorizontalLayout {
+                padding-left: Theme.space-m;
+                padding-right: Theme.space-m;
+                Body {
+                    text: option;
+                    color: i == root.current-index ? Theme.text-primary : Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

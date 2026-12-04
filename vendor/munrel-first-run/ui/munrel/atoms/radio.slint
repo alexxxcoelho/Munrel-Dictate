@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Radio atom: 16px circle + label, whole row clickable, Space picks when focused.
+// Stateless: the parent group sets `checked` and reacts to `picked`. Frame: ChoiceControl.
+import { Theme } from "../tokens/theme.slint";
+import { ChoiceControl, ChoiceMark } from "choice.slint";
+
+export component Radio inherits ChoiceControl {
+    // `text` and `enabled` come from ChoiceControl.
+    in property <bool> checked;
+    callback picked();
+
+    accessible-role: AccessibleRole.radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { if (root.enabled) { root.picked(); } }
+    activated => { root.picked(); }
+
+    ChoiceMark {
+        border-radius: self.height / 2;
+        checked: root.checked;
+        focused: root.focused;
+        Rectangle {
+            visible: root.checked;
+            width: 6px;
+            height: 6px;
+            border-radius: self.height / 2;
+            background: Theme.accent-ink;
+        }
+    }
+}

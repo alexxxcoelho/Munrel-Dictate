@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Pressable: the one click + keyboard behaviour (FocusScope + TouchArea) behind
+// every clickable atom and row. Covers its parent, draws nothing; Space (and
+// Enter unless `enter-activates` is false) fires `activated`.
+// Inherits Rectangle so it fills its parent: a plain component would take the
+// size of its content, here 0×0, and receive no click at all.
+export component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    // false: pointer only, never takes focus (rows of a popup menu).
+    in property <bool> focusable: true;
+    in property <bool> enter-activates: true;
+    in property <MouseCursor> disabled-cursor: MouseCursor.not-allowed;
+    out property <bool> has-hover: touch.has-hover;
+    out property <bool> has-focus: fs.has-focus;
+    out property <bool> pressed: touch.pressed;
+    callback activated();
+
+    fs := FocusScope {
+        enabled: root.enabled && root.focusable;
+        key-pressed(event) => {
+            if (event.text == " " || (root.enter-activates && event.text == "\n")) {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : root.disabled-cursor;
+        clicked => {
+            if (root.focusable) {
+                fs.focus();
+            }
+            root.activated();
+        }
+    }
+}

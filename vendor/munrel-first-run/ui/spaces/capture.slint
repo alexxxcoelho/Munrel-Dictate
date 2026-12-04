@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Capture space, centre and right panel bodies.
+// CapturePage: the record page of the selected capture, the live canvas while
+// a take records, or the « pick a capture » empty state. CaptureDetails: the
+// live transcript column (the real app shows a right panel only during a live meeting).
+// Pure composition of ui/spaces/capture/* and the shared atoms.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Body } from "../munrel/atoms/text.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { HCenter, VCenter } from "../munrel/atoms/layout.slint";
+import { CaptureDemo, CaptureBackend, LiveCapture } from "capture/model.slint";
+import { RecordToast } from "capture/parts.slint";
+import { RecordDetail } from "capture/record.slint";
+import { LiveCanvas } from "capture/live.slint";
+import { TranscriptRail } from "capture/transcript-rail.slint";
+import { WeekDashboard } from "../secondary/dictation-pages.slint";
+
+// « Transcription de fichier · 42 % » + Annuler, floating at the top of the page.
+export component ImportProgress inherits Rectangle {
+    in property <string> text;
+    callback cancel();
+    width: row.preferred-width + 2 * Theme.space-m;
+    height: 36px;
+    border-radius: self.height / 2;
+    background: Theme.bg-elevated;
+    border-width: 1px;
+    border-color: Theme.border;
+    row := HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-xs;
+        spacing: Theme.space-s;
+        Body { text: root.text; vertical-alignment: center; }
+        VCenter { SmallButton { kind: "ghost"; text: @tr("Annuler"); clicked => { root.cancel(); } } }
+    }
+}
+
+// Centred empty state of the capture centre: one 14/500 line and « Importer un fichier ».
+export component CapturePick inherits Rectangle {
+    in property <bool> has-captures: true;
+    callback import();
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-s;
+        HCenter {
+            Body {
+                text: root.has-captures
+                    ? @tr("Choisissez une capture dans la colonne de gauche, ou importez un fichier.")
+                    : @tr("No captures yet");
+                color: Theme.text-secondary;
+                font-weight: 500;
+                horizontal-alignment: center;
+            }
+        }
+        HCenter {
+            SmallButton { text: @tr("Importer un fichier"); clicked => { root.import(); } }
+        }
+    }
+}
+
+export component CapturePage inherits Rectangle {
+    // What the centre shows, by the rail id Rust publishes as `capture-doc`:
+    //   "r1".."r5"        a recording (kind read from CaptureDemo: dictation = prose,
+    //                     meeting / interview = timed turns + speakers),
+    //   "ask1"            a voice message sent to the host app's chat (banner, ⋯ only, no player),
+    //   "live"            a meeting take recording (right panel « Transcription »),
+    //   "live-dictation"  a dictation take recording (no right panel),
+    //   "week"            « Ma semaine »: the week's figures (CaptureBackend.week-*),
+    //   anything else     the « choose a capture » empty state.
+    in property <string> doc-id;
+    in property <bool> has-captures: true;
+    // Reported to the host (Rust / main.slint); every control already works in-page.
+    callback import-file();
+    callback open-conversation(string /* record id */);
+    callback delete-record(string /* record id */);
+    callback record-action(string /* record id */, string /* action id */);
+    property <bool> live: root.doc-id == "live" || root.doc-id == "live-dictation";
+    property <bool> week: root.doc-id == "week";
+    // Demo catalogue record (-1: none, or the real history is shown).
+    property <int> index: CaptureBackend.real ? -1 : CaptureDemo.index(root.doc-id);
+    // Real history: the open record, once Rust loaded it.
+    property <bool> real-record: CaptureBackend.real && root.doc-id != "" && CaptureBackend.record.id == root.doc-id;
+    property <bool> waiting: CaptureBackend.real && CaptureBackend.loading && !root.real-record && !root.live && !root.week;
+    // The capture centre keeps 24px gutters.
+    property <length> avail: root.width - 2 * Theme.space-xl;
+
+    // Sits on the CenterPane background (bg-surface on Capture, measured).
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.index >= 0 ? CaptureDemo.records[root.index].title
+        : root.real-record ? CaptureBackend.record.title
+        : root.week ? @tr("Ma semaine") : @tr("Capture");
+
+    HorizontalLayout {
+        padding-left: Theme.space-xl;
+        padding-right: Theme.space-xl;
+
+        if root.live : LiveCanvas {
+            kind: root.doc-id == "live" ? "meeting" : "dictation";
+            avail: root.avail;
+        }
+        if root.index >= 0 : RecordDetail {
+            record: CaptureDemo.records[root.index];
+            avail: root.avail;
+            open-conversation => { root.open-conversation(root.doc-id); }
+            delete => { root.delete-record(root.doc-id); }
+            action(id) => { root.record-action(root.doc-id, id); }
+        }
+        if root.real-record : RecordDetail {
+            record: CaptureBackend.record;
+            avail: root.avail;
+            open-conversation => { root.open-conversation(root.doc-id); }
+            delete => { root.delete-record(root.doc-id); }
+            action(id) => { root.record-action(root.doc-id, id); }
+        }
+        if root.week : Flickable {
+            vertical-stretch: 1;
+            HorizontalLayout {
+                padding-top: Theme.space-xxxl;
+                alignment: start;
+                WeekDashboard {
+                    max-width: 900px;
+                    subtitle: CaptureBackend.week-subtitle;
+                    figures: CaptureBackend.week-figures;
+                }
+            }
+        }
+        if root.waiting : Rectangle { }
+        if root.index < 0 && !root.live && !root.real-record && !root.waiting && !root.week : CapturePick {
+            has-captures: root.has-captures;
+            import => { root.import-file(); }
+        }
+    }
+
+    // Messages of the real backend (« indisponible dans le prototype », write
+    // errors, copies / exports done), above the docked player.
+    Timer {
+        interval: 2800ms;
+        running: CaptureBackend.toast != "";
+        triggered => { CaptureBackend.toast = ""; }
+    }
+    // A file import in flight: its progress, with « Annuler ».
+    if LiveCapture.import-status != "" : ImportProgress {
+        text: LiveCapture.import-status;
+        x: (root.width - self.width) / 2;
+        y: Theme.space-l;
+        cancel => { LiveCapture.cancel-import(); }
+    }
+    if CaptureBackend.toast != "" : RecordToast {
+        text: CaptureBackend.toast;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 72px;
+    }
+}
+
+export component CaptureDetails inherits Rectangle {
+    if !LiveCapture.active : TranscriptRail { }
+    if LiveCapture.active : TranscriptRail {
+        turns: LiveCapture.turns;
+        speaking: LiveCapture.phase == "recording";
+    }
+}

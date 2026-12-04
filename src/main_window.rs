@@ -1,0 +1,1243 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+
+//! The main window (`ui/main-window.slint`): Munrel's rail (the shared
+//! TreeRail, as Capture: groups, multi-selection), the weekly dashboard, a dictation's page (the shared
+//! capture page, filled through `CaptureBackend`), the file import, and the
+//! status bar.
+//!
+//! The history is the account's (`backend::history`); the record page's
+//! conversion and the dashboard texts are the shared crate's
+//! (`munrel_first_run::capture_record!`, `munrel_first_run::dashboard`).
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use chrono::Datelike;
+use munrel_first_run::dashboard::{self, Day, WeekNumbers};
+use munrel_history::export::{self, Format};
+use munrel_history::{FixScope, Group, Record, WordFix};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use crate::backend::{self, dictation, history, models};
+use crate::core::imports::{self, Imported};
+use crate::{
+    CaptureBackend, CaptureRecord, CaptureShare, CaptureTurn, CaptureVersion, Icons, LiveCapture,
+    MainWindow, PickerLayout, PickerOption, PickerSlot, PickerText, RecordWaveform, RollGlyph,
+    TreeNode, WeekFigure,
+};
+
+thread_local! {
+    static WINDOW: RefCell<Option<MainWindow>> = const { RefCell::new(None) };
+    /// The ids the rail shows, in order (previous / next).
+    static ORDER: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// What the centre shows (an « Afficher plus » row lit by the rail goes back to it).
+    static SHOWN: RefCell<String> = RefCell::new("week".to_owned());
+    /// The groups the user folded (their section ids).
+    static FOLDED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    /// Rows each group lists (`RAIL_GROUPS` order), grown by « Afficher plus ».
+    static LIMITS: RefCell<[usize; 2]> = const { RefCell::new([RAIL_PAGE; 2]) };
+}
+
+/// Rows a group lists before « Afficher N de plus » (as Munrel's Capture).
+const RAIL_PAGE: usize = 100;
+/// The rail's groups: Munrel's Capture minus Ask (no assistant here).
+const RAIL_GROUPS: [(Group, &str, &str); 2] = [
+    (Group::Dictation, "s-dict", "more:s-dict"),
+    (Group::Meeting, "s-meet", "more:s-meet"),
+];
+
+/// The record on screen (the player and the exports read it).
+static OPEN: Mutex<Option<Record>> = Mutex::new(None);
+/// (record id, fine envelope) of the last record whose waveform was read: a
+/// new bar count (the page was resized) only resamples it.
+static ENVELOPE: Mutex<Option<(String, Vec<f32>)>> = Mutex::new(None);
+static IMPORT_CANCEL: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+fn imports_path() -> PathBuf {
+    crate::core::paths::state_dir().join("imports.json")
+}
+
+fn player() -> &'static munrel_history::audio::Player {
+    static PLAYER: std::sync::OnceLock<munrel_history::audio::Player> = std::sync::OnceLock::new();
+    PLAYER.get_or_init(munrel_history::audio::Player::new)
+}
+
+fn with_window(work: impl FnOnce(&MainWindow)) {
+    WINDOW.with(|w| {
+        if let Some(window) = w.borrow().as_ref() {
+            work(window);
+        }
+    });
+}
+
+fn work(job: impl FnOnce() + Send + 'static) {
+    match backend::get() {
+        Some(backend) => backend.spawn_blocking(job),
+        None => {
+            std::thread::spawn(job);
+        }
+    }
+}
+
+/// A short message at the bottom of the record page.
+fn toast(text: String) {
+    backend::ui(move || with_window(|w| w.global::<CaptureBackend>().set_toast(text.into())));
+}
+
+// ---------------------------------------------------------------- presence
+
+/// Creates the window once, then shows it.
+pub fn open() {
+    let created = WINDOW.with(|w| w.borrow().is_some());
+    if !created {
+        match crate::as_titled(MainWindow::new) {
+            Ok(window) => {
+                wire(&window);
+                WINDOW.with(|w| *w.borrow_mut() = Some(window));
+                refresh_all();
+            }
+            Err(error) => {
+                tracing::warn!(%error, "main window not created");
+                return;
+            }
+        }
+    }
+    with_window(|w| {
+        if let Err(error) = w.show() {
+            tracing::warn!(%error, "main window not shown");
+        }
+    });
+    crate::app::note_window_shown("main");
+}
+
+/// Shows the window again without bringing the app forward: ordered behind
+/// every other app's windows, the app not activated (the end of a take, when
+/// « Masquer pendant la dictée » had hidden it). Not created yet: nothing to do.
+pub fn restore_in_background() {
+    with_window(|w| {
+        if let Err(error) = w.show() {
+            tracing::warn!(%error, "main window not restored");
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        send_to_back(w.window());
+    });
+    crate::app::note_window_restored("main");
+}
+
+/// winit shows a window with `makeKeyAndOrderFront`, which puts it over the
+/// active app's windows even though this app stays inactive: order it back.
+#[cfg(target_os = "macos")]
+fn send_to_back(window: &slint::Window) {
+    use objc2_app_kit::{NSView, NSWindow};
+    use slint::winit_030::WinitWindowAccessor;
+    use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    let _ = window.with_winit_window(|winit| {
+        let Ok(handle) = winit.window_handle() else {
+            return;
+        };
+        let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+            return;
+        };
+        // SAFETY: winit hands out this window's live NSView; main thread.
+        let view: &NSView = unsafe { appkit.ns_view.cast::<NSView>().as_ref() };
+        let Some(ns_window): Option<objc2::rc::Retained<NSWindow>> = view.window() else {
+            return;
+        };
+        #[allow(unused_unsafe)]
+        unsafe {
+            ns_window.orderBack(None);
+        }
+    });
+}
+
+pub fn hide() {
+    with_window(|w| {
+        let _ = w.hide();
+    });
+    crate::app::note_window_hidden("main");
+}
+
+pub fn is_visible() -> bool {
+    WINDOW.with(|w| w.borrow().as_ref().is_some_and(|w| w.window().is_visible()))
+}
+
+/// Opens the window on « Ma semaine » (there are no tabs any more: the
+/// imported files are dictations of the rail like the others).
+pub fn open_tab(_files: bool) {
+    open();
+    with_window(|w| show_doc(w, "week"));
+}
+
+/// Opens the window and the file chooser.
+pub fn open_import() {
+    open();
+    import_file();
+}
+
+thread_local! {
+    static NOTICE_ACTION: RefCell<Option<fn()>> = const { RefCell::new(None) };
+    /// The dictations « Supprimer » asked for, waiting for its confirmation.
+    static PENDING_DELETE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+/// A message under the top bar ("" clears it).
+pub fn set_notice(text: &str) {
+    NOTICE_ACTION.with(|a| *a.borrow_mut() = None);
+    with_window(|w| {
+        w.set_notice(text.into());
+        w.set_notice_action("".into());
+    });
+}
+
+/// A message with a button (« Ouvrir le réglage »), the window opened.
+pub fn set_notice_with_action(text: &str, label: &str, action: fn()) {
+    open();
+    NOTICE_ACTION.with(|a| *a.borrow_mut() = Some(action));
+    with_window(|w| {
+        w.set_notice(text.into());
+        w.set_notice_action(label.into());
+    });
+}
+
+/// Opens a dictation in the « Dictées » tab.
+pub fn show_record(id: &str) {
+    with_window(|w| show_doc(w, id));
+}
+
+// ---------------------------------------------------------------- refresh
+
+/// Everything the window shows (after a take, a setting, the language).
+pub fn refresh_all() {
+    refresh_rail();
+    refresh_week();
+    refresh_status();
+}
+
+/// The status bar, as Munrel's (status_bar.rs): language, speech model and
+/// Scribe clean-up each open their menu above them; « Dicter » + the key
+/// starts or stops a take.
+pub fn refresh_status() {
+    let bar = status_bar();
+    with_window(|w| {
+        w.set_mac(cfg!(target_os = "macos"));
+        render_status(w, &bar);
+    });
+}
+
+/// One installed speech model of the model menu.
+struct SpeechModel {
+    id: String,
+    name: String,
+    active: bool,
+    /// Codes the catalogue declares (empty = no restriction).
+    languages: Vec<String>,
+}
+
+struct StatusBar {
+    language: String,
+    models: Vec<SpeechModel>,
+    scribe: bool,
+    hotkey: String,
+    busy: bool,
+}
+
+impl StatusBar {
+    fn active(&self) -> Option<&SpeechModel> {
+        self.models.iter().find(|m| m.active)
+    }
+
+    fn declared(&self) -> Option<Vec<String>> {
+        self.active()
+            .map(|m| m.languages.clone())
+            .filter(|l| !l.is_empty())
+    }
+}
+
+fn status_bar() -> StatusBar {
+    let settings = crate::app::settings();
+    let models = models::rows()
+        .into_iter()
+        .filter(|row| row.installed && row.kind != "scribe")
+        .map(|row| SpeechModel {
+            id: row.id,
+            name: row.name,
+            active: row.active,
+            languages: row
+                .languages
+                .split(',')
+                .map(|c| c.trim().to_owned())
+                .filter(|c| !c.is_empty())
+                .collect(),
+        })
+        .collect();
+    StatusBar {
+        language: settings.language,
+        models,
+        scribe: settings.scribe_enabled,
+        hotkey: settings.hotkey,
+        busy: dictation::busy(),
+    }
+}
+
+fn menu_action(id: &str, label: &str, checked: bool, section: &str) -> crate::MenuAction {
+    crate::MenuAction {
+        id: id.into(),
+        label: label.into(),
+        icon: SharedString::new(),
+        shortcut: ModelRc::default(),
+        danger: false,
+        enabled: true,
+        checked,
+        separator: false,
+        section: section.into(),
+    }
+}
+
+/// Munrel's footer menu metrics: 8 px + 32 px per entry + 28 px per caption.
+fn menu_height(items: &[crate::MenuAction]) -> f32 {
+    if items.is_empty() {
+        return 0.0;
+    }
+    let captions = items.iter().filter(|i| !i.section.is_empty()).count();
+    8.0 + 32.0 * items.len() as f32 + 28.0 * captions as f32
+}
+
+fn render_status(w: &MainWindow, bar: &StatusBar) {
+    use munrel_models::dictation_language as lang;
+    let language: Vec<crate::MenuAction> = lang::language_options(bar.declared().as_deref())
+        .into_iter()
+        .map(|(code, label)| {
+            menu_action(&code, &label, code.eq_ignore_ascii_case(&bar.language), "")
+        })
+        .collect();
+    let mut model: Vec<crate::MenuAction> = bar
+        .models
+        .iter()
+        .map(|m| menu_action(&m.id, &m.name, m.active, ""))
+        .collect();
+    model.push(menu_action(
+        "models-settings",
+        &crate::tr!("Télécharger des modèles dans Réglages…"),
+        false,
+        &crate::tr!("Gestion des modèles"),
+    ));
+    let clean = vec![
+        menu_action("on", &crate::tr!("Actif"), bar.scribe, ""),
+        menu_action("off", &crate::tr!("Inactif"), !bar.scribe, ""),
+    ];
+    let model_label = match bar.active() {
+        Some(m) => m.name.clone(),
+        None if bar.models.is_empty() => crate::tr!("Aucun modèle prêt"),
+        None => crate::tr!("Choisir un modèle"),
+    };
+    let record_label = if bar.busy {
+        crate::tr!("Arrêter")
+    } else {
+        crate::tr!("Dicter")
+    };
+    let mut record = menu_action("record", &record_label, false, "");
+    record.shortcut = caps(&bar.hotkey);
+    let clean_label = if bar.scribe {
+        crate::tr!("Nettoyer")
+    } else {
+        crate::tr!("Sans nettoyage")
+    };
+    let items = vec![
+        menu_action("lang", &lang::language_label(&bar.language), false, ""),
+        menu_action("model", &model_label, false, ""),
+        menu_action("clean", &clean_label, false, ""),
+        record,
+    ];
+    let menus = vec![language, model, clean, Vec::new()];
+    let heights: Vec<f32> = menus.iter().map(|m| menu_height(m)).collect();
+    w.set_status_items(ModelRc::new(VecModel::from(items)));
+    w.set_status_menus(ModelRc::new(VecModel::from(
+        menus
+            .into_iter()
+            .map(|m| ModelRc::new(VecModel::from(m)))
+            .collect::<Vec<_>>(),
+    )));
+    w.set_status_menu_heights(ModelRc::new(VecModel::from(heights)));
+}
+
+/// A status bar menu choice: the same settings the Réglages write.
+fn status_chosen(item: &str, choice: &str) {
+    use munrel_first_run::config::keys;
+    use munrel_models::dictation_language as lang;
+    let bar = status_bar();
+    // As Munrel: language and model stay put while a take runs.
+    if bar.busy && (item == "lang" || (item == "model" && choice != "models-settings")) {
+        refresh_status();
+        return;
+    }
+    match item {
+        "lang" => crate::settings_panels::set(keys::DICTATION_LANGUAGE, choice),
+        "model" if choice == "models-settings" => crate::app::open_settings("dictation"),
+        "model" => {
+            let Some(model) = bar.models.iter().find(|m| m.id == choice) else {
+                return;
+            };
+            crate::settings_panels::set(keys::ACTIVE_MODEL, &model.id);
+            // The language follows the model (Munrel's `set_active_model_for`).
+            let declared = (!model.languages.is_empty()).then(|| model.languages.clone());
+            let ui = crate::app::settings().ui_language;
+            let negotiated = lang::negotiate(declared.as_deref(), &bar.language, &ui);
+            if negotiated.change.is_some() && negotiated.language != bar.language {
+                crate::settings_panels::set(keys::DICTATION_LANGUAGE, &negotiated.language);
+            }
+        }
+        "clean" => crate::settings_panels::set(
+            "echo.scribe_enabled",
+            if choice == "on" { "true" } else { "false" },
+        ),
+        _ => return,
+    }
+    refresh_status();
+}
+
+fn caps(chord: &str) -> ModelRc<SharedString> {
+    let keys: Vec<SharedString> = munrel_first_run::hotkey::caps(chord)
+        .into_iter()
+        .map(SharedString::from)
+        .collect();
+    ModelRc::new(VecModel::from(keys))
+}
+
+/// The rail, as Munrel's Capture: « Ma semaine », then each group
+/// (« Dictées · N ») with its newest rows and « Afficher N de plus ».
+pub fn refresh_rail() {
+    let limits = LIMITS.with(|l| *l.borrow());
+    work(move || {
+        let wanted: Vec<(Group, usize)> = RAIL_GROUPS
+            .iter()
+            .zip(limits)
+            .map(|(&(g, _, _), n)| (g, n))
+            .collect();
+        let pages = history::open()
+            .and_then(|db| db.rail_pages(&wanted).ok())
+            .unwrap_or_default();
+        backend::ui(move || apply_rail(pages));
+    });
+}
+
+/// (id, label, icon key, depth, section, meta) → the rail's rows.
+fn apply_rail(pages: Vec<munrel_history::RailGroupPage>) {
+    let folded = FOLDED.with(|f| f.borrow().clone());
+    let mut rows: Vec<(String, String, &'static str, i32, bool, String)> = vec![(
+        "week".into(),
+        crate::tr!("Ma semaine"),
+        "layout-dashboard",
+        0,
+        false,
+        String::new(),
+    )];
+    let mut order = Vec::new();
+    let mut any = false;
+    for (page, &(_, section, more)) in pages.into_iter().zip(RAIL_GROUPS.iter()) {
+        if page.total == 0 {
+            continue;
+        }
+        any = true;
+        let (title, icon) = match page.group {
+            Group::Meeting => (crate::tr!("Réunions"), "meeting"),
+            _ => (crate::tr!("Dictées"), "mic"),
+        };
+        rows.push((
+            section.into(),
+            format!("{title} · {}", page.total),
+            "section",
+            0,
+            true,
+            String::new(),
+        ));
+        let open = !folded.contains(section);
+        let listed = page.entries.len();
+        for entry in page.entries {
+            order.push(entry.id.clone());
+            if open {
+                rows.push((entry.id, entry.title, icon, 1, false, entry.time));
+            }
+        }
+        let left = page.total.saturating_sub(listed);
+        if open && left > 0 {
+            rows.push((
+                more.into(),
+                crate::tr!("Afficher {} de plus", left.min(RAIL_PAGE)),
+                "action",
+                1,
+                false,
+                String::new(),
+            ));
+        }
+    }
+    if !any {
+        rows.push((
+            "empty".into(),
+            crate::tr!("Aucune dictée pour l’instant"),
+            "empty",
+            1,
+            false,
+            String::new(),
+        ));
+    }
+    ORDER.with(|o| *o.borrow_mut() = order);
+    with_window(|w| {
+        let icons = w.global::<Icons>();
+        let nodes: Vec<TreeNode> = rows
+            .into_iter()
+            .map(|(id, label, icon, depth, section, meta)| TreeNode {
+                expanded: section && !folded.contains(&id),
+                id: id.into(),
+                kind: match icon {
+                    "section" | "action" | "empty" => icon,
+                    _ => "",
+                }
+                .into(),
+                label: label.into(),
+                icon: match icon {
+                    "layout-dashboard" => icons.get_layout_dashboard(),
+                    "mic" => icons.get_mic(),
+                    "meeting" => icons.get_meeting(),
+                    _ => SharedString::new(),
+                },
+                depth,
+                expandable: section,
+                badge: SharedString::new(),
+                meta: meta.into(),
+                dot: SharedString::new(),
+            })
+            .collect();
+        w.set_nodes(ModelRc::new(VecModel::from(nodes)));
+    });
+}
+
+/// A group folded or unfolded.
+fn toggle_group(id: &str) {
+    FOLDED.with(|f| {
+        let mut f = f.borrow_mut();
+        if !f.remove(id) {
+            f.insert(id.to_owned());
+        }
+    });
+    refresh_rail();
+}
+
+/// « Afficher plus » under a group: one more page of it.
+fn show_more(row: &str) -> bool {
+    let Some(slot) = RAIL_GROUPS.iter().position(|&(_, _, more)| more == row) else {
+        return false;
+    };
+    LIMITS.with(|l| l.borrow_mut()[slot] += RAIL_PAGE);
+    refresh_rail();
+    true
+}
+
+/// Maj-clic: every dictation between two rail rows (the rows the search
+/// leaves, as the rail counts them).
+fn select_range(from: i32, to: i32) {
+    with_window(|w| {
+        let (lo, hi) = (from.min(to).max(0) as usize, from.max(to).max(0) as usize);
+        let query = w.get_query().to_lowercase();
+        let nodes = w.get_nodes();
+        let mut ids = String::from(",");
+        for i in lo..=hi.min(nodes.row_count().saturating_sub(1)) {
+            let Some(n) = nodes.row_data(i) else { continue };
+            if !n.kind.is_empty()
+                || n.id == "week"
+                || (!query.is_empty() && !n.label.to_lowercase().contains(&query))
+            {
+                continue;
+            }
+            ids.push_str(&n.id);
+            ids.push(',');
+        }
+        w.set_rail_multi(if ids == "," {
+            SharedString::new()
+        } else {
+            ids.into()
+        });
+    });
+}
+
+/// `2026-12-03T14:30:00+01:00` → « 14:30 » (local).
+pub fn local_time(rfc3339: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(rfc3339)
+        .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .unwrap_or_default()
+}
+
+/// The weekly dashboard and the « Passer à Munrel » card.
+pub fn refresh_week() {
+    work(|| {
+        let stats = history::open().and_then(|db| db.week_stats().ok());
+        backend::ui(move || {
+            let numbers = stats
+                .as_ref()
+                .map_or(WeekNumbers::default(), |s| WeekNumbers {
+                    words: s.words,
+                    dictations: s.dictations,
+                    words_per_minute: s.words_per_minute,
+                    latency_ms: s.latency_ms,
+                });
+            let (monday, sunday) = match stats.as_ref().and_then(|s| s.monday.zip(s.sunday)) {
+                Some(days) => days,
+                None => munrel_history::week::week_of(chrono::Local::now().date_naive()),
+            };
+            let day = |d: chrono::NaiveDate| Day {
+                day: d.day(),
+                month: d.month(),
+            };
+            let subtitle = dashboard::subtitle(
+                day(monday),
+                day(sunday),
+                &crate::tr!("tout est sur cet ordinateur"),
+            );
+            let figures: Vec<WeekFigure> = dashboard::figures(&numbers)
+                .into_iter()
+                .map(|f| WeekFigure {
+                    value: f.value.into(),
+                    label: f.label.into(),
+                })
+                .collect();
+            with_window(|w| {
+                // Asked only while the dashboard is on screen: the rule
+                // records an appearance (once per launch, cadence).
+                let card = w.window().is_visible()
+                    && w.get_doc() == "week"
+                    && backend::upsell::card_visible();
+                w.set_week_subtitle(subtitle.into());
+                w.set_figures(ModelRc::new(VecModel::from(figures)));
+                w.set_upsell_visible(card);
+                let copy = crate::core::upsell::COPY;
+                let text = |id: &str| crate::i18n::text(id, &[]);
+                w.set_upsell_title(text(copy.card_title).into());
+                w.set_upsell_body(text(copy.card_body).into());
+                w.set_upsell_action(text(copy.card_action).into());
+                w.set_upsell_close(text(copy.card_close).into());
+            });
+        });
+    });
+}
+
+// ---------------------------------------------------------------- wiring
+
+fn wire(w: &MainWindow) {
+    w.window().on_close_requested(|| {
+        crate::app::note_window_hidden("main");
+        slint::CloseRequestResponse::HideWindow
+    });
+    w.on_open_doc(|doc| {
+        if show_more(&doc) {
+            let shown = SHOWN.with(|s| s.borrow().clone());
+            with_window(|w| w.set_doc(shown.into()));
+        } else {
+            with_window(|w| show_doc(w, &doc));
+        }
+    });
+    w.on_toggle_node(|id| toggle_group(&id));
+    w.on_select_range(select_range);
+    w.on_delete_many(|ids| {
+        let ids: Vec<String> = ids
+            .split(',')
+            .filter(|i| !i.is_empty() && *i != "week")
+            .map(str::to_owned)
+            .collect();
+        confirm_delete_many(ids);
+    });
+    w.on_open_settings(|section| crate::app::open_settings(&section));
+    w.on_dictate(|| {
+        if dictation::busy() {
+            dictation::stop();
+        } else {
+            crate::app::start_take(true);
+        }
+    });
+    w.on_status_action(|id| {
+        if id == "record" {
+            if dictation::busy() {
+                dictation::stop();
+            } else {
+                crate::app::start_take(true);
+            }
+        }
+    });
+    w.on_status_chosen(|item, choice| status_chosen(&item, &choice));
+    w.on_upsell_discover(|| {
+        let url = backend::upsell::clicked(crate::core::upsell::Surface::Dashboard);
+        crate::app::open_url(url);
+    });
+    w.on_upsell_dismiss(|| {
+        backend::upsell::refuse_card();
+        with_window(|w| w.set_upsell_visible(false));
+    });
+    w.on_import_file(import_file);
+    w.on_delete_record(|id| confirm_delete(id.to_string()));
+    w.on_record_action(|id, action| record_action(&id, &action));
+    w.on_history_menu(|| crate::app::open_settings("data"));
+    w.on_dismiss_notice(|| set_notice(""));
+    w.on_notice_act(|| {
+        if let Some(action) = NOTICE_ACTION.with(|a| *a.borrow()) {
+            action();
+        }
+    });
+    w.on_back(|| step(-1));
+    w.on_forward(|| step(1));
+
+    let capture = w.global::<CaptureBackend>();
+    capture.set_real(true);
+    capture.on_fix_word(
+        |record, version, block, start, end, original, next, scope, always| {
+            fix_word(
+                record.into(),
+                version.into(),
+                block,
+                start,
+                end,
+                original.into(),
+                next.into(),
+                scope == "everywhere",
+                always,
+            )
+        },
+    );
+    capture.on_act(|record, action, version| act(record.into(), action.into(), version.into()));
+    capture.on_set_type(|_, _| {});
+    capture.on_play(|record, at, rate| play(record.into(), at as f64, rate as f64));
+    capture.on_stop(|| work(|| player().stop()));
+    capture.on_run(|record, _candidate, version| clean(record.into(), version.into()));
+    // The only transformation this app offers: the Scribe correction, on the
+    // version on screen (a new version).
+    capture.set_run_options(ModelRc::new(VecModel::from(vec![PickerOption {
+        id: "scribe".into(),
+        label: crate::tr!("Appliquer la correction Scribe").into(),
+        description: crate::tr!("Nettoyage Scribe, sur cet ordinateur").into(),
+        ..Default::default()
+    }])));
+    // « Appliquer » is a Picker: its list is laid out by munrel_first_run::picker,
+    // wired on every window (without it the list is always empty).
+    munrel_first_run::install_picker_text!(w; PickerText, PickerOption, PickerLayout, PickerSlot, RollGlyph);
+    w.global::<LiveCapture>().on_cancel_import(cancel_import);
+    // The player's waveform, as in Munrel: `bars` peaks of the record's audio.
+    w.global::<RecordWaveform>().on_load(|record, bars| {
+        let record = record.to_string();
+        let bars = bars.clamp(1, 4096) as usize;
+        work(move || {
+            let Some(peaks) = waveform_peaks(&record, bars) else {
+                return;
+            };
+            backend::ui(move || {
+                with_window(|w| {
+                    let g = w.global::<RecordWaveform>();
+                    g.set_peaks(ModelRc::new(VecModel::from(peaks)));
+                    g.set_record_id(record.into());
+                })
+            });
+        });
+    });
+}
+
+/// The record's waveform as `bars` peaks (0..1), off the UI thread.
+fn waveform_peaks(record: &str, bars: usize) -> Option<Vec<f32>> {
+    use munrel_history::audio;
+    if let Some((id, envelope)) = ENVELOPE.lock().ok()?.as_ref() {
+        if id == record {
+            return Some(audio::resample_peaks(envelope, bars));
+        }
+    }
+    let part = open_record().filter(|r| r.id == record)?.audio?;
+    let envelope = audio::envelope(record, &part).ok()?;
+    let peaks = audio::resample_peaks(&envelope, bars);
+    if let Ok(mut slot) = ENVELOPE.lock() {
+        *slot = Some((record.to_owned(), envelope));
+    }
+    Some(peaks)
+}
+
+/// What the centre shows: "week" or a record.
+fn show_doc(w: &MainWindow, doc: &str) {
+    SHOWN.with(|s| *s.borrow_mut() = doc.to_owned());
+    w.set_doc(doc.into());
+    match doc {
+        "week" => refresh_week(),
+        id => load_record(id.to_owned()),
+    }
+}
+
+/// Previous / next dictation of the rail.
+fn step(delta: i32) {
+    with_window(|w| {
+        let current = w.get_doc().to_string();
+        let next = ORDER.with(|o| {
+            let order = o.borrow();
+            let at = order.iter().position(|id| *id == current)?;
+            let to = at as i32 + delta;
+            (to >= 0).then(|| order.get(to as usize).cloned()).flatten()
+        });
+        if let Some(id) = next {
+            show_doc(w, &id);
+        }
+    });
+}
+
+fn load_record(id: String) {
+    work(move || {
+        player().stop();
+        let record = history::open().and_then(|db| db.record(&id).ok().flatten());
+        let Some(record) = record else {
+            toast(crate::tr!("Cette dictée n’existe plus."));
+            return;
+        };
+        *OPEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(record.clone());
+        backend::ui(move || {
+            let model = munrel_first_run::capture_record!(
+                record,
+                CaptureRecord,
+                CaptureVersion,
+                CaptureTurn,
+                CaptureShare
+            );
+            with_window(|w| {
+                if w.get_doc().as_str() == model.id.as_str() {
+                    let capture = w.global::<CaptureBackend>();
+                    capture.set_record(model);
+                    capture.set_loading(false);
+                }
+            });
+        });
+    });
+}
+
+fn open_record() -> Option<Record> {
+    OPEN.lock().ok().and_then(|o| o.clone())
+}
+
+/// « Supprimer »: asked once more under the top bar (the text and the audio
+/// cannot come back).
+fn confirm_delete(id: String) {
+    confirm_delete_many(vec![id]);
+}
+
+/// Suppr / ⌫ on the rail, one row or the multi-selection: one question.
+fn confirm_delete_many(ids: Vec<String>) {
+    if ids.is_empty() {
+        return;
+    }
+    let question = if ids.len() == 1 {
+        crate::tr!("Supprimer cette dictée et son audio ? Ils ne pourront pas être récupérés.")
+    } else {
+        crate::tr!(
+            "Supprimer ces {} dictées et leur audio ? Elles ne pourront pas être récupérées.",
+            ids.len()
+        )
+    };
+    PENDING_DELETE.with(|p| *p.borrow_mut() = Some(ids));
+    set_notice_with_action(&question, &crate::tr!("Supprimer"), || {
+        if let Some(ids) = PENDING_DELETE.with(|p| p.borrow_mut().take()) {
+            set_notice("");
+            delete_records(ids);
+        }
+    });
+}
+
+fn delete_records(ids: Vec<String>) {
+    work(move || {
+        player().stop();
+        let failed = ids.iter().filter_map(|id| history::delete(id).err()).next();
+        backend::ui(move || {
+            with_window(|w| {
+                w.set_rail_multi(SharedString::new());
+                if ids.iter().any(|id| w.get_doc().as_str() == id.as_str()) {
+                    show_doc(w, "week");
+                }
+            });
+            refresh_all();
+            if let Some(error) = failed {
+                toast(crate::tr!("Suppression impossible : {}", error));
+            }
+        });
+    });
+}
+
+/// The page's menu actions that need no version (« Supprimer »…).
+fn record_action(id: &str, action: &str) {
+    match action {
+        "delete" => confirm_delete(id.to_owned()),
+        "copy" => {
+            if let Some(text) = history::text(id) {
+                crate::app::copy_to_clipboard(text);
+                toast(crate::tr!("Copié"));
+            }
+        }
+        _ => toast(crate::tr!("Indisponible dans Munrel Dictate.")),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fix_word(
+    record: String,
+    version: String,
+    block: i32,
+    start: i32,
+    end: i32,
+    original: String,
+    next: String,
+    everywhere: bool,
+    always: bool,
+) {
+    work(move || {
+        // A generated version is shown as one text: re-read it once fixed.
+        let reread = version != "raw";
+        let fix = WordFix {
+            version_id: version,
+            block: block.max(0) as usize,
+            start: start.max(0) as usize,
+            end: end.max(0) as usize,
+            original: original.clone(),
+            next: next.clone(),
+            scope: if everywhere {
+                FixScope::Everywhere
+            } else {
+                FixScope::Here
+            },
+        };
+        let saved = history::open()
+            .ok_or_else(|| crate::tr!("Historique introuvable."))
+            .and_then(|db| db.fix_word(&record, &fix).map_err(|e| e.to_string()));
+        match saved {
+            Ok(_) => {
+                if always {
+                    if let Err(error) = munrel_history::dictionary::add_always(&original, &next) {
+                        toast(crate::tr!("Dictionnaire non modifié : {}", error));
+                    } else {
+                        toast(crate::tr!(
+                            "Ajouté au dictionnaire · appliqué dès la prochaine dictée"
+                        ));
+                    }
+                }
+                if let Some(db) = history::open() {
+                    if let Ok(Some(fresh)) = db.record(&record) {
+                        *OPEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(fresh);
+                    }
+                }
+                if reread {
+                    backend::ui(move || load_record(record));
+                }
+            }
+            Err(error) => {
+                toast(crate::tr!("Correction non enregistrée : {}", error));
+                backend::ui(move || load_record(record));
+            }
+        }
+    });
+}
+
+/// Copies and exports of the version on screen.
+fn act(record: String, action: String, version: String) {
+    let format = match action.as_str() {
+        "copy-plain" | "export-txt" => Format::Plain,
+        "copy-markdown" | "export-md" => Format::Markdown,
+        "copy-timecodes" => Format::Timecodes,
+        "export-srt" => Format::Srt,
+        "export-audio" => {
+            return work(move || {
+                let Some(rec) = open_record().filter(|r| r.id == record) else {
+                    return;
+                };
+                match export::export_audio(&rec, &export::downloads_dir()) {
+                    Ok(path) => toast(crate::tr!(
+                        "Audio exporté dans Téléchargements · {}",
+                        imports::file_name(&path)
+                    )),
+                    Err(e) => toast(crate::tr!("Export audio impossible : {}", e)),
+                }
+            });
+        }
+        _ => return toast(crate::tr!("Indisponible dans Munrel Dictate.")),
+    };
+    work(move || {
+        let Some(rec) = open_record().filter(|r| r.id == record) else {
+            return;
+        };
+        let text = match export::render(&rec, &version, format) {
+            Ok(text) => text,
+            Err(e) => return toast(e.to_string()),
+        };
+        if action.starts_with("copy-") {
+            crate::app::copy_to_clipboard(text);
+            toast(crate::tr!("Copié"));
+            return;
+        }
+        match export::write_file(
+            &export::downloads_dir(),
+            &rec.title,
+            format.extension(),
+            text.as_bytes(),
+        ) {
+            Ok(path) => toast(crate::tr!(
+                "Exporté dans Téléchargements · {}",
+                imports::file_name(&path)
+            )),
+            Err(e) => toast(crate::tr!("Export impossible : {}", e)),
+        }
+    });
+}
+
+fn play(record: String, at: f64, rate: f64) {
+    work(move || {
+        let part = open_record()
+            .filter(|r| r.id == record)
+            .and_then(|r| r.audio);
+        let Some(part) = part else {
+            return toast(crate::tr!("Audio introuvable"));
+        };
+        if let Err(e) = player().play(&record, &part, at, rate) {
+            toast(crate::tr!("Lecture impossible : {}", e));
+        }
+    });
+}
+
+/// « Nettoyer »: the Scribe clean-up on the version on screen, kept as a
+/// new version of the dictation.
+fn clean(record: String, version: String) {
+    let Some(rec) = open_record().filter(|r| r.id == record) else {
+        return;
+    };
+    let Some(source) = rec
+        .versions
+        .iter()
+        .find(|v| v.id == version)
+        .or(rec.versions.first())
+        .map(|v| v.text.clone())
+    else {
+        return;
+    };
+    let language = crate::app::settings().language;
+    work(move || {
+        let started = std::time::Instant::now();
+        let cleaned = crate::backend::scribe::clean_text(&source, &language);
+        let took = started.elapsed().as_millis() as u64;
+        match cleaned {
+            Ok(text) => {
+                let saved = history::open()
+                    .ok_or_else(|| crate::tr!("Historique introuvable."))
+                    .and_then(|db| {
+                        db.append_applied_timed(
+                            &record,
+                            "scribe",
+                            "Scribe",
+                            &source,
+                            &text,
+                            Some(took),
+                        )
+                        .map_err(|e| e.to_string())
+                    });
+                match saved {
+                    Ok(()) => backend::ui(move || load_record(record)),
+                    Err(error) => toast(crate::tr!("Version non enregistrée : {}", error)),
+                }
+            }
+            Err(error) => toast(error),
+        }
+    });
+}
+
+// ---------------------------------------------------------------- import
+
+/// « Importer un fichier »: choose, then transcribe on a worker with the
+/// progress on the page (« Annuler » raises the cancel flag).
+pub fn import_file() {
+    if IMPORT_CANCEL.lock().map(|c| c.is_some()).unwrap_or(true) {
+        return toast(crate::tr!("Un import est déjà en cours."));
+    }
+    work(|| {
+        let Some(paths) = pick_audio_files() else {
+            return;
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        *IMPORT_CANCEL.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::clone(&cancel));
+        let name = paths
+            .iter()
+            .map(|p| imports::file_name(p))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let preparing = crate::tr!("Préparation de {}…", name);
+        backend::ui(move || {
+            with_window(|w| {
+                let live = w.global::<LiveCapture>();
+                live.set_import_status(preparing.into());
+                live.set_import_percent(0.0);
+            })
+        });
+        let result = run_import(&paths, cancel);
+        *IMPORT_CANCEL.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        let outcome = match result {
+            Ok(record) => {
+                let mut list = imports::load(&imports_path());
+                imports::push(
+                    &mut list,
+                    Imported {
+                        entry: record.id.clone(),
+                        name: name.clone(),
+                        duration_ms: record.duration_ms,
+                        words: record.text.split_whitespace().count() as u64,
+                    },
+                );
+                let _ = imports::save(&imports_path(), &list);
+                Ok(record.id)
+            }
+            Err(message) => Err(message),
+        };
+        backend::ui(move || {
+            with_window(|w| w.global::<LiveCapture>().set_import_status("".into()));
+            match outcome {
+                Ok(id) => {
+                    refresh_rail();
+                    with_window(|w| show_doc(w, &id));
+                }
+                Err(message) => toast(message),
+            }
+        });
+    });
+}
+
+fn run_import(paths: &[PathBuf], cancel: Arc<AtomicBool>) -> Result<munrel_live::Record, String> {
+    let spec = models::engine_spec()?;
+    let settings = crate::app::settings();
+    let scribe = settings.scribe_enabled && backend::get().is_some_and(|b| b.scribe_ready());
+    let mut config = munrel_live::FileConfig::new(dictation::engine_slot(), Some(spec));
+    config.language = settings.language.clone();
+    config.cancel = Some(cancel);
+    config.post = munrel_live::PostProcess {
+        scribe_provider: scribe
+            .then(|| crate::backend::scribe::provider(settings.language.clone())),
+        history: history::target().map(|mut target| {
+            target.mode = "Import".into();
+            target.mode_name = "Import".into();
+            target
+        }),
+        keep_every_take: true,
+        text_filter: history::dictionary(),
+        ..munrel_live::PostProcess::default()
+    };
+    munrel_live::transcribe_files(paths, config, |event| {
+        if let Some(line) = import_line(&event) {
+            backend::ui(move || {
+                with_window(|w| w.global::<LiveCapture>().set_import_status(line.into()))
+            });
+        }
+    })
+    .map_err(|e| match e {
+        munrel_live::LiveError::Canceled => crate::tr!("Import annulé"),
+        other => crate::tr!("Import impossible : {}", other),
+    })
+}
+
+/// The progress line of an import event (pure).
+fn import_line(event: &munrel_live::LiveEvent) -> Option<String> {
+    use munrel_live::ImportEvent;
+    match event {
+        munrel_live::LiveEvent::Import(ImportEvent::Decoding { percent, .. }) => Some(crate::tr!(
+            "Décodage du fichier · {} %",
+            format!("{percent:.0}")
+        )),
+        munrel_live::LiveEvent::Import(ImportEvent::ChunkTranscribed { percent, .. }) => Some(
+            crate::tr!("Transcription du fichier · {} %", format!("{percent:.0}")),
+        ),
+        munrel_live::LiveEvent::Import(ImportEvent::Canceled) => Some(crate::tr!("Annulation…")),
+        _ => None,
+    }
+}
+
+fn cancel_import() {
+    if let Some(flag) = IMPORT_CANCEL.lock().ok().and_then(|c| c.clone()) {
+        flag.store(true, Ordering::Relaxed);
+    }
+}
+
+/// The system's file chooser (audio and video files, several allowed).
+fn pick_audio_files() -> Option<Vec<PathBuf>> {
+    let prompt = crate::tr!("Importer des fichiers audio ou vidéo");
+    #[cfg(target_os = "macos")]
+    let output = std::process::Command::new("/usr/bin/osascript")
+        .args([
+            "-e",
+            &format!(
+                "set picked to choose file with prompt \"{}\" with multiple selections allowed",
+                prompt.replace('"', "'")
+            ),
+        ])
+        .args(["-e", "set out to \"\""])
+        .args(["-e", "repeat with f in picked"])
+        .args(["-e", "set out to out & POSIX path of f & linefeed"])
+        .args(["-e", "end repeat"])
+        .args(["-e", "return out"])
+        .output()
+        .ok()?;
+    #[cfg(target_os = "windows")]
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-Command"])
+        .arg(format!(
+            "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; \
+             $d.Title = '{}'; $d.Multiselect = $true; \
+             $d.Filter = 'Audio, video|*.mp3;*.m4a;*.wav;*.flac;*.ogg;*.mp4;*.mov'; \
+             if ($d.ShowDialog() -eq 'OK') {{ $d.FileNames -join \"`n\" }}",
+            prompt.replace('\'', "''")
+        ))
+        .output()
+        .ok()?;
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    return {
+        let _ = prompt;
+        None
+    };
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        if !output.status.success() {
+            return None;
+        }
+        let paths = picked_paths(&String::from_utf8_lossy(&output.stdout));
+        (!paths.is_empty()).then_some(paths)
+    }
+}
+
+/// One path per line (pure).
+pub fn picked_paths(text: &str) -> Vec<PathBuf> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picked_paths_one_per_line() {
+        assert_eq!(
+            picked_paths("/a.m4a\n\n/b c.mov\r\n"),
+            vec![PathBuf::from("/a.m4a"), PathBuf::from("/b c.mov")]
+        );
+        assert!(picked_paths("").is_empty());
+    }
+
+    #[test]
+    fn status_menu_height_is_munrels() {
+        let row = menu_action("a", "A", false, "");
+        let captioned = menu_action("b", "B", false, "Gestion");
+        assert_eq!(menu_height(&[]), 0.0);
+        assert_eq!(menu_height(&[row, captioned]), 8.0 + 64.0 + 28.0);
+    }
+
+    #[test]
+    fn rail_time_is_local_hours() {
+        assert_eq!(local_time("not a date"), "");
+        assert_eq!(local_time("2026-12-03T14:30:00Z").len(), 5);
+    }
+}

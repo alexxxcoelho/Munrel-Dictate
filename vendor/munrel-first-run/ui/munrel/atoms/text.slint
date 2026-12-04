@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Type scale atoms: every Text of the UI is one of these, never a raw Text with
+// font props. Size, weight and family are fixed per atom; colour may be overridden.
+// Title 20/600 · Heading 15/600 · Body 14 · RowLabel 13 · NavLabel 12.5 ·
+// Label 12/500 · Small 12 · Hint 12 wrapped · Caption 11/500 · Mono 11.
+import { Theme } from "../tokens/theme.slint";
+
+// Monospace face (ids, numbers, code); Theme carries only the UI face.
+export global Typeface {
+    out property <string> mono: "JetBrains Mono";
+    // --font-display (record titles, live title, minutes lead).
+    out property <string> serif: "Fraunces";
+}
+
+// Shared base (Inter, text-primary). Not in the barrel: use a named atom.
+export component BaseText inherits Text {
+    color: Theme.text-primary;
+    font-family: Theme.font;
+}
+
+// Document title (page H1).
+export component Display inherits BaseText {
+    font-size: Theme.font-display;
+    font-weight: 700;
+}
+
+export component Title inherits BaseText {
+    font-size: 20px;
+    font-weight: 600;
+}
+
+export component Heading inherits BaseText {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+export component Body inherits BaseText {
+    font-size: Theme.font-body;
+}
+
+// 13 px single-line row label (menu, nav, list rows): text-secondary, elided.
+export component RowLabel inherits BaseText {
+    color: Theme.text-secondary;
+    font-size: Theme.font-label;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// 12.5 px rail label (dense search field, rail tabs).
+export component NavLabel inherits RowLabel {
+    font-size: Theme.font-nav;
+}
+
+export component Label inherits BaseText {
+    color: Theme.text-secondary;
+    font-size: Theme.font-small;
+    font-weight: 500;
+}
+
+// 12 px single-line meta text (row details, values, tooltips): text-tertiary.
+export component Small inherits BaseText {
+    color: Theme.text-tertiary;
+    font-size: Theme.font-small;
+    vertical-alignment: center;
+}
+
+// 12 px wrapped help text; `error` turns it red.
+export component Hint inherits Small {
+    in property <bool> error;
+    color: root.error ? Theme.error : Theme.text-tertiary;
+    vertical-alignment: top;
+    wrap: word-wrap;
+}
+
+export component Caption inherits BaseText {
+    color: Theme.text-tertiary;
+    font-size: Theme.font-caption;
+    font-weight: 500;
+}
+
+export component Mono inherits BaseText {
+    color: Theme.text-secondary;
+    font-family: Typeface.mono;
+    font-size: 11px;
+}
+
+// Record title (--font-display 24/500, wraps): Capture recording and live page H1.
+export component SerifTitle inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: 24px;
+    font-weight: 500;
+    wrap: word-wrap;
+}
+
+// Reading text of a transcript: 15 px turn text (text-secondary);
+// `prose: true` is a dictation paragraph (16 px, text-primary).
+export component Reading inherits BaseText {
+    in property <bool> prose;
+    color: root.prose ? Theme.text-primary : Theme.text-secondary;
+    font-size: root.prose ? 16px : 15px;
+    wrap: word-wrap;
+}
+
+// 12/600 uppercase section heading of a page (live canvas sections).
+export component Eyebrow inherits BaseText {
+    color: Theme.text-tertiary;
+    font-size: Theme.font-small;
+    font-weight: 600;
+}
+
+// 14 px monospace counter (live recording clock).
+export component Clock inherits BaseText {
+    font-family: Typeface.mono;
+    font-size: Theme.font-body;
+}
+
+// 15 px chat message text (user bubble, assistant answer): text-primary, wrapped.
+export component MessageText inherits BaseText {
+    font-size: 15px;
+    wrap: word-wrap;
+}
+
+// 18/600 heading (text-h2): chat home "How can I help?".
+export component Headline inherits BaseText {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+// 17/500 display-face title of an object list (« Workflows », « Presets IA »).
+export component ListTitle inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: 17px;
+    font-weight: 500;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// 18/500 display-face title of an object editor (the workflow studio header).
+export component EditorTitle inherits ListTitle {
+    font-size: 18px;
+}
+
+// AI chat: 14/600 status line (AiStatus, tool card trigger).
+export component StatusText inherits BaseText {
+    font-size: Theme.font-body;
+    font-weight: 600;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// AI chat: 13/500 effort / hint line next to the send button.
+export component EffortText inherits BaseText {
+    color: Theme.text-hint;
+    font-size: Theme.font-label;
+    font-weight: 500;
+    vertical-alignment: center;
+}
+
+// AI chat: 12.5/600 source card title (two lines, elided).
+export component CardTitle inherits BaseText {
+    font-size: Theme.font-nav;
+    font-weight: 600;
+    wrap: word-wrap;
+    overflow: elide;
+}
+
+// AI chat: 11.5/500 source card meta (site name), text-hint.
+export component CardMeta inherits BaseText {
+    color: Theme.text-hint;
+    font-size: 11.5px;
+    font-weight: 500;
+    vertical-alignment: center;
+    overflow: elide;
+}

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// SettingsStore: the single source of every Settings control's value, keyed
+// by the app's setting keys, filled by the host app. Values are strings;
+// typed helpers parse.
+//
+// Read:  SettingsStore.get("echo.auto_paste", SettingsStore.revision)
+//        (passing `revision` re-evaluates the binding after any write)
+// Bool:  SettingsStore.flag("echo.launch_at_login", SettingsStore.revision)
+// Write: SettingsStore.set("echo.auto_paste", "true")
+// Defaults: Rust returns the key's default when nothing is stored yet; a
+// section may also call `SettingsStore.declare(key, default)` in `init`.
+// The answer of SettingsStore.hotkey-key: `state` "listening" | "cancel" |
+// "chord" (`value` = the chord to store) | "refused" (`value` = why).
+export struct HotkeyAnswer {
+    state: string,
+    value: string,
+}
+
+export global SettingsStore {
+    // Bumped by Rust after every write: pass it to get/flag to refresh.
+    in-out property <int> revision;
+    pure callback get(string /* key */, int /* revision */) -> string;
+    pure callback flag(string /* key */, int /* revision */) -> bool;
+    callback set(string /* key */, string /* value */);
+    callback declare(string /* key */, string /* default */);
+    // Backend actions (sign out, check updates…): ids are listed in each
+    // section; the host maps them to its commands.
+    callback action(string /* id */, string /* arg */);
+    // Rust sets it when the real backend serves the settings: sections then
+    // wait for `reply` instead of their demo verdicts.
+    in-out property <bool> live;
+    // Result of the last action (every action answers): the action id, "ok", an error
+    // code or "unavailable" (no handler yet); `reply-serial` bumps on every reply. The
+    // host shows anything but "ok" as an error; a section only restores the control it
+    // made busy.
+    in-out property <string> reply-id;
+    in-out property <string> reply;
+    in-out property <int> reply-serial;
+    // A shortcut field records keys (true) or stops (false): global
+    // shortcuts are paused meanwhile.
+    callback capture-keys(bool /* recording */);
+    // Shortcut capture decided by the host (munrel_first_run::hotkey): a click
+    // starts it, every key down / up while it listens goes to hotkey-key (see
+    // HotkeyAnswer). hotkey-caps: the key caps of a stored chord.
+    callback hotkey-start();
+    callback hotkey-key(string /* Slint key text */, bool /* down */) -> HotkeyAnswer;
+    pure callback hotkey-caps(string /* chord */) -> [string];
+}

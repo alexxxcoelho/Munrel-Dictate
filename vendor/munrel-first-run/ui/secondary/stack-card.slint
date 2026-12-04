@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// The stack under the notch: one small translucent card per recent item, a
+// tint per type (StackCard), its state dot, its hover tools on the right edge.
+// Shared by the apps; a host adds its own cards (a reply field) beside them.
+// Rule: a click opens it; the hover tools overlay the right edge, centred.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Label } from "../munrel/atoms/text.slint";
+import { BubbleColors, BubbleButton, GlassCard } from "bubble-parts.slint";
+
+// One recent activity: kind "chat" | "recording" | "code" | "design" |
+// "document"; status "" | "running" | "awaiting" | "recording" | "done" | "failed";
+// `reply` = its second line (a message's start, a dictation's details); `id` =
+// the record behind it ("" in a demo).
+export struct StackEntry {
+    id: string,
+    kind: string,
+    title: string,
+    reply: string,
+    status: string,
+}
+
+// 12 px stack text, white (title 600, reply muted 400 at 1.4 line height).
+export component StackText inherits Label {
+    color: Theme.notch-foreground;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// The state dot: 9 px; colour = state, motion = who owes the next move
+// (running pulses, awaiting and the « rec » light blink).
+export component StackDot inherits Rectangle {
+    in property <string> status;
+    property <duration> t: animation-tick();
+    // Pulse 1.2 s: scale 1 → 1.35, opacity 1 → .6.
+    property <float> pulse: 0.5 - 0.5 * Math.cos(root.t / 1.2s * 360deg);
+    width: 9px;
+    height: 9px;
+    accessible-role: AccessibleRole.image;
+    accessible-label: root.status == "running" ? @tr("En cours") : root.status == "awaiting" ? @tr("Attend votre réponse")
+        : root.status == "done" ? @tr("Terminée") : root.status == "recording" ? @tr("Enregistrement")
+        : root.status == "failed" ? @tr("Munrel n'a pas pu répondre cette fois.") : "";
+    Rectangle {
+        property <float> grow: root.status == "running" ? 1 + 0.35 * root.pulse : 1;
+        width: root.width * self.grow;
+        height: root.height * self.grow;
+        border-radius: self.width / 2;
+        background: root.status == "running" ? Theme.accent
+            : root.status == "awaiting" ? BubbleColors.warning
+            : root.status == "recording" ? Theme.recording
+            : root.status == "done" ? BubbleColors.success
+            : root.status == "failed" ? BubbleColors.error
+            : BubbleColors.idle;
+        opacity: root.status == "running" ? 1 - 0.4 * root.pulse
+            : root.status == "awaiting" ? (Math.mod(root.t / 1ms, 900) < 450 ? 1 : 0.25)
+            : root.status == "recording" ? (Math.mod(root.t / 1ms, 1000) < 500 ? 1 : 0.25)
+            : 1;
+    }
+}
+
+// The black plate of a card's quick tools (28 px squares, 2 px apart).
+export component ToolPlate inherits Rectangle {
+    height: 28px;
+    width: tools.preferred-width;
+    border-radius: 14px;
+    background: Theme.notch-surface;
+    tools := HorizontalLayout {
+        spacing: 2px;
+        cross-axis-alignment: center;
+        @children
+    }
+}
+
+// A quick tool of a card: the ghost sm square, glass hover.
+export component StackTool inherits BubbleButton {
+    look: "plate";
+    hover-background: Theme.glass-hover;
+}
+
+// One card. `tail` = the live transcript: wraps and keeps the LAST two lines
+// in view. The card's hover tools come in as children, before its ×.
+export component StackCard inherits GlassCard {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> reply;
+    in property <string> status;
+    in property <bool> tail;
+    // Absent: a read-only card (the live line).
+    in property <bool> openable: true;
+    // The hover × that forgets the card.
+    in property <bool> closable: true;
+    // Tools shown without the cursor (a still of the hovered row).
+    in property <bool> show-tools;
+    callback open();
+    callback close();
+
+    property <bool> tools-on: (root.show-tools || row.has-hover) && root.closable;
+    // Line height 1.4 at 12 px = 16.8 px lines.
+    property <float> line: 1.16;
+    property <length> two-lines: 2 * Theme.font-small * 1.4;
+
+    // A regular capsule whatever the text: never a radius past half the height.
+    border-radius: min(Theme.radius-dialog, self.height / 2);
+    // The row sits inside the hover area (so the tools keep it hovered): its
+    // height is the content's (+ the 1 px edge on each side).
+    preferred-height: content.preferred-height + 2px;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.title;
+    accessible-action-default => { root.open(); }
+
+    row := TouchArea {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        clicked => {
+            if (root.openable) { root.open(); }
+        }
+        // The whole row but the 4 px right inset.
+        Rectangle {
+            x: 0;
+            width: parent.width - Theme.space-xs;
+            background: row.has-hover && root.openable ? Theme.glass-hover : transparent;
+        }
+        content := HorizontalLayout {
+            padding-left: Theme.space-m;
+            padding-right: Theme.space-m + Theme.space-xs;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-s;
+            min-height: 36px;
+            cross-axis-alignment: center;
+            if root.status != "" : VerticalLayout {
+                alignment: center;
+                StackDot { status: root.status; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                if !root.tail : HorizontalLayout {
+                    spacing: Theme.space-s;
+                    cross-axis-alignment: center;
+                    if root.icon != "" : Icon { d: root.icon; size: 14px; color: BubbleColors.tint(root.kind); }
+                    StackText {
+                        text: root.title;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        // A long title elides: it never widens the card.
+                        preferred-width: 0px;
+                        // line-height 18 px (1.5).
+                        height: 18px;
+                    }
+                }
+                if !root.tail && root.reply != "" : Rectangle {
+                    // The START of the second line: two lines, then an ellipsis.
+                    preferred-width: 0px;
+                    height: min(reply-text.preferred-height, root.two-lines);
+                    reply-text := StackText {
+                        width: parent.width;
+                        height: parent.height;
+                        text: root.reply;
+                        font-weight: 400;
+                        color: Theme.notch-foreground-muted;
+                        line-height-factor: root.line;
+                        wrap: word-wrap;
+                        vertical-alignment: top;
+                    }
+                }
+                if root.tail : Rectangle {
+                    // Explicit: the clip box never sizes from the wrapped text it clips.
+                    preferred-width: 0px;
+                    height: min(tail-text.preferred-height, root.two-lines);
+                    clip: true;
+                    tail-text := StackText {
+                        y: parent.height - self.height;
+                        width: parent.width;
+                        height: self.preferred-height;
+                        text: root.title;
+                        font-weight: 500;
+                        line-height-factor: root.line;
+                        wrap: word-wrap;
+                        overflow: clip;
+                        vertical-alignment: top;
+                    }
+                }
+            }
+        }
+        // The tools: overlay on the row's right edge, centred.
+        plate := ToolPlate {
+            x: parent.width - Theme.space-xs - self.width;
+            y: (parent.height - self.height) / 2;
+            visible: root.tools-on;
+            opacity: root.tools-on ? 1 : 0;
+            animate opacity { duration: 120ms; }
+            @children
+            StackTool {
+                icon: Icons.close;
+                label: @tr("Fermer");
+                clicked => { root.close(); }
+            }
+        }
+    }
+}

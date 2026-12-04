@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// FocusHalo: the accent-soft ring drawn outside a focused control. Place it as
+// a plain child of the control's box and pass that box's size and radius.
+import { Theme } from "../tokens/theme.slint";
+
+export component FocusHalo inherits Rectangle {
+    in property <bool> shown;
+    in property <length> spread: 3px;
+    in property <length> target-width;
+    in property <length> target-height;
+    in property <length> target-radius;
+
+    x: -root.spread;
+    y: -root.spread;
+    width: root.target-width + 2 * root.spread;
+    height: root.target-height + 2 * root.spread;
+    border-radius: root.target-radius + root.spread;
+    border-width: root.spread;
+    border-color: root.shown ? Theme.accent-soft : transparent;
+}

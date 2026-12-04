@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Munrel Dictate's interface: every window the app opens, and the globals
+// and types its Rust fills. The windows are composed of the bricks shared
+// with the other Munrel apps (@munrel-first-run: theme, atoms, the sign-in
+// and onboarding windows, the notch, the capture page, the dashboard).
+
+// The onboarding (sign-in on its account step), shared as is.
+export { OnboardingWindow } from "@munrel-first-run/windows/onboarding.slint";
+
+// Dictate's own onboarding photos (assets/onboarding), mixed at each launch
+// (src/first_run.rs).
+export global OnboardingBackdrops {
+    out property <[image]> photos: [
+        @image-url("../assets/onboarding/autumn.jpg"),
+        @image-url("../assets/onboarding/dawn.jpg"),
+        @image-url("../assets/onboarding/dramatic.jpg"),
+        @image-url("../assets/onboarding/lake.jpg"),
+        @image-url("../assets/onboarding/mist.jpg"),
+        @image-url("../assets/onboarding/moody.jpg"),
+        @image-url("../assets/onboarding/night.jpg"),
+        @image-url("../assets/onboarding/rainbow.jpg"),
+        @image-url("../assets/onboarding/spring.jpg"),
+        @image-url("../assets/onboarding/summer.jpg"),
+        @image-url("../assets/onboarding/sunset.jpg"),
+        @image-url("../assets/onboarding/winter.jpg")
+    ];
+}
+export { OnboardingConfig } from "@munrel-first-run/secondary/onboarding-config.slint";
+export { LoginState } from "@munrel-first-run/settings/login-state.slint";
+export { ModelsData, ModelChoice, SpeechModelRow } from "@munrel-first-run/settings/models-data.slint";
+// Réglages › Texte: the Scribe languages and runtime state (src/settings_panels.rs).
+export { ScribeData } from "@munrel-first-run/settings/scribe-data.slint";
+// The store the shared settings panels read and write (src/settings_panels.rs).
+export { SettingsStore, HotkeyAnswer } from "@munrel-first-run/settings/settings-store.slint";
+export { PickerText, PickerOption, PickerMetric, PickerLayout, PickerSlot, RollGlyph } from "@munrel-first-run/munrel/molecules/picker.slint";
+// The shared surfaces and pages, and the bridges their Rust fills.
+export { NotchClock } from "@munrel-first-run/secondary/dictation-notch.slint";
+export { StackEntry } from "@munrel-first-run/secondary/stack-card.slint";
+export { WeekFigure } from "@munrel-first-run/secondary/dictation-pages.slint";
+export { CaptureBackend, LiveCapture, CaptureRecord, CaptureVersion, CaptureTurn, CaptureShare } from "@munrel-first-run/spaces/capture/model.slint";
+// The record player's waveform (the record's real audio, read by Rust).
+export { RecordWaveform } from "@munrel-first-run/spaces/capture/waveform-data.slint";
+
+// This app's windows.
+export { MainWindow } from "main-window.slint";
+// The shared rail's rows and the icon paths Rust puts in them.
+export { TreeNode } from "@munrel-first-run/munrel/tokens/tree-node.slint";
+// The status bar items and their menus (src/main_window.rs).
+export { MenuAction } from "@munrel-first-run/munrel/tokens/menu-action.slint";
+export { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+export { SettingsWindow } from "settings-window.slint";
+export { SettingsData, ModelEntry, DictionaryEntry } from "settings/settings-data.slint";
+// Réglages › À propos: the shared « Version » + « Mises à jour » block.
+export { AboutState, AppLogRow } from "@munrel-first-run/settings/about-state.slint";
+export { PopoverWindow, PopoverRow } from "popover.slint";
+export { NotchWindow } from "notch.slint";

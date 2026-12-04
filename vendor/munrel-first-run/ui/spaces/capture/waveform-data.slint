@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// RecordWaveform: the real waveform of the record on the Capture page, read from its
+// audio by Rust.
+// Rule: the page asks with load(record-id, bars); Rust answers with record-id + peaks.
+export global RecordWaveform {
+    // Record the peaks belong to ("" = none yet).
+    in property <string> record-id;
+    // 0..1, the loudest bar is 1.
+    in property <[float]> peaks;
+    callback load(string /* record id */, int /* bars */);
+}

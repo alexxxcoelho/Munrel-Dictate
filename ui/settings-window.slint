@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Réglages: a separate window, the shared settings rail
+// (four groups: Général · Dictée · Texte | Modèles | Données · Confidentialité |
+// Compte · À propos, « Version x » and « Vérifier les mises à jour » at the
+// bottom) and the 46px header over the scrolling section. Composition only;
+// values and changes go through SettingsData (src/settings_window.rs).
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { NavItem } from "@munrel-first-run/munrel/tokens/nav-item.slint";
+import { Small } from "@munrel-first-run/munrel/atoms/text.slint";
+import { SettingsLook } from "@munrel-first-run/settings/settings-kit.slint";
+import { SettingsRail, SettingsHeader } from "@munrel-first-run/settings/settings-frame.slint";
+import { PickerLayerHost } from "@munrel-first-run/munrel/organisms/picker-layer-host.slint";
+import { SettingsData } from "settings/settings-data.slint";
+// Réglages › Dictée is Munrel's panel itself (shared crate): model select with
+// speed / accuracy, the models table, audio, Avancé.
+import { SettingsDictationSection } from "@munrel-first-run/settings/section-dictation.slint";
+import {
+    GeneralSection, TextSection, DictionaryPage, DataSection,
+    AccountSection, AboutSection,
+} from "settings/sections.slint";
+
+export component SettingsWindow inherits Window {
+    default-font-family: Theme.font;
+    title: @tr("Réglages");
+    width: SettingsLook.window-width;
+    height: SettingsLook.window-height;
+    background: Theme.bg-base;
+
+    // `section` non-empty = first entry of a new rail group.
+    property <[NavItem]> sections: [
+        { id: "general", label: @tr("Général"), icon: Icons.settings, badge: "", section: "" },
+        { id: "dictation", label: @tr("Dictée"), icon: Icons.mic, badge: "", section: "" },
+        { id: "text", label: @tr("Texte"), icon: Icons.type, badge: "", section: "" },
+        { id: "data", label: @tr("Données"), icon: Icons.database, badge: "", section: "data" },
+        { id: "account", label: @tr("Compte"), icon: Icons.user, badge: "", section: "account" },
+        { id: "about", label: @tr("À propos"), icon: Icons.info, badge: "", section: "" },
+    ];
+
+    pure function title-of(id: string) -> string {
+        return id == "general" ? @tr("Général")
+            : id == "dictation" ? @tr("Dictée")
+            : id == "text" ? @tr("Texte")
+            : id == "data" ? @tr("Données")
+            : id == "account" ? @tr("Compte")
+            : @tr("À propos");
+    }
+
+    property <string> section: SettingsData.section;
+    changed section => {
+        flick.content-y = 0px;
+        SettingsData.subpage = "";
+    }
+    property <string> subpage: SettingsData.subpage;
+    changed subpage => { flick.content-y = 0px; }
+
+    HorizontalLayout {
+        padding: SettingsLook.window-border;
+        SettingsRail {
+            items: root.sections;
+            current-id <=> SettingsData.section;
+            activated(id) => { SettingsData.section = id; }
+            version: SettingsData.version;
+            update-status: SettingsData.update-status;
+            check-updates => { SettingsData.action("check_updates", ""); }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Rectangle {
+                height: SettingsLook.header-height;
+                HorizontalLayout {
+                    SettingsHeader {
+                        title: SettingsData.subpage == "dictionary" ? @tr("Dictionnaire") : root.title-of(SettingsData.section);
+                        parent: SettingsData.subpage == "dictionary" ? root.title-of(SettingsData.section) : "";
+                        back => { SettingsData.subpage = ""; }
+                    }
+                }
+            }
+            if SettingsData.notice != "" : HorizontalLayout {
+                padding-left: SettingsLook.content-inset + Theme.space-xxs;
+                padding-right: SettingsLook.content-inset;
+                padding-bottom: Theme.space-s;
+                Small {
+                    text: SettingsData.notice;
+                    color: Theme.error;
+                    wrap: word-wrap;
+                }
+            }
+            body := Rectangle {
+                vertical-stretch: 1;
+                flick := Flickable {
+                    x: 0px;
+                    y: 0px;
+                    width: body.width;
+                    height: body.height;
+                    content-width: body.width;
+                    content-height: col.preferred-height;
+                    mouse-drag-pan-enabled: false;
+
+                    col := VerticalLayout {
+                        width: body.width;
+                        padding-left: SettingsLook.content-inset;
+                        padding-right: SettingsLook.content-inset;
+                        padding-bottom: 28px;
+                        alignment: start;
+
+                        if SettingsData.section == "general" : GeneralSection { }
+                        if SettingsData.section == "dictation" : SettingsDictationSection { }
+                        if SettingsData.section == "text" && SettingsData.subpage == "" : TextSection { }
+                        if SettingsData.section == "text" && SettingsData.subpage == "dictionary" : DictionaryPage { }
+                        if SettingsData.section == "data" : DataSection { }
+                        if SettingsData.section == "account" : AccountSection { }
+                        if SettingsData.section == "about" : AboutSection { }
+                    }
+                }
+            }
+        }
+    }
+
+    // The 1px white-6% border around everything.
+    Rectangle {
+        border-width: SettingsLook.window-border;
+        border-color: SettingsLook.window-border-color;
+    }
+    // The selects unfold here, over everything (never a PopupWindow).
+    PickerLayerHost {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

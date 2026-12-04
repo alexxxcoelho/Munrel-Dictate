@@ -1,0 +1,1721 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: it\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Annuler"
+msgstr "Annulla"
+
+msgid "Retour"
+msgstr "Indietro"
+
+msgid "Continuer"
+msgstr "Continua"
+
+msgid "Langue"
+msgstr "Lingua"
+
+msgid "Réessayer"
+msgstr "Riprova"
+
+msgid "Passer"
+msgstr "Salta"
+
+msgid "Aucun résultat"
+msgstr "Nessun risultato"
+
+msgid "Afficher"
+msgstr "Mostra"
+
+msgid "Chargement…"
+msgstr "Caricamento…"
+
+msgid "Arrêter"
+msgstr "Ferma"
+
+msgid "Rechercher"
+msgstr "Cerca"
+
+msgid "Fermer"
+msgstr "Chiudi"
+
+msgid "Autorisé"
+msgstr "Consentito"
+
+msgid "Recherche…"
+msgstr "Ricerca…"
+
+msgid "Masquer"
+msgstr "Nascondi"
+
+msgid "Recommandé"
+msgstr "Consigliato"
+
+msgid "Par défaut"
+msgstr "Predefinita"
+
+msgid "Raccourci de dictée"
+msgstr "Scorciatoia di dettatura"
+
+msgid "Réduire"
+msgstr "Riduci a icona"
+
+msgid "Langue de l’interface"
+msgstr "Lingua dell’interfaccia"
+
+msgid "Langue de transcription"
+msgstr "Lingua di trascrizione"
+
+msgid "Appuyez sur une touche ou une combinaison…"
+msgstr "Premi un tasto o una combinazione…"
+
+msgid "Cliquez pour le modifier, ou gardez celui par défaut."
+msgstr "Fai clic per cambiarla o mantieni quella predefinita."
+
+msgid "Microphone"
+msgstr "Microfono"
+
+msgid "Enregistrer votre voix quand vous commencez à dicter."
+msgstr "Registra la tua voce quando inizi a dettare."
+
+msgid "En attente"
+msgstr "In coda"
+
+msgid "Rouvrir"
+msgstr "Riapri"
+
+msgid "Autoriser l’accès"
+msgstr "Consenti l’accesso"
+
+msgid "Trousseau"
+msgstr "Portachiavi"
+
+msgid "Stocker votre clé de chiffrement en sécurité"
+msgstr "Conserva la tua chiave di cifratura in modo sicuro"
+
+msgid "Vérifier à nouveau les autorisations"
+msgstr "Ricontrolla le autorizzazioni"
+
+msgid "Accessibilité"
+msgstr "Accessibilità"
+
+msgid "Activer les raccourcis globaux et le collage de texte pour les snippets"
+msgstr "Attiva scorciatoie globali e incollaggio testo per gli snippet"
+
+msgid "Vérification…"
+msgstr "Verifica in corso…"
+
+msgid "Ouvrez la liste Accessibilité sous Confidentialité et sécurité dans les Réglages Système (Préférences Système sur les anciennes versions de macOS). Munrel apparaît en bas de la liste — activez-le. S’il n’y figure pas encore, ajoutez-le d’abord avec le bouton + (ou glissez l’app dans la liste)."
+msgstr "Apri l'elenco Accessibilità in Privacy e sicurezza nelle Impostazioni di Sistema (Preferenze di Sistema nelle versioni meno recenti di macOS). Munrel compare in fondo all'elenco: attivalo. Se non è ancora presente, aggiungilo prima con il pulsante + (oppure trascina l'app nell'elenco)."
+
+msgid "Ouvrir les réglages d’Accessibilité"
+msgstr "Apri le impostazioni di Accessibilità"
+
+msgid "Relancer la vérification"
+msgstr "Ripeti la verifica"
+
+msgid "En attente du changement — l’étape avance d’elle-même une fois l’autorisation accordée."
+msgstr "In attesa della modifica: il passaggio avanza da solo una volta concessa l'autorizzazione."
+
+msgid "Sortie audio"
+msgstr "Uscita audio"
+
+msgid "Tester le micro"
+msgstr "Prova il microfono"
+
+msgid "Écouter"
+msgstr "Ascolta"
+
+msgid "Télécharger {} ({})"
+msgstr "Scarica {} ({})"
+
+msgid "Téléchargement"
+msgstr "Download in corso"
+
+msgid "✓ {} prêt"
+msgstr "✓ {} pronto"
+
+msgid "Le modèle doit être entièrement téléchargé avant de pouvoir continuer."
+msgstr "Il modello deve essere scaricato completamente prima di poter continuare."
+
+msgid "Le nettoyage est facultatif. Vous pouvez continuer maintenant et ajouter des langues plus tard dans les Réglages."
+msgstr "La pulizia è facoltativa. Puoi continuare ora e aggiungere le lingue più tardi nelle Impostazioni."
+
+msgid "Lire la fenêtre active"
+msgstr "Leggi la finestra attiva"
+
+msgid "Utilise ce qui est à l'écran au début de la dictée pour bien orthographier noms et termes."
+msgstr "Usa ciò che è sullo schermo all'inizio della dettatura per scrivere correttamente nomi e termini."
+
+msgid "Copie automatique"
+msgstr "Copia automatica negli appunti"
+
+msgid "Copier automatiquement les transcriptions"
+msgstr "Copia automaticamente le trascrizioni"
+
+msgid "Collage automatique"
+msgstr "Incolla automatico"
+
+msgid "Coller automatiquement apres la copie"
+msgstr "Incolla automaticamente la trascrizione dopo la copia"
+
+msgid "Lit tout l'arbre d'accessibilité de la fenêtre où la dictée commence. Rien ne quitte votre machine."
+msgstr "Legge l'intera struttura di accessibilità della finestra in cui inizia la dettatura. Nulla lascia il tuo computer."
+
+msgid "Rien n'est lu — pas même le nom de l'application."
+msgstr "Non viene letto nulla, nemmeno il nome dell'applicazione."
+
+msgid "« Ouvre Figma et regarde la spec Aurora avec Marie. » — Munrel capte les détails à l'écran, comme le nom du projet et celui d'une collègue."
+msgstr "«Apri Figma e guarda la specifica Aurora con Marie.» — Munrel coglie i dettagli sullo schermo, come il nome del progetto e quello di una collega."
+
+msgid "« Ouvre Figma et regarde la spec aurora. » — une supposition générique, rien à l'écran n'a servi à la vérifier."
+msgstr "«Apri Figma e guarda la specifica aurora.» — un'ipotesi generica: nulla sullo schermo è servito a verificarla."
+
+msgid "Accessibilité : autorisée."
+msgstr "Accessibilità: autorizzata."
+
+msgid "Accessibilité : requise avant de pouvoir activer le contexte."
+msgstr "Accessibilità: necessaria prima di poter attivare il contesto."
+
+msgid "Activer le retour vocal"
+msgstr "Attiva il riscontro vocale"
+
+msgid "Lire à voix haute les résultats de workflow éligibles avec une voix locale."
+msgstr "Legge ad alta voce i risultati dei workflow idonei con una voce locale."
+
+msgid "Choisissez un pack de langue Kyutai Pocket TTS pour utiliser ses voix hors ligne."
+msgstr "Scegli un pacchetto lingua di Kyutai Pocket TTS per utilizzare le sue voci offline."
+
+msgid "La synthèse vocale est générée sur cet appareil."
+msgstr "La sintesi vocale viene generata su questo dispositivo."
+
+msgid "Choisis le modèle qui répond et règle les décisions intelligentes."
+msgstr "Scegli il modello che risponde e regola le Smart Decisions."
+
+msgid "Aucun modele disponible"
+msgstr "Nessun modello disponibile"
+
+msgid "Acceptez-vous de contribuer à l'amélioration de Munrel en partageant des statistiques d'usage anonymes ? Nous ne collectons jamais l'audio, les transcriptions ni le contenu personnel."
+msgstr "Vuoi contribuire a migliorare Munrel condividendo statistiche d'uso anonime? Non raccogliamo mai audio, trascrizioni o contenuti personali."
+
+msgid "Oui, envoyer des statistiques anonymes"
+msgstr "Sì, invia statistiche anonime"
+
+msgid "Non, ne rien envoyer"
+msgstr "No, non inviare nulla"
+
+msgid "Votre raccourci de dictée"
+msgstr "La tua scorciatoia di dettatura"
+
+msgid "Automatique"
+msgstr "Automatico"
+
+msgid "CPU seulement"
+msgstr "Solo CPU"
+
+msgid "Par défaut du système"
+msgstr "Predefinito di sistema"
+
+msgid "Se connecter"
+msgstr "Accedi"
+
+msgid "Autorisations"
+msgstr "Autorizzazioni"
+
+msgid "Synthèse vocale"
+msgstr "Sintesi vocale"
+
+msgid "Lecture"
+msgstr "Lettura"
+
+msgid "Sign in to Munrel"
+msgstr "Accedi a Munrel"
+
+msgid "Connexion en cours..."
+msgstr "Accesso in corso..."
+
+msgid "Votre assistant de travail personnel"
+msgstr "Il tuo assistente di lavoro personale"
+
+msgid "Bon retour."
+msgstr "Bentornato."
+
+msgid "Vos idées, au travail."
+msgstr "Le tue idee, al lavoro."
+
+msgid "Parlez librement."
+msgstr "Parla liberamente."
+
+msgid "Munrel transforme"
+msgstr "Munrel trasforma"
+
+msgid "votre voix en texte, en"
+msgstr "la tua voce in testo, in"
+
+msgid "notes et en actions."
+msgstr "note e azioni."
+
+msgid "Connexion à Munrel"
+msgstr "Accedi a Munrel"
+
+msgid "Adresse e-mail"
+msgstr "Indirizzo e-mail"
+
+msgid "votre@email.com"
+msgstr "tua@email.com"
+
+msgid "Mot de passe"
+msgstr "Password"
+
+msgid "Entrez votre mot de passe"
+msgstr "Inserisci la tua password"
+
+msgid "ou continuer avec"
+msgstr "oppure continua con"
+
+msgid "Se connecter avec Apple"
+msgstr "Accedi con Apple"
+
+msgid "Vous n'avez pas de compte ?"
+msgstr "Non hai un account?"
+
+msgid "Creer un compte"
+msgstr "Crea account"
+
+msgid "Détecter automatiquement"
+msgstr "Rileva automaticamente"
+
+msgid "Bienvenue sur Munrel"
+msgstr "Benvenuto in Munrel"
+
+msgid "Transcription vocale"
+msgstr "Trascrizione vocale"
+
+msgid "qui respecte votre vie"
+msgstr "che rispetta la tua vita"
+
+msgid "privee"
+msgstr "privata"
+
+msgid "Commençons par"
+msgstr "Cominciamo dalla"
+
+msgid "votre langue."
+msgstr "tua lingua."
+
+msgid "Bienvenue"
+msgstr "Benvenuto"
+
+msgid "Votre raccourci"
+msgstr "La tua scorciatoia"
+
+msgid "Maintenez votre"
+msgstr "Tieni premuta la tua"
+
+msgid "raccourci, parlez, puis"
+msgstr "scorciatoia, parla, poi"
+
+msgid "relâchez. Vos mots"
+msgstr "rilascia. Le tue parole"
+
+msgid "deviennent du texte."
+msgstr "diventano testo."
+
+msgid "Donnez à Munrel les"
+msgstr "Dai a Munrel gli"
+
+msgid "accès nécessaires pour"
+msgstr "accessi necessari per"
+
+msgid "capter votre voix et"
+msgstr "captare la tua voce e"
+
+msgid "insérer votre texte."
+msgstr "inserire il tuo testo."
+
+msgid "Encore une permission :"
+msgstr "Ancora un'autorizzazione:"
+
+msgid "l’Accessibilité permet à"
+msgstr "l'Accessibilità consente a"
+
+msgid "Munrel de dicter dans"
+msgstr "Munrel di dettare in"
+
+msgid "toute app et de piloter"
+msgstr "qualsiasi app e di usare"
+
+msgid "le clavier pour vous."
+msgstr "la tastiera per te."
+
+msgid "Vérifiez votre micro"
+msgstr "Controlla il microfono"
+
+msgid "Dites quelques mots et"
+msgstr "Di' qualche parola e"
+
+msgid "vérifiez que le niveau"
+msgstr "verifica che il livello"
+
+msgid "sonore réagit."
+msgstr "audio reagisca."
+
+msgid "Votre modèle de transcription"
+msgstr "Il tuo modello di trascrizione"
+
+msgid "Choisissez le modèle"
+msgstr "Scegli il modello"
+
+msgid "qui transforme votre"
+msgstr "che trasforma la tua"
+
+msgid "voix en texte."
+msgstr "voce in testo."
+
+msgid "Choisissez les langues de nettoyage"
+msgstr "Scegli le lingue di pulizia"
+
+msgid "Téléchargez des langues"
+msgstr "Scarica le lingue"
+
+msgid "pour le nettoyage local"
+msgstr "per la pulizia locale"
+
+msgid "des transcriptions. Cette"
+msgstr "delle trascrizioni. Questo"
+
+msgid "étape est facultative :"
+msgstr "passaggio è facoltativo:"
+
+msgid "vous pouvez aussi le"
+msgstr "puoi anche farlo"
+
+msgid "faire plus tard dans les"
+msgstr "più tardi nelle"
+
+msgid "Réglages."
+msgstr "Impostazioni."
+
+msgid "Contexte de transcription"
+msgstr "Contesto di trascrizione"
+
+msgid "Ajoutez seulement le"
+msgstr "Aggiungi solo il"
+
+msgid "contexte et les"
+msgstr "contesto e le"
+
+msgid "automatismes voulus."
+msgstr "automazioni che vuoi."
+
+msgid "Langue de nettoyage"
+msgstr "Lingua di pulizia"
+
+msgid "Réglages de synthèse"
+msgstr "Impostazioni della sintesi"
+
+msgid "vocale native pour"
+msgstr "vocale nativa per"
+
+msgid "Munrel et Reader"
+msgstr "Munrel e Reader"
+
+msgid "Personnalisation"
+msgstr "Personalizzazione"
+
+msgid "IA"
+msgstr "IA"
+
+msgid "Choisis le modèle qui"
+msgstr "Scegli il modello che"
+
+msgid "répond et règle les"
+msgstr "risponde e imposta le"
+
+msgid "décisions intelligentes."
+msgstr "decisioni intelligenti."
+
+msgid "Statistiques"
+msgstr "Statistiche"
+
+msgid "Acceptez-vous de"
+msgstr "Accetti di"
+
+msgid "contribuer à"
+msgstr "contribuire a"
+
+msgid "l'amélioration de Munrel"
+msgstr "migliorare Munrel"
+
+msgid "en partageant des"
+msgstr "condividendo"
+
+msgid "statistiques d'usage"
+msgstr "statistiche d'uso"
+
+msgid "anonymes ? Nous ne"
+msgstr "anonime? Non"
+
+msgid "collectons jamais"
+msgstr "raccogliamo mai"
+
+msgid "l'audio, les"
+msgstr "l'audio, le"
+
+msgid "transcriptions ni le"
+msgstr "trascrizioni né il"
+
+msgid "contenu personnel."
+msgstr "contenuto personale."
+
+msgid "IA et workflows"
+msgstr "IA e workflow"
+
+msgid "C’est prêt"
+msgstr "Tutto pronto"
+
+msgid "Gardez votre raccourci"
+msgstr "Tieni la tua scorciatoia"
+
+msgid "sous la main."
+msgstr "a portata di mano."
+
+msgid "Commencez par la voix,"
+msgstr "Inizia dalla voce,"
+
+msgid "la suite viendra."
+msgstr "il resto verrà."
+
+msgid "L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel."
+msgstr "L'accesso al Microfono è necessario per continuare. Fai clic su «Consenti accesso», attiva Munrel, poi premi «Verifica di nuovo le autorizzazioni». Se resta «In attesa», esci da Munrel e riaprilo."
+
+msgid "Téléchargez {} pour continuer."
+msgstr "Scarica {} per continuare."
+
+msgid "L’accès au Microphone est requis pour terminer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel."
+msgstr "L'accesso al Microfono è necessario per terminare. Fai clic su «Consenti accesso», attiva Munrel, poi premi «Verifica di nuovo le autorizzazioni». Se resta «In attesa», esci da Munrel e riaprilo."
+
+msgid "Téléchargez {} pour terminer."
+msgstr "Scarica {} per terminare."
+
+msgid "Welcome to Munrel"
+msgstr "Benvenuto in Munrel"
+
+msgid "Vos idées."
+msgstr "Le tue idee."
+
+msgid "Mises en œuvre."
+msgstr "Messe in pratica."
+
+msgid "Commencer avec Munrel"
+msgstr "Inizia a usare Munrel"
+
+msgid "Délai d’autorisation dépassé. Réessayez."
+msgstr "Tempo di autorizzazione scaduto. Riprova."
+
+msgid "Impossible d’ouvrir le navigateur : {}"
+msgstr "Impossibile aprire il browser: {}"
+
+msgid "Fournisseur de connexion inconnu."
+msgstr "Provider di accesso sconosciuto."
+
+msgid "Raccourci refusé : {}"
+msgstr "Scorciatoia rifiutata: {}"
+
+msgid "Réglage non enregistré ({}) : {}"
+msgstr "Impostazione non salvata ({}): {}"
+
+msgid "Réglages Système non ouverts : {}"
+msgstr "Impostazioni di Sistema non aperte: {}"
+
+msgid "Serveur injoignable : {}"
+msgstr "Server non raggiungibile: {}"
+
+msgid "{n} nouveauté — afficher"
+msgid_plural "{n} nouveautés — afficher"
+msgstr[0] "{n} novità — mostra"
+msgstr[1] "{n} novità — mostra"
+
+msgid "Masquer les conversations"
+msgstr "Nascondi conversazioni"
+
+msgid "Afficher les conversations"
+msgstr "Mostra conversazioni"
+
+msgid "Copié"
+msgstr "Copiato"
+
+msgid "Copier"
+msgstr "Copia"
+
+msgid "Masquer le détail"
+msgstr "Nascondi dettagli"
+
+msgid "Afficher le détail"
+msgstr "Mostra dettagli"
+
+msgid "Message vocal"
+msgstr "Messaggio vocale"
+
+msgid "Mettre en pause"
+msgstr "Metti in pausa"
+
+msgid "Lire le message vocal"
+msgstr "Riproduci messaggio vocale"
+
+msgid "Position"
+msgstr "Posizione"
+
+msgid "Vitesse de lecture {}×, appuyer pour changer"
+msgstr "Velocità di riproduzione {}×, premi per cambiare"
+
+msgid "Dicter"
+msgstr "Detta"
+
+msgid "Enregistrement"
+msgstr "Registrazione"
+
+msgid "Terminer"
+msgstr "Termina"
+
+msgid "Transcription"
+msgstr "Trascrizione"
+
+msgid "Scribe"
+msgstr "Scribe"
+
+msgid "Aucune voix détectée"
+msgstr "Nessuna voce rilevata"
+
+msgid "Dictée annulée"
+msgstr "Dettatura annullata"
+
+msgid "Afficher les dernières dictées"
+msgstr "Mostra le ultime dettature"
+
+msgid "Masquer les dernières dictées"
+msgstr "Nascondi le ultime dettature"
+
+msgid "En cours"
+msgstr "In corso"
+
+msgid "Attend votre réponse"
+msgstr "Attende la tua risposta"
+
+msgid "Terminée"
+msgstr "Terminata"
+
+msgid "Munrel n'a pas pu répondre cette fois."
+msgstr "Munrel non è riuscito a rispondere questa volta."
+
+msgid "Cette semaine"
+msgstr "Questa settimana"
+
+msgid "Importer des fichiers"
+msgstr "Importa file"
+
+msgid "Déposez des fichiers audio ou vidéo"
+msgstr "Trascina file audio o video"
+
+msgid "MP3, M4A, WAV, FLAC, OGG, MP4, MOV · jusqu'à 4 h"
+msgstr "MP3, M4A, WAV, FLAC, OGG, MP4, MOV · fino a 4 h"
+
+msgid "Choisir des fichiers…"
+msgstr "Scegli file…"
+
+msgid "Options"
+msgstr "Opzioni"
+
+msgid "Ouvrir"
+msgstr "Apri"
+
+msgid "Exporter .md"
+msgstr "Esporta .md"
+
+msgid "Collé dans {}"
+msgstr "Incollato in {}"
+
+msgid "Collé"
+msgstr "Incollato"
+
+msgid "Version brute"
+msgstr "Versione grezza"
+
+msgid "mots par minute"
+msgstr "parole al minuto"
+
+msgid "du relâchement au collage"
+msgstr "dal rilascio all'incollaggio"
+
+msgid "Lundi"
+msgstr "Lunedì"
+
+msgid "dimanche"
+msgstr "domenica"
+
+msgid "{0} {1} {2} – {3} {4} {5}"
+msgstr "{0} {1} {2} – {3} {4} {5}"
+
+msgid "janvier"
+msgstr "gennaio"
+
+msgid "février"
+msgstr "febbraio"
+
+msgid "mars"
+msgstr "marzo"
+
+msgid "avril"
+msgstr "aprile"
+
+msgid "mai"
+msgstr "maggio"
+
+msgid "juin"
+msgstr "giugno"
+
+msgid "juillet"
+msgstr "luglio"
+
+msgid "août"
+msgstr "agosto"
+
+msgid "septembre"
+msgstr "settembre"
+
+msgid "octobre"
+msgstr "ottobre"
+
+msgid "novembre"
+msgstr "novembre"
+
+msgid "décembre"
+msgstr "dicembre"
+
+msgid "{n} mot"
+msgid_plural "{n} mots"
+msgstr[0] "{n} parola"
+msgstr[1] "{n} parole"
+
+msgid "mot dicté"
+msgid_plural "mots dictés"
+msgstr[0] "parola dettata"
+msgstr[1] "parole dettate"
+
+msgid "dictée"
+msgid_plural "dictées"
+msgstr[0] "dettatura"
+msgstr[1] "dettature"
+
+msgid "Réunion"
+msgstr "Riunione"
+
+msgid "toutes"
+msgstr "tutte"
+
+msgid "Supprimer après {}"
+msgstr "Elimina dopo {}"
+
+msgid "3 mois"
+msgstr "3 mesi"
+
+msgid "Dictée"
+msgstr "Dettatura"
+
+msgid "moins de {}"
+msgstr "meno di {}"
+
+msgid "Ne pas enregistrer"
+msgstr "Non salvare"
+
+msgid "1 heure"
+msgstr "1 ora"
+
+msgid "1 jour"
+msgstr "1 giorno"
+
+msgid "1 mois"
+msgstr "1 mese"
+
+msgid "Capture d'écran Remember"
+msgstr "Screenshot di Remember"
+
+msgid "1 semaine"
+msgstr "1 settimana"
+
+msgid "Import"
+msgstr "Importazione"
+
+msgid "Supprimer après…"
+msgstr "Elimina dopo…"
+
+msgid "Conserver"
+msgstr "Conserva"
+
+msgid "heures"
+msgstr "ore"
+
+msgid "jours"
+msgstr "giorni"
+
+msgid "semaines"
+msgstr "settimane"
+
+msgid "mois"
+msgstr "mesi"
+
+msgid "Choisissez une capture dans la colonne de gauche, ou importez un fichier."
+msgstr "Scegli una cattura a sinistra o importa un file."
+
+msgid "No captures yet"
+msgstr "Nessuna cattura per ora"
+
+msgid "Importer un fichier"
+msgstr "Importa un file"
+
+msgid "Capture"
+msgstr "Acquisizione"
+
+msgid "Entretien"
+msgstr "Intervista"
+
+msgid "Cours"
+msgstr "Lezione"
+
+msgid "Notes de réunion"
+msgstr "Note di riunione"
+
+msgid "Revenir à « {} »"
+msgstr "Torna a «{}»"
+
+msgid "VERSIONS GÉNÉRÉES"
+msgstr "VERSIONI GENERATE"
+
+msgid "En cours de génération…"
+msgstr "In generazione…"
+
+msgid "Généré par le preset « {} »"
+msgstr "Generato dal preset «{}»"
+
+msgid "Supprimer « {} »"
+msgstr "Elimina «{}»"
+
+msgid "Relancer « {} »"
+msgstr ""
+
+msgid "TRANSCRIPTIONS"
+msgstr "TRASCRIZIONI"
+
+msgid "Sortie directe du modèle vocal, sans correction"
+msgstr "Output diretto del modello vocale, senza correzioni"
+
+msgid "Original"
+msgstr "Originale"
+
+msgid "Transformer avec l’IA…"
+msgstr "Trasforma con l’IA…"
+
+msgid "Suggérer…"
+msgstr "Suggerisci…"
+
+msgid "S’exécute sur {} et ajoute une nouvelle version."
+msgstr "Viene eseguito su {} e aggiunge una nuova versione."
+
+msgid "Ne plus garder"
+msgstr ""
+
+msgid "Garder (jamais supprimé automatiquement)"
+msgstr ""
+
+msgid "Re-transcrire…"
+msgstr "Trascrivi di nuovo…"
+
+msgid "Envoyer vers Work"
+msgstr "Invia a Work"
+
+msgid "Nommer les intervenants…"
+msgstr "Dai un nome agli interlocutori…"
+
+msgid "EXPORTER"
+msgstr "ESPORTA"
+
+msgid "Texte brut"
+msgstr "Testo semplice"
+
+msgid "Sous-titres"
+msgstr "Sottotitoli"
+
+msgid "Fichier audio"
+msgstr "File audio"
+
+msgid "Enregistrer dans le Workspace…"
+msgstr "Salva nel Workspace…"
+
+msgid "Supprimer l’enregistrement"
+msgstr "Elimina registrazione"
+
+msgid "Type · définit la mise en page"
+msgstr "Tipo · definisce il layout"
+
+msgid "texte"
+msgstr "testo"
+
+msgid "horodaté"
+msgstr "con orari"
+
+msgid "Version affichée"
+msgstr "Versione visualizzata"
+
+msgid "{n} version"
+msgid_plural "{n} versions"
+msgstr[0] "{n} versione"
+msgstr[1] "{n} versioni"
+
+msgid "Choisir une version, {} disponibles"
+msgstr "Scegli una versione, {} disponibili"
+
+msgid "Lancer"
+msgstr "Esegui"
+
+msgid "Plus d’actions"
+msgstr "Altre azioni"
+
+msgid "Appliquer un preset ou un workflow"
+msgstr ""
+
+msgid "Appliquer"
+msgstr "Applica"
+
+msgid "Rechercher un preset ou un workflow"
+msgstr ""
+
+msgid "Aucun preset ni workflow"
+msgstr ""
+
+msgid "Corriger le mot"
+msgstr "Correggi la parola"
+
+msgid "Transcription de la réunion"
+msgstr "Trascrizione della riunione"
+
+msgid "{n} tour de parole"
+msgid_plural "{n} tours de parole"
+msgstr[0] "{n} turno di parola"
+msgstr[1] "{n} turni di parola"
+
+msgid "Les intervenants sont estimés pendant la réunion, puis confirmés à la fin."
+msgstr "I partecipanti vengono stimati durante la riunione e confermati alla fine."
+
+msgid "{} · {} %"
+msgstr "{} · {} %"
+
+msgid "Actions sur la sélection"
+msgstr "Azioni sulla selezione"
+
+msgid "Envoyer à l’Assistant"
+msgstr "Invia all’Assistente"
+
+msgid "Corriger"
+msgstr "Correggi"
+
+msgid "Corriger un mot"
+msgstr "Correggi una parola"
+
+msgid "Seulement ici"
+msgstr "Solo qui"
+
+msgid "Partout dans ce document · {}"
+msgstr "Ovunque in questo documento · {}"
+
+msgid "Partout dans ce document"
+msgstr "Ovunque in questo documento"
+
+msgid "Toujours corriger dans les prochains enregistrements"
+msgstr "Correggi sempre nelle prossime registrazioni"
+
+msgid "Ajoute « {} » → « {} » à votre dictionnaire."
+msgstr "Aggiunge «{}» → «{}» al tuo dizionario."
+
+msgid "Appliquer ↵"
+msgstr "Applica ↵"
+
+msgid "À garder : jamais supprimé automatiquement"
+msgstr "Da conservare: mai eliminato automaticamente"
+
+msgid "Garder cet enregistrement"
+msgstr "Conserva questa registrazione"
+
+msgid "Niveau du micro"
+msgstr "Livello del microfono"
+
+msgid "En pause"
+msgstr "In pausa"
+
+msgid "Reprendre"
+msgstr "Riprendi"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Se remplit en direct"
+msgstr "Si riempie in diretta"
+
+msgid "Sans titre"
+msgstr "Senza titolo"
+
+msgid "Aujourd’hui · en pause"
+msgstr "Oggi · in pausa"
+
+msgid "Aujourd’hui · en cours"
+msgstr "Oggi · in corso"
+
+msgid "Aujourd’hui · en pause · micro seul"
+msgstr "Oggi · in pausa · solo microfono"
+
+msgid "Aujourd’hui · dictée en cours · micro seul"
+msgstr "Oggi · dettatura in corso · solo microfono"
+
+msgid "Participants"
+msgstr "Partecipanti"
+
+msgid "En attente de la première voix…"
+msgstr "In attesa della prima voce…"
+
+msgid "Mes notes"
+msgstr "Le mie note"
+
+msgid "Vos notes, reprises dans le compte rendu à la fin"
+msgstr "Le tue note, riprese nel verbale alla fine"
+
+msgid "Vos notes, gardées en tête de la dictée"
+msgstr "Le tue note, in cima alla dettatura"
+
+msgid "Résumé"
+msgstr "Riepilogo"
+
+msgid "Le résumé se construit pendant la conversation."
+msgstr "Il riepilogo si costruisce durante la conversazione."
+
+msgid "Décisions"
+msgstr "Decisioni"
+
+msgid "Aucune décision pour l’instant."
+msgstr "Nessuna decisione per ora."
+
+msgid "Actions"
+msgstr "Azioni"
+
+msgid "Aucune action pour l’instant."
+msgstr "Nessuna azione per ora."
+
+msgid "Texte"
+msgstr "Testo"
+
+msgid "Chargement du modèle de transcription…"
+msgstr "Caricamento del modello di trascrizione…"
+
+msgid "Transcription en cours…"
+msgstr "Trascrizione in corso…"
+
+msgid "En pause. Reprenez pour continuer la dictée."
+msgstr "In pausa. Riprendi per continuare la dettatura."
+
+msgid "Message vocal envoyé à l’assistant"
+msgstr "Messaggio vocale inviato all’assistente"
+
+msgid "Ouvrir la conversation"
+msgstr "Apri la conversazione"
+
+msgid "{n} intervenant"
+msgid_plural "{n} intervenants"
+msgstr[0] "{n} interlocutore"
+msgstr[1] "{n} interlocutori"
+
+msgid "Demander à Munrel"
+msgstr "Chiedi a Munrel"
+
+msgid "Nommer les intervenants"
+msgstr "Assegna i nomi ai partecipanti"
+
+msgid "Cliquez sur un mot pour le corriger · sélectionnez du texte pour plus"
+msgstr "Clicca una parola per correggerla · seleziona il testo per altro"
+
+msgid "Lire à partir de {}"
+msgstr "Riproduci da {}"
+
+msgid "Avec horodatage"
+msgstr ""
+
+msgid "Audio de l’enregistrement"
+msgstr "Audio della registrazione"
+
+msgid "Transformation"
+msgstr "Trasformazione"
+
+msgid "Preset"
+msgstr "Preset"
+
+msgid "{n} occurrence corrigée"
+msgid_plural "{n} occurrences corrigées"
+msgstr[0] "{n} occorrenza corretta"
+msgstr[1] "{n} occorrenze corrette"
+
+msgid "Corrigé"
+msgstr "Corretto"
+
+msgid "{} · désormais toujours"
+msgstr "{} · d'ora in poi sempre"
+
+msgid "{} copié en texte brut"
+msgstr "{} copiato come testo semplice"
+
+msgid "{} copié en Markdown"
+msgstr "{} copiato in Markdown"
+
+msgid "Copié avec horodatage"
+msgstr "Copiato con timecode"
+
+msgid "{} exporté en .md"
+msgstr "{} esportato in .md"
+
+msgid "{} exporté en .txt"
+msgstr "{} esportato in .txt"
+
+msgid "{} exporté en .pdf"
+msgstr "{} esportato in .pdf"
+
+msgid "{} exporté en .docx"
+msgstr "{} esportato in .docx"
+
+msgid "{} exporté en .srt"
+msgstr "{} esportato in .srt"
+
+msgid "Export audio terminé"
+msgstr "Esportazione audio completata"
+
+msgid "Page créée dans Work · Inbox"
+msgstr "Pagina creata in Work · Inbox"
+
+msgid "En cours…"
+msgstr "In corso…"
+
+msgid "Sélection copiée"
+msgstr "Selezione copiata"
+
+msgid "**Gratuit et open source** : un compte gratuit suffit"
+msgstr "**Gratuito e open source**: basta un account gratuito"
+
+msgid "**Hors ligne** : tout se passe sur cet ordinateur"
+msgstr "**Offline**: tutto avviene su questo computer"
+
+msgid "**Rapide** : le texte arrive dès que vous relâchez la touche"
+msgstr "**Veloce**: il testo arriva appena rilasci il tasto"
+
+msgid "Acceptez-vous de contribuer à l'amélioration de Munrel Dictate en partageant des statistiques d'usage anonymes ? Nous ne collectons jamais l'audio, les transcriptions ni le contenu personnel."
+msgstr "Vuoi aiutare a migliorare Munrel Dictate condividendo statistiche d'uso anonime? Non raccogliamo mai audio, trascrizioni o contenuti personali."
+
+msgid "Bienvenue dans Munrel Dictate"
+msgstr "Benvenuto in Munrel Dictate"
+
+msgid "Coller le texte dicté dans l’app où vous écrivez"
+msgstr "Incollare il testo dettato nell’app in cui scrivi"
+
+msgid "Commencer à dicter"
+msgstr "Inizia a dettare"
+
+msgid "Compte"
+msgstr "Account"
+
+msgid "Connectez-vous pour"
+msgstr "Accedi per"
+
+msgid "Connectez-vous pour continuer : Google, GitHub et Apple créent le compte s’il n’existe pas."
+msgstr "Accedi per continuare: Google, GitHub e Apple creano l’account se non esiste."
+
+msgid "Connectez-vous à l’étape Compte pour terminer."
+msgstr "Accedi al passaggio Account per finire."
+
+msgid "Connecté"
+msgstr "Connesso"
+
+msgid "Des statistiques"
+msgstr "Statistiche d’uso"
+
+msgid "Dictez dans toutes"
+msgstr "Detta in tutte"
+
+msgid "Dictée locale, gratuite et open source"
+msgstr "Dettatura locale, gratuita e open source"
+
+msgid "Du texte, partout."
+msgstr "Testo, ovunque."
+
+msgid "Facultatif. Désabonnement en un clic."
+msgstr "Facoltativo. Disiscrizione con un clic."
+
+msgid "Jamais l’audio ni"
+msgstr "Mai l’audio"
+
+msgid "Le compte est gratuit"
+msgstr "L’account è gratuito"
+
+msgid "Compte gratuit. Vos dictées restent sur votre ordinateur."
+msgstr "Account gratuito. Le tue dettature restano sul tuo computer."
+
+msgid "Le micro capte"
+msgstr "Il microfono capta"
+
+msgid "Le modèle qui"
+msgstr "Il modello che"
+
+msgid "L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel Dictate, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel Dictate."
+msgstr "L’accesso al microfono è necessario per continuare. Fai clic su «Consenti accesso», attiva Munrel Dictate, poi premi «Verifica di nuovo le autorizzazioni». Se resta «In attesa», esci e riapri Munrel Dictate."
+
+msgid "Ouvrez la liste Accessibilité sous Confidentialité et sécurité dans les Réglages Système (Préférences Système sur les anciennes versions de macOS). Munrel Dictate apparaît en bas de la liste — activez-le. S’il n’y figure pas encore, ajoutez-le d’abord avec le bouton + (ou glissez l’app dans la liste)."
+msgstr "Apri l’elenco Accessibilità in Privacy e sicurezza nelle Impostazioni di Sistema (Preferenze di Sistema nelle versioni meno recenti di macOS). Munrel Dictate compare in fondo all’elenco: attivalo. Se non c’è ancora, aggiungilo prima con il pulsante + (o trascina l’app nell’elenco)."
+
+msgid "Pas encore de compte ? Google, GitHub et Apple le créent pour vous."
+msgstr "Nessun account? Google, GitHub e Apple lo creano per te."
+
+msgid "Recevoir les nouveautés par e-mail"
+msgstr "Ricevere le novità via e-mail"
+
+msgid "Terminez la connexion dans votre navigateur."
+msgstr "Completa l’accesso nel tuo browser."
+
+msgid "Votre compte Munrel"
+msgstr "Il tuo account Munrel"
+
+msgid "Votre voix."
+msgstr "La tua voce."
+
+msgid "Welcome to Munrel Dictate"
+msgstr "Benvenuto in Munrel Dictate"
+
+msgid "cet ordinateur."
+msgstr "questo computer."
+
+msgid "de coller le texte dans"
+msgstr "di incollare il testo"
+
+msgid "d’usage anonymes ?"
+msgstr "anonime?"
+
+msgid "en texte tourne sur"
+msgstr "in testo gira su"
+
+msgid "et ne reçoit jamais"
+msgstr "e non riceve mai"
+
+msgid "et votre historique."
+msgstr "e la tua cronologia."
+
+msgid "hors ligne."
+msgstr "anche offline."
+
+msgid "le texte dicté."
+msgstr "il testo dettato."
+
+msgid "l’Accessibilité permet"
+msgstr "l’Accessibilità consente"
+
+msgid "l’app où vous écrivez."
+msgstr "nell’app in cui scrivi."
+
+msgid "ne quitte cet"
+msgstr "lascia questo"
+
+msgid "ordinateur."
+msgstr "computer."
+
+msgid "partout, même"
+msgstr "Detta ovunque,"
+
+msgid "retrouver vos réglages"
+msgstr "ritrovare le impostazioni"
+
+msgid "sous la main. Dictez"
+msgstr "a portata di mano."
+
+msgid "sur cet ordinateur."
+msgstr "su questo computer."
+
+msgid "transforme votre voix"
+msgstr "trasforma la tua voce"
+
+msgid "vocale native."
+msgstr "vocale nativa."
+
+msgid "vos apps. Tout se passe"
+msgstr "le tue app. Tutto avviene"
+
+msgid "vos textes."
+msgstr "i tuoi testi."
+
+msgid "votre voix ni"
+msgstr "la tua voce né"
+
+msgid "votre voix, rien"
+msgstr "la tua voce; niente"
+
+msgid "Aucun son reçu du micro."
+msgstr "Nessun suono ricevuto dal microfono."
+
+msgid "Audio de l’ordinateur"
+msgstr "Audio del computer"
+
+msgid "Le micro semble muet : vérifiez son niveau ou l’autorisation d’accès."
+msgstr "Il microfono sembra muto: controlla il livello o l’autorizzazione di accesso."
+
+msgid "Lecture impossible : {}"
+msgstr "Lettura impossibile: {}"
+
+msgid "Micro + audio de l’ordinateur"
+msgstr "Microfono + audio del computer"
+
+msgid "Micro indisponible : {}"
+msgstr "Microfono non disponibile: {}"
+
+msgid "Test du micro impossible : {}"
+msgstr "Test del microfono non riuscito: {}"
+
+msgid "Un enregistrement est en cours : le micro est déjà utilisé."
+msgstr "È in corso una registrazione: il microfono è già in uso."
+
+msgid "{} (débranché)"
+msgstr "{} (scollegato)"
+
+msgid "{} + audio de l’ordinateur"
+msgstr "{} + audio del computer"
+
+msgid "Tutoriel non enregistré : {}"
+msgstr "Tutorial non salvato: {}"
+
+msgid "Aucun"
+msgstr "Nessuno"
+
+msgid "Version {}"
+msgstr "Versione {}"
+
+msgid "Vérifier les mises à jour"
+msgstr "Verifica aggiornamenti"
+
+msgid "Recording..."
+msgstr "Registrazione…"
+
+msgid "Avancé"
+msgstr "Avanzate"
+
+msgid " : automatisez avec votre voix"
+msgstr ": automatizza con la voce"
+
+msgid " : le texte arrive dès que vous relâchez la touche"
+msgstr ": il testo arriva appena rilasci il tasto"
+
+msgid " : tout se passe sur cet ordinateur"
+msgstr ": tutto avviene su questo computer"
+
+msgid " : transcription instantanée"
+msgstr ": trascrizione istantanea"
+
+msgid " : un compte gratuit suffit"
+msgstr ": basta un account gratuito"
+
+msgid " : votre voix ne quitte jamais votre appareil"
+msgstr ": la tua voce non lascia mai il dispositivo"
+
+msgid "100% hors ligne"
+msgstr "100% offline"
+
+msgid "Choisissez un mot de passe"
+msgstr "Scegli una password"
+
+msgid "Conseils et nouveautés"
+msgstr "Consigli e novità"
+
+msgid "Créer le compte"
+msgstr "Crea account"
+
+msgid "Créer un compte"
+msgstr "Creane uno"
+
+msgid "Créez votre compte gratuit"
+msgstr "Crea il tuo account gratuito"
+
+msgid "Débloquez le catalogue de modèles. Sans carte bancaire, jamais."
+msgstr "Sblocca il catalogo dei modelli. Nessuna carta di credito, mai."
+
+msgid "Déjà un compte ?"
+msgstr "Hai già un account?"
+
+msgid "Gratuit et open source"
+msgstr "Gratuito e open source"
+
+msgid "Hors ligne"
+msgstr "Offline"
+
+msgid "Langue de l’application"
+msgstr "Lingua dell’app"
+
+msgid "Parlez. C’est écrit."
+msgstr "Parla. È scritto."
+
+msgid "Partout où vous écrivez."
+msgstr "Ovunque tu scriva."
+
+msgid "Pas encore de compte ?"
+msgstr "Non hai un account?"
+
+msgid "Quelques e-mails par an. Désabonnement à tout moment."
+msgstr "Poche e-mail all’anno. Disiscriviti quando vuoi."
+
+msgid "Rapide"
+msgstr "Veloce"
+
+msgid "Rien de ce que vous dites"
+msgstr "Nulla di ciò che dici"
+
+msgid "Snippets vocaux"
+msgstr "Snippet vocali"
+
+msgid "Ultra rapide"
+msgstr "Ultra veloce"
+
+msgid "Votre voix est transcrite"
+msgstr "La tua voce è trascritta"
+
+msgid "ou"
+msgstr "o"
+
+msgid "ou écrivez n’en sort."
+msgstr "o scrivi ne esce."
+
+msgid "sur ce Mac."
+msgstr "su questo Mac."
+
+msgid "sur ce PC."
+msgstr "su questo PC."
+
+msgid "Création du compte..."
+msgstr "Creazione dell’account..."
+
+msgid "Créez votre compte avec Google, GitHub ou Apple."
+msgstr "Crea il tuo account con Google, GitHub o Apple."
+
+msgid "Cette adresse e-mail a déjà un compte."
+msgstr "Questo indirizzo e-mail ha già un account."
+
+msgid "Se connecter ou créer un compte"
+msgstr "Accedi o registrati"
+
+msgid "Choisissez un modèle pour continuer."
+msgstr "Scegli un modello per continuare."
+
+msgid "Terminé, non lu"
+msgstr "Terminato, non letto"
+
+msgid "10 min"
+msgstr "10 min"
+
+msgid "30 derniers jours"
+msgstr "Ultimi 30 giorni"
+
+msgid "30 min"
+msgstr "30 min"
+
+msgid "5 min"
+msgstr "5 min"
+
+msgid "60 min"
+msgstr "60 min"
+
+msgid "7 derniers jours"
+msgstr "Ultimi 7 giorni"
+
+msgid "90 derniers jours"
+msgstr "Ultimi 90 giorni"
+
+msgid "AAAA-MM-JJ"
+msgstr "AAAA-MM-GG"
+
+msgid "Add"
+msgstr "Aggiungi"
+
+msgid "Allemand"
+msgstr "Tedesco"
+
+msgid "Anglais"
+msgstr "Inglese"
+
+msgid "Appareil"
+msgstr "Dispositivo"
+
+msgid "Appareil de calcul"
+msgstr "Dispositivo di calcolo"
+
+msgid "Aucun modèle disponible"
+msgstr "Nessun modello disponibile"
+
+msgid "Aucun modèle installé"
+msgstr "Nessun modello installato"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Audios"
+msgstr "Audio"
+
+msgid "Ce qui arrive sur cet appareil depuis {}. Une transcription reste lisible sans son audio."
+msgstr "Ciò che arriva su questo dispositivo da {}. Una trascrizione resta leggibile anche senza il suo audio."
+
+msgid "Chats de l'assistant"
+msgstr "Chat dell'assistente"
+
+msgid "Chinois"
+msgstr "Cinese"
+
+msgid "Confirmer"
+msgstr "Conferma"
+
+msgid "Coréen"
+msgstr "Coreano"
+
+msgid "Depuis le"
+msgstr "Dal"
+
+msgid "Depuis une date…"
+msgstr "Da una data…"
+
+msgid "Documents"
+msgstr "Documenti"
+
+msgid "Décharger le modèle après"
+msgstr "Scarica il modello dopo"
+
+msgid "Détection automatique"
+msgstr "Rilevamento automatico"
+
+msgid "Espagnol"
+msgstr "Spagnolo"
+
+msgid "Filtrer ce qui n’est pas de la parole"
+msgstr "Filtra ciò che non è parlato"
+
+msgid "Fournisseurs"
+msgstr "Fornitori"
+
+msgid "Français"
+msgstr "Francese"
+
+msgid "Ignorer les blancs"
+msgstr "Ignora gli spazi vuoti"
+
+msgid "Immédiatement"
+msgstr "Subito"
+
+msgid "Italien"
+msgstr "Italiano"
+
+msgid "Japonais"
+msgstr "Giapponese"
+
+msgid "Lire"
+msgstr "Riproduci"
+
+msgid "Micro"
+msgstr "Microfono"
+
+msgid "Modèle"
+msgstr "Modello"
+
+msgid "Modèle vocal"
+msgstr "Modello vocale"
+
+msgid "Modèles vocaux"
+msgstr "Modelli vocali"
+
+msgid "Néerlandais"
+msgstr "Olandese"
+
+msgid "Polonais"
+msgstr "Polacco"
+
+msgid "Portugais"
+msgstr "Portoghese"
+
+msgid "RECEVOIR SUR CET APPAREIL"
+msgstr "RICEVI SU QUESTO DISPOSITIVO"
+
+msgid "Reconnaissance"
+msgstr "Riconoscimento"
+
+msgid "Retirer {}"
+msgstr "Rimuovi {}"
+
+msgid "Russe"
+msgstr "Russo"
+
+msgid "Réglages"
+msgstr "Impostazioni"
+
+msgid "Silence maximal conservé (s)"
+msgstr "Silenzio massimo conservato (s)"
+
+msgid "Sons"
+msgstr "Suoni"
+
+msgid "Sortie"
+msgstr "Output"
+
+msgid "Supprimer {}"
+msgstr "Elimina {}"
+
+msgid "Taille"
+msgstr "Dimensione"
+
+msgid "Test"
+msgstr "Prova"
+
+msgid "Tout"
+msgstr "Tutto"
+
+msgid "Transcriptions"
+msgstr "Trascrizioni"
+
+msgid "Télécharger"
+msgstr "Scarica"
+
+msgid "Workflows et snippets"
+msgstr "Workflow e snippet"
+
+msgid "{} min"
+msgstr "{} min"
+
+msgid "Égaliser le niveau du micro"
+msgstr "Livella il microfono"
+
+msgid "Panneau de gauche"
+msgstr "Pannello sinistro"
+
+msgid "Panneau de droite"
+msgstr "Pannello destro"
+
+msgid "Couper le son des autres apps pendant la dictée"
+msgstr "Silenzia le altre app durante la dettatura"
+
+msgid "Niveau"
+msgstr "Livello"
+
+msgid "Mises à jour"
+msgstr "Aggiornamenti"
+
+msgid "Dernière vérification : {}"
+msgstr "Ultimo controllo: {}"
+
+msgid "Mises à jour par le store"
+msgstr "Aggiornamenti tramite lo store"
+
+msgid "Non disponible sur cette plateforme"
+msgstr "Non disponibile su questa piattaforma"
+
+msgid "Téléchargement… {} %"
+msgstr "Download… {} %"
+
+msgid "Téléchargement…"
+msgstr "Download…"
+
+msgid "Installation…"
+msgstr "Installazione…"
+
+msgid "Redémarrage…"
+msgstr "Riavvio…"
+
+msgid "À jour"
+msgstr "Aggiornata"
+
+msgid "Version {} disponible"
+msgstr "Versione {} disponibile"
+
+msgid "Échec"
+msgstr "Non riuscito"
+
+msgid "Installer et redémarrer"
+msgstr "Installa e riavvia"
+
+msgid "Vérifier"
+msgstr "Verifica"
+
+msgid "Version"
+msgstr "Versione"
+
+msgid "Relancer la configuration initiale"
+msgstr "Ripeti la configurazione iniziale"
+
+msgid "Relancer"
+msgstr "Ripeti"
+
+msgid "Nettoyage"
+msgstr "Pulizia"
+
+msgid "Nettoyage Scribe"
+msgstr "Pulizia Scribe"
+
+msgid "Aucune langue"
+msgstr "Nessuna lingua"
+
+msgid "Démarrage…"
+msgstr "Avvio…"
+
+msgid "Actif"
+msgstr "Attivo"
+
+msgid "Arrêté"
+msgstr "Arrestato"
+
+msgid "Langues de nettoyage"
+msgstr "Lingue di pulizia"
+
+msgid "Aucune langue disponible pour le moment"
+msgstr "Nessuna lingua disponibile al momento"
+
+msgid "Dictionnaire"
+msgstr "Dizionario"
+
+msgid "Mots et remplacements"
+msgstr "Parole e sostituzioni"
+
+msgid "{n} entrée"
+msgid_plural "{n} entrées"
+msgstr[0] "{n} voce"
+msgstr[1] "{n} voci"
+
+msgid "Arrêter et fermer"
+msgstr "Interrompi e chiudi"
+
+msgid "Terminer l'échange vocal"
+msgstr "Termina lo scambio vocale"
+
+msgid "Transcription prête"
+msgstr "Trascrizione pronta"
+
+msgid "Transcription…"
+msgstr "Trascrizione…"
+
+msgid "Aucune dictée pour l’instant."
+msgstr "Ancora nessuna dettatura."
+
+msgid "Dernière dictée"
+msgstr "Ultima dettatura"
+
+msgid "Ma semaine"
+msgstr "La mia settimana"
+
+msgid "Ajoutez une touche de modification (Ctrl, ⌘, ⌥ ou ⇧) : seules les touches de droite peuvent servir seules."
+msgstr "Aggiungi un tasto modificatore (Ctrl, ⌘, ⌥ o ⇧): solo i tasti di destra possono essere usati da soli."
+
+msgid "Une touche de modification de gauche ne peut pas servir seule : ajoutez une autre touche, ou utilisez celle de droite."
+msgstr "Un tasto modificatore sinistro non può essere usato da solo: aggiungi un altro tasto o usa quello di destra."
+
+msgid "Touche de droite seule, ou modificateur + touche…"
+msgstr "Un tasto di destra da solo, o modificatore + tasto…"

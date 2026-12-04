@@ -1,0 +1,1010 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Picker family:
+// PickerOption / PickerMetric (data), PickerLayerState (the one open picker of a window),
+// PickerAnchor (opens the animated panel over any trigger), PickerPanel (search, sliding
+// highlight, footer of the hovered option) and Picker (the pill trigger).
+// Rule: stateless about data; a trigger owns only current-index and reports changed-index(i).
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Motion } from "../tokens/motion.slint";
+import { Icon } from "../atoms/icon.slint";
+import { RowLabel, Small, Caption } from "../atoms/text.slint";
+import { Badge } from "../atoms/badge.slint";
+import { Floating } from "../atoms/surface.slint";
+import { Hairline } from "../atoms/hairline.slint";
+import { Pressable } from "../atoms/pressable.slint";
+import { FocusHalo } from "../atoms/focus-halo.slint";
+import { TextEntry } from "../atoms/text-entry.slint";
+
+// One characteristic of an option, drawn in the footer as 5 bars.
+export struct PickerMetric {
+    label: string,
+    // 0..5 filled bars.
+    value: int,
+}
+
+// One option. Every field but `label` is optional.
+export struct PickerOption {
+    id: string,
+    // Icons path ("" = none), drawn 16px.
+    icon: string,
+    label: string,
+    // Footer line while hovered (falls back to the label).
+    description: string,
+    // Trailing chips of the row.
+    badges: [string],
+    // Footer meters while hovered (speed, intelligence…).
+    metrics: [PickerMetric],
+    // Group (provider…): consecutive options of one group sit under its header.
+    group: string,
+}
+
+// One line of the list as munrel_first_run::picker lays it out: a group header (index -1,
+// `text` = group) or an option (`index`, `text` = label).
+export struct PickerSlot {
+    index: int,
+    text: string,
+    y: length,
+    height: length,
+}
+
+export struct PickerLayout {
+    slots: [PickerSlot],
+    // y of each option in the list (-1 = hidden by the search).
+    option-y: [length],
+    // Visible options in list order, and each option's position there (-1 hidden).
+    order: [int],
+    rank: [int],
+    // Content height, padding included.
+    height: length,
+}
+
+// One letter of the Picker pill's roll (RollingText): its x is the width of
+// `prefix`; a `shared` letter slides from the width of `from-prefix`; an `exiting` one
+// belongs to the old label and leaves upward; `order` staggers it.
+export struct RollGlyph {
+    ch: string,
+    prefix: string,
+    from-prefix: string,
+    shared: bool,
+    exiting: bool,
+    order: int,
+}
+
+// What Slint cannot compute (no substring, no loops), done in Rust (munrel_first_run::picker)
+// and wired on every window. Rule: pure functions of their arguments.
+export global PickerText {
+    pure callback layout(bool /* use-items */, [PickerOption], [string] /* labels */,
+        [string] /* descriptions */, [string] /* badges */, [string] /* groups */,
+        string /* query */, float /* row */, float /* header */, float /* pad */) -> PickerLayout;
+    pure callback roll(string /* old */, string /* new */) -> [RollGlyph];
+}
+
+// Picker metrics.
+export global PickerLook {
+    out property <length> panel-width: 288px;
+    out property <length> panel-radius: 16px;
+    out property <length> list-max-height: 320px;
+    out property <length> list-pad: 6px;
+    out property <length> row-height: 36px;
+    out property <length> row-pad: 10px;
+    out property <length> row-radius: 10px;
+    out property <length> row-gap: 10px;
+    out property <length> icon-size: 16px;
+    out property <length> search-height: 40px;
+    // Group header: 11px/500 caption, 8px above, 4px below.
+    out property <length> header-height: 25px;
+    // ROLL: 0.42 s / 0.1, 14 ms between letters, old letters leave in 120 ms.
+    out property <duration> roll-duration: 420ms;
+    out property <float> roll-bounce: 0.1;
+    out property <duration> roll-stagger: 14ms;
+    out property <duration> roll-exit: 120ms;
+    out property <length> footer-pad-x: 14px;
+    out property <length> font: 13px;
+    out property <length> edge: 8px;
+    // Springs: OPEN 0.42 s / 0.14, CLOSE 0.36 s / 0.06, SLIDE 0.3 s / 0.12, TRACK 0.18 s / 0.
+    out property <duration> open-duration: 420ms;
+    out property <float> open-bounce: 0.14;
+    out property <duration> close-duration: 360ms;
+    out property <float> close-bounce: 0.06;
+    out property <duration> slide-duration: 300ms;
+    out property <float> slide-bounce: 0.12;
+    out property <duration> track-duration: 180ms;
+    // The highlight's hover plate (white 7 %) and the meters' lit / dim opacities.
+    out property <color> highlight: Theme.glass-hover;
+}
+
+// The one picker a window shows, drawn in-window by PickerLayerHost (mounted by
+// MenuLayerHost). Globals are per window. Rule: only PickerAnchor writes the request,
+// only PickerLayerHost writes the pick and the phase.
+export global PickerLayerState {
+    in-out property <bool> mounted;
+    // 0 closed, 1 open, 2 folding back onto the trigger.
+    in-out property <int> phase;
+    in-out property <int> owner;
+    in-out property <int> last-owner;
+    // Rich `items`, or plain parallel arrays (`labels` + optional icons / descriptions / badges).
+    in-out property <bool> use-items;
+    in-out property <[PickerOption]> items;
+    in-out property <[string]> labels;
+    in-out property <[string]> icons;
+    in-out property <[string]> descriptions;
+    in-out property <[string]> badges;
+    in-out property <[string]> groups;
+    in-out property <[color]> tints;
+    in-out property <int> current-index: -1;
+    in-out property <bool> searchable;
+    in-out property <bool> details;
+    in-out property <string> search-placeholder;
+    in-out property <string> empty-text;
+    // Remote list (PickerAnchor.remote): the owner searches and pages; the panel only
+    // reports the query (query-serial) and reaching the end of the list (more-serial).
+    in-out property <bool> remote;
+    in-out property <bool> loading;
+    in-out property <int> revision;
+    in-out property <string> query;
+    in-out property <int> query-serial;
+    in-out property <int> more-serial;
+    // Trigger rectangle in window coordinates, its corner radius, and the x of its label
+    // inside it (the picked row's label lands there).
+    in-out property <length> trigger-x;
+    in-out property <length> trigger-y;
+    in-out property <length> trigger-width;
+    in-out property <length> trigger-height;
+    in-out property <length> trigger-radius;
+    in-out property <length> label-x;
+    in-out property <length> panel-width: 288px;
+    // The pick: picked-serial grows by one on each pick.
+    in-out property <int> picked-serial;
+    in-out property <int> picked-owner;
+    in-out property <int> picked-index: -1;
+}
+
+// Meter: label + 5 bars 3×10, lit 80 % / dim 15 %, each fading 300 ms, 30 ms apart.
+export component PickerMeter inherits HorizontalLayout {
+    in property <string> label;
+    in property <int> value;
+    in property <color> color;
+    spacing: Theme.space-s;
+    alignment: start;
+    Small { text: root.label; color: root.color; vertical-alignment: center; }
+    HorizontalLayout {
+        spacing: 3px;
+        alignment: start;
+        for i in 5 : VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 3px;
+                height: 10px;
+                border-radius: 1.5px;
+                background: root.color;
+                opacity: i < root.value ? 0.8 : 0.15;
+                animate opacity { duration: 300ms; delay: i * 30ms; }
+            }
+        }
+    }
+}
+
+// A line that swaps with the footer motion: the old text leaves upward (−4 px) and
+// fades, the new one rises from +4 px, on the SLIDE spring.
+export component PickerSwapText inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.text-secondary;
+    in property <length> font-size: Theme.font-small;
+    in property <length> shift: 4px;
+    in property <duration> length: PickerLook.slide-duration;
+    in property <float> bounce: PickerLook.slide-bounce;
+    in property <int> font-weight: 400;
+    // true: the next change swaps without motion (the trigger is hidden meanwhile).
+    in property <bool> instant;
+
+    property <string> shown: root.text;
+    property <string> old;
+    property <duration> started;
+    // animation-tick() is read only while moving, so an idle line never redraws.
+    property <bool> moving;
+    property <float> p: root.moving ? Motion.spring(Motion.progress(animation-tick(), root.started, root.length), root.bounce) : 1;
+    changed text => {
+        root.old = root.shown;
+        root.shown = root.text;
+        if (!root.instant) {
+            root.started = animation-tick();
+            root.moving = true;
+        }
+    }
+    Timer {
+        interval: root.length;
+        running: root.moving;
+        triggered => { root.moving = false; }
+    }
+
+    height: now.preferred-height;
+    horizontal-stretch: 1;
+    clip: true;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    Small {
+        x: 0px;
+        y: -root.shift * root.p;
+        width: root.width;
+        text: root.old;
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        opacity: 1 - root.p;
+        overflow: elide;
+    }
+    now := Small {
+        x: 0px;
+        y: root.shift * (1 - root.p);
+        width: root.width;
+        text: root.shown;
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        opacity: root.p;
+        overflow: elide;
+    }
+}
+
+// One row: icon, label, badges, check of the current option. 36px, 10px corners; the
+// highlight behind it belongs to the panel so it can slide.
+component PickerRow inherits Rectangle {
+    in property <string> icon;
+    // Solid icon in this colour (transparent = the label's ink, stroked).
+    in property <color> tint: transparent;
+    in property <bool> has-icons;
+    in property <string> text;
+    in property <[string]> badges;
+    in property <bool> lit;
+    in property <bool> current;
+    in property <bool> closing;
+    callback hovered();
+    callback picked();
+
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.picked(); }
+
+    touch := TouchArea {
+        enabled: !root.closing;
+        mouse-cursor: MouseCursor.pointer;
+        // The hovered row becomes the active one.
+        moved => { root.hovered(); }
+        changed has-hover => {
+            if (self.has-hover) {
+                root.hovered();
+            }
+        }
+        clicked => { root.picked(); }
+    }
+    HorizontalLayout {
+        padding-left: PickerLook.row-pad;
+        padding-right: PickerLook.row-pad;
+        spacing: PickerLook.row-gap;
+        if root.has-icons : Icon {
+            d: root.icon;
+            size: PickerLook.icon-size;
+            filled: root.tint.alpha > 0;
+            color: root.tint.alpha > 0 ? root.tint : label.color;
+        }
+        label := RowLabel {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: PickerLook.font;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+            color: root.lit ? Theme.text-primary : Theme.text-tertiary;
+            animate color { duration: 150ms; }
+        }
+        for b in root.badges : VerticalLayout {
+            alignment: center;
+            Badge { text: b; compact: true; }
+        }
+        if root.current : Icon {
+            d: Icons.check;
+            size: 14px;
+            color: Theme.text-primary;
+            opacity: root.closing ? 0 : 0.6;
+            animate opacity { duration: 150ms; }
+        }
+    }
+}
+
+// The panel content : search row, list with the
+// sliding highlight, footer of the active option. No background: the host draws the
+// surface and clips this content while it unfolds.
+export component PickerPanel inherits Rectangle {
+    in property <bool> use-items;
+    in property <[PickerOption]> items;
+    in property <[string]> labels;
+    in property <[string]> icons;
+    in property <[string]> descriptions;
+    in property <[string]> badges;
+    in property <[string]> groups;
+    // Colour of each option's icon, drawn solid (a type's dot…); empty = default ink.
+    in property <[color]> tints;
+    in property <int> current-index: -1;
+    in property <bool> searchable;
+    in property <bool> details;
+    in property <string> search-placeholder;
+    in property <string> empty-text;
+    // Folding back: rows stop reacting, the check and the highlight fade.
+    in property <bool> closing;
+    // The row the panel folds onto (the picked one, or the current one).
+    in property <int> fold-index: -1;
+    // Remote list: the host filters and pages. The panel shows `items` as they come (no
+    // local filter), reports the query 250 ms after the last key, and asks for more rows
+    // when the list is scrolled to within three rows of its end. `revision` grows with
+    // every new list (the layout follows it); `loading` = a page is on its way.
+    in property <bool> remote;
+    in property <bool> loading;
+    in property <int> revision;
+    callback picked(int);
+    callback dismissed();
+    callback query-edited(string);
+    callback reached-end();
+
+    // Panel-coordinate geometry the host aligns with the trigger.
+    out property <length> row-label-x: PickerLook.list-pad + PickerLook.row-pad
+        + (root.has-icons ? PickerLook.icon-size + PickerLook.row-gap : 0px);
+    // Centre of the current row as the panel opens (with the opening scroll).
+    out property <length> current-center: root.list-top + root.cur-y + PickerLook.row-height / 2 + root.open-scroll;
+    out property <length> fold-center: root.list-top + root.fold-y + PickerLook.row-height / 2 + flick.content-y;
+    out property <bool> fold-visible: root.fold-index >= 0 && root.lay.rank[root.fold-index] >= 0
+        && root.fold-y + flick.content-y >= -1px
+        && root.fold-y + PickerLook.row-height + flick.content-y <= root.list-height + 1px;
+
+    property <int> count: root.use-items ? root.items.length : root.labels.length;
+    property <bool> has-icons: root.icon-of(max(0, root.current-index)) != "" || root.icon-of(0) != "";
+    property <string> query: search.text;
+    // The filtered, grouped list (munrel_first_run::picker): one slot per header or option,
+    // each option's y (-1 hidden), the visible options in order and each one's rank.
+    property <PickerLayout> lay: PickerText.layout(root.use-items, root.items, root.labels, root.descriptions,
+        root.badges, root.groups, root.remote ? (root.revision < 0 ? " " : "") : root.query,
+        PickerLook.row-height / 1px, PickerLook.header-height / 1px, PickerLook.list-pad / 1px);
+    property <length> list-top: root.searchable ? PickerLook.search-height : 0px;
+    property <length> list-height: root.any-match ? min(PickerLook.list-max-height, root.lay.height) : 0px;
+    property <bool> any-match: root.lay.order.length > 0;
+    // Active option (hover / arrows) and the y of the active, current and folded rows.
+    in-out property <int> active: max(0, root.current-index);
+    property <length> act-y: root.y-of(root.active);
+    property <length> cur-y: root.y-of(max(0, root.current-index));
+    property <length> fold-y: root.y-of(root.fold-index);
+    property <bool> active-shown: !root.closing && root.any-match && root.lay.rank[root.active] >= 0;
+    // A list that scrolls opens with the current row centred.
+    property <length> open-scroll: root.lay.height > PickerLook.list-max-height
+        ? -clamp(root.cur-y - PickerLook.list-max-height / 2 + PickerLook.row-height / 2,
+            0px, root.lay.height - PickerLook.list-max-height)
+        : 0px;
+
+    public pure function label-of(i: int) -> string {
+        return i < 0 || i >= root.count ? "" : root.use-items ? root.items[i].label : root.labels[i];
+    }
+    pure function icon-of(i: int) -> string {
+        return i < 0 || i >= root.count ? "" : root.use-items ? root.items[i].icon
+            : i < root.icons.length ? root.icons[i] : "";
+    }
+    pure function description-of(i: int) -> string {
+        return i < 0 || i >= root.count ? ""
+            : root.use-items ? (root.items[i].description != "" ? root.items[i].description : root.items[i].label)
+            : i < root.descriptions.length && root.descriptions[i] != "" ? root.descriptions[i] : root.labels[i];
+    }
+    pure function y-of(i: int) -> length {
+        return i < 0 || i >= root.lay.option-y.length ? 0px : max(0px, root.lay.option-y[i]);
+    }
+    // Keeps the active row in view (6px margin).
+    function reveal(y: length) {
+        if (y + flick.content-y < 0px) {
+            flick.content-y = -(y - PickerLook.list-pad);
+        } else if (y + PickerLook.row-height + flick.content-y > root.list-height) {
+            flick.content-y = -(y + PickerLook.row-height - root.list-height + PickerLook.list-pad);
+        }
+    }
+    // Arrows walk the visible options, wrapping.
+    function move(by: int) {
+        if (root.lay.order.length > 0) {
+            root.active = root.lay.order[root.lay.rank[root.active] < 0 ? 0
+                : Math.mod(root.lay.rank[root.active] + by + root.lay.order.length, root.lay.order.length)];
+            root.reveal(root.act-y);
+        }
+    }
+
+    // Opening: the selected row is centred when the list scrolls, focus goes to
+    // the search field, else to the panel.
+    init => {
+        flick.content-y = root.open-scroll;
+        if (root.searchable) {
+            search.focus-input();
+        } else {
+            keys.focus();
+        }
+    }
+    // Typing: the first visible option becomes the active one, the list back to its top.
+    changed query => {
+        root.active = root.lay.order.length > 0 ? root.lay.order[0] : 0;
+        flick.content-y = 0px;
+        if (root.remote) {
+            root.keys-typed += 1;
+            root.typing = true;
+        }
+    }
+    // A remote list came back: its first row is active (the old index may be gone).
+    changed revision => {
+        if (root.remote && root.lay.rank[root.active] < 0) {
+            root.active = root.lay.order.length > 0 ? root.lay.order[0] : 0;
+        }
+    }
+    // Remote search, debounced on a counter (Timer.restart() never starts a stopped
+    // timer): sent once no key came for 250 ms.
+    property <bool> typing;
+    property <int> keys-typed;
+    property <int> keys-seen;
+    Timer {
+        interval: 250ms;
+        running: root.typing;
+        triggered => {
+            if (root.keys-typed == root.keys-seen) {
+                root.typing = false;
+                root.query-edited(root.query);
+            } else {
+                root.keys-seen = root.keys-typed;
+            }
+        }
+    }
+    // Remote paging: near the end of the list, ask once per list revision.
+    property <length> scrolled: -flick.content-y;
+    property <int> asked-revision: -1;
+    changed scrolled => {
+        if (root.remote && !root.loading && root.asked-revision != root.revision
+                && root.scrolled + root.list-height >= root.lay.height - 3 * PickerLook.row-height) {
+            root.asked-revision = root.revision;
+            root.reached-end();
+        }
+    }
+
+    width: PickerLook.panel-width;
+    height: col.preferred-height;
+    accessible-role: AccessibleRole.list;
+
+    // Clicks on the panel padding never reach the scrim under it.
+    TouchArea { enabled: !root.closing; }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if (root.closing) {
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.move(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move(-1);
+                return accept;
+            }
+            if (event.text == Key.Home && root.any-match) {
+                root.active = root.lay.order[0];
+                root.reveal(root.act-y);
+                return accept;
+            }
+            if (event.text == Key.End && root.any-match) {
+                root.active = root.lay.order[root.lay.order.length - 1];
+                root.reveal(root.act-y);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                if (root.active-shown) {
+                    root.picked(root.active);
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape || event.text == Key.Tab) {
+                root.dismissed();
+                return accept;
+            }
+            return reject;
+        }
+
+        col := VerticalLayout {
+            if root.searchable : Rectangle {
+                height: PickerLook.search-height;
+                HorizontalLayout {
+                    padding-left: PickerLook.footer-pad-x;
+                    padding-right: PickerLook.footer-pad-x;
+                    spacing: Theme.space-s;
+                    Icon { d: Icons.search; size: 14px; color: Theme.text-hint; }
+                    // The input itself is `search` below (outside the `if`).
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Hairline { edge: "bottom"; }
+            }
+            Rectangle {
+                height: root.list-height;
+                flick := Flickable {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: root.lay.height;
+                    mouse-drag-pan-enabled: false;
+
+                    // Highlight: inset 6px, 10px corners, TRACK spring (fast, no bounce).
+                    Rectangle {
+                        x: PickerLook.list-pad;
+                        y: root.act-y;
+                        width: parent.width - 2 * PickerLook.list-pad;
+                        height: PickerLook.row-height;
+                        border-radius: PickerLook.row-radius;
+                        background: PickerLook.highlight;
+                        opacity: root.active-shown ? 1 : 0;
+                        animate y { duration: PickerLook.track-duration; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+                        animate opacity { duration: 150ms; }
+                    }
+                    // Group headers and rows, placed at the y the layout gives them.
+                    for slot in root.lay.slots : Rectangle {
+                        x: 0px;
+                        y: slot.y;
+                        width: parent.width;
+                        height: slot.height;
+                        // Provider header: 11px/500, 35 %, px 10, pt 8, pb 4.
+                        if slot.index < 0 : Caption {
+                            x: PickerLook.list-pad + PickerLook.row-pad;
+                            y: Theme.space-s;
+                            width: parent.width - 2 * (PickerLook.list-pad + PickerLook.row-pad);
+                            height: parent.height - Theme.space-s - Theme.space-xs;
+                            text: slot.text;
+                            color: Theme.text-hint;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        if slot.index >= 0 : PickerRow {
+                            x: PickerLook.list-pad;
+                            width: parent.width - 2 * PickerLook.list-pad;
+                            height: parent.height;
+                            has-icons: root.has-icons;
+                            icon: root.icon-of(slot.index);
+                            tint: slot.index < root.tints.length ? root.tints[slot.index] : transparent;
+                            text: slot.text;
+                            badges: root.use-items ? root.items[slot.index].badges
+                                : slot.index < root.badges.length && root.badges[slot.index] != "" ? [root.badges[slot.index]] : [];
+                            lit: (slot.index == root.active && root.active-shown) || slot.index == root.fold-index;
+                            current: slot.index == root.current-index;
+                            closing: root.closing;
+                            hovered => { root.active = slot.index; }
+                            picked => { root.picked(slot.index); }
+                        }
+                    }
+                }
+            }
+            if root.remote && root.loading && root.any-match : Rectangle {
+                height: PickerLook.header-height;
+                Small {
+                    text: @tr("Chargement…");
+                    font-size: PickerLook.font;
+                    color: Theme.text-hint;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            if !root.any-match : Rectangle {
+                height: 64px;
+                Small {
+                    text: root.remote && (root.loading || root.typing) ? @tr("Recherche…") : root.empty-text;
+                    font-size: PickerLook.font;
+                    color: Theme.text-hint;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            // Footer: what the active option is good at. Always there (its text
+            // fades when the search hides the active row): a footer that comes and
+            // goes changes the panel's height and pushes it off the window.
+            if root.details && root.count > 0 : Rectangle {
+                height: foot.preferred-height;
+                opacity: root.active-shown ? 1 : 0;
+                Hairline { edge: "top"; }
+                foot := VerticalLayout {
+                    padding-left: PickerLook.footer-pad-x;
+                    padding-right: PickerLook.footer-pad-x;
+                    padding-top: Theme.space-m;
+                    padding-bottom: Theme.space-m;
+                    spacing: Theme.gap-inline;
+                    PickerSwapText {
+                        text: root.description-of(root.active);
+                        ink: Theme.text-secondary;
+                    }
+                    if root.use-items && root.items[root.active].metrics.length > 0 : HorizontalLayout {
+                        spacing: 20px;
+                        alignment: start;
+                        for m in root.items[root.active].metrics : PickerMeter {
+                            label: m.label;
+                            value: m.value;
+                            color: Theme.text-hint;
+                        }
+                    }
+                }
+            }
+        }
+        // The search input lives outside the `if` so init can focus it; it sits in the
+        // search row's slot.
+        search := TextEntry {
+            x: PickerLook.footer-pad-x + 14px + Theme.space-s;
+            y: 0px;
+            width: root.width - 2 * PickerLook.footer-pad-x - 14px - Theme.space-s;
+            height: PickerLook.search-height;
+            visible: root.searchable;
+            enabled: root.searchable && !root.closing;
+            text-size: PickerLook.font;
+            placeholder: root.search-placeholder;
+            label: root.search-placeholder;
+        }
+    }
+}
+
+// Invisible anchor laid over a trigger (a plain child of it: it fills it). show() opens the
+// picker panel out of the trigger; the window's PickerLayerHost draws and animates it.
+// Without a host it falls back to a PopupWindow under the trigger (no unfolding).
+export component PickerAnchor inherits Rectangle {
+    // Rich options, or `options` (labels) + optional parallel icons / descriptions / badges.
+    in property <[PickerOption]> items;
+    in property <[string]> options;
+    in property <[string]> icons;
+    in property <[string]> descriptions;
+    in property <[string]> badges;
+    in property <[string]> groups;
+    // Colour of each option's icon, drawn solid (a type's dot…); empty = default ink.
+    in property <[color]> tints;
+    in property <int> current-index: -1;
+    in property <bool> searchable;
+    // Footer of the hovered option (description + metrics). Defaults on when
+    // descriptions are given; set it for `items` that carry descriptions or metrics.
+    in property <bool> details: root.descriptions.length > 0;
+    in property <string> search-placeholder: @tr("Rechercher");
+    in property <string> empty-text: @tr("Aucun résultat");
+    // x of the trigger's label inside it, and the trigger's corner radius.
+    in property <length> label-x: Theme.space-s;
+    in property <length> trigger-radius: Theme.radius-control;
+    in property <length> panel-width: max(PickerLook.panel-width, root.width);
+    // Remote list: the host searches and pages (`search(query)` 250 ms after the last key,
+    // "" when the panel closes on a search; `more()` near the end of the list), then
+    // replaces `items` and bumps `revision`; `loading` while a page is on its way.
+    in property <bool> remote;
+    in property <bool> loading;
+    in property <int> revision;
+    callback search(string);
+    callback more();
+    // Open (not folding back).
+    out property <bool> is-open: (root.owner-id != 0 && PickerLayerState.owner == root.owner-id && PickerLayerState.phase == 1) || popup.is-open;
+    // The panel lies over the trigger (open or folding back): triggers hide their content.
+    out property <bool> covering: root.owner-id != 0 && PickerLayerState.owner == root.owner-id && PickerLayerState.phase != 0;
+    callback picked-index(int);
+
+    property <bool> use-items: root.items.length > 0;
+    property <int> owner-id;
+    property <int> serial: PickerLayerState.picked-serial;
+    changed serial => {
+        if (root.owner-id != 0 && PickerLayerState.picked-owner == root.owner-id) {
+            root.picked-index(PickerLayerState.picked-index);
+        }
+    }
+
+    // Remote list: the open panel follows the host's new rows, and hands back the query
+    // and the requests for more.
+    property <bool> owning: root.owner-id != 0 && PickerLayerState.owner == root.owner-id && PickerLayerState.phase == 1;
+    property <string> last-query;
+    changed revision => {
+        if (root.owning) {
+            PickerLayerState.items = root.items;
+            PickerLayerState.current-index = root.current-index;
+            PickerLayerState.revision = root.revision;
+        }
+    }
+    changed loading => {
+        if (root.owning) {
+            PickerLayerState.loading = root.loading;
+        }
+    }
+    property <int> query-serial: PickerLayerState.query-serial;
+    changed query-serial => {
+        if (root.owning && root.remote) {
+            root.last-query = PickerLayerState.query;
+            root.search(PickerLayerState.query);
+        }
+    }
+    property <int> more-serial: PickerLayerState.more-serial;
+    changed more-serial => {
+        if (root.owning && root.remote) {
+            root.more();
+        }
+    }
+    changed is-open => {
+        if (!root.is-open && root.remote && root.last-query != "") {
+            root.last-query = "";
+            root.search("");
+        }
+    }
+
+    public function show() {
+        if (root.owner-id == 0) {
+            PickerLayerState.last-owner += 1;
+            root.owner-id = PickerLayerState.last-owner;
+        }
+        if (!PickerLayerState.mounted) {
+            popup.show();
+            return;
+        }
+        if (PickerLayerState.phase != 0) {
+            return;
+        }
+        PickerLayerState.owner = root.owner-id;
+        PickerLayerState.use-items = root.use-items;
+        PickerLayerState.items = root.items;
+        PickerLayerState.labels = root.options;
+        PickerLayerState.icons = root.icons;
+        PickerLayerState.descriptions = root.descriptions;
+        PickerLayerState.badges = root.badges;
+        PickerLayerState.groups = root.groups;
+        PickerLayerState.tints = root.tints;
+        PickerLayerState.current-index = root.current-index;
+        PickerLayerState.searchable = root.searchable;
+        PickerLayerState.details = root.details;
+        PickerLayerState.search-placeholder = root.search-placeholder;
+        PickerLayerState.empty-text = root.empty-text;
+        PickerLayerState.trigger-x = root.absolute-position.x;
+        PickerLayerState.trigger-y = root.absolute-position.y;
+        PickerLayerState.trigger-width = root.width;
+        PickerLayerState.trigger-height = root.height;
+        PickerLayerState.trigger-radius = root.trigger-radius;
+        PickerLayerState.label-x = root.label-x;
+        PickerLayerState.panel-width = root.panel-width;
+        PickerLayerState.remote = root.remote;
+        PickerLayerState.loading = root.loading;
+        PickerLayerState.revision = root.revision;
+        PickerLayerState.query = "";
+        PickerLayerState.phase = 1;
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + Theme.space-xs;
+        width: root.panel-width;
+        Floating {
+            width: root.panel-width;
+            height: fallback.preferred-height;
+            border-radius: PickerLook.panel-radius;
+            clip: true;
+            fallback := PickerPanel {
+                width: root.panel-width;
+                use-items: root.use-items;
+                items: root.items;
+                labels: root.options;
+                icons: root.icons;
+                descriptions: root.descriptions;
+                badges: root.badges;
+                groups: root.groups;
+                tints: root.tints;
+                current-index: root.current-index;
+                searchable: root.searchable;
+                details: root.details;
+                search-placeholder: root.search-placeholder;
+                empty-text: root.empty-text;
+                remote: root.remote;
+                loading: root.loading;
+                revision: root.revision;
+                picked(i) => {
+                    popup.close();
+                    root.picked-index(i);
+                }
+                dismissed => { popup.close(); }
+                query-edited(q) => {
+                    root.last-query = q;
+                    root.search(q);
+                }
+                reached-end => { root.more(); }
+            }
+        }
+    }
+}
+
+// RollingText: one Text per letter. On a change the letters two labels share
+// (same letter, same occurrence) slide to their new place, the new ones roll in from
+// 0.7 em below (ROLL spring, 14 ms apart) and the old ones leave upward in 120 ms. The
+// letters come from PickerText.roll (Rust: Slint has no substring); each one's x is the
+// measured width of the text before it. At rest it is one plain Text.
+export component PickerRollText inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.text-primary;
+    in property <length> font-size: PickerLook.font;
+    in property <int> font-weight: 500;
+    // true: the next change swaps without motion (the trigger is hidden meanwhile).
+    in property <bool> instant;
+    // 0→1 ROLL progress without stagger (the pill's icon swaps with it).
+    out property <float> settle: root.moving ? Motion.spring(Motion.progress(animation-tick(), root.started, PickerLook.roll-duration), PickerLook.roll-bounce) : 1;
+
+    property <string> shown: root.text;
+    property <string> old;
+    property <duration> started;
+    property <bool> moving;
+    property <[RollGlyph]> glyphs: root.moving ? PickerText.roll(root.old, root.shown) : [];
+    property <duration> now: root.moving ? animation-tick() : root.started;
+    changed text => {
+        root.old = root.shown;
+        root.shown = root.text;
+        if (!root.instant && root.old != root.shown) {
+            root.started = animation-tick();
+            root.moving = true;
+        }
+    }
+    Timer {
+        interval: PickerLook.roll-duration + PickerLook.roll-stagger * root.shown.character-count;
+        running: root.moving;
+        triggered => { root.moving = false; }
+    }
+
+    // Takes the height its layout gives (the 32px pill) and centres the text in it: a
+    // fixed text height would sit at the top of the row.
+    min-width: whole.preferred-width;
+    preferred-width: whole.preferred-width;
+    min-height: whole.preferred-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.shown;
+
+    whole := Small {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        visible: !root.moving || root.glyphs.length == 0;
+        text: root.shown;
+        color: root.ink;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        vertical-alignment: center;
+    }
+    for g in root.glyphs : Rectangle {
+        property <float> p: g.exiting
+            ? Motion.progress(root.now, root.started, PickerLook.roll-exit)
+            : Motion.spring(Motion.progress(root.now, root.started + PickerLook.roll-stagger * g.order, PickerLook.roll-duration), PickerLook.roll-bounce);
+        property <length> rise: root.font-size * 0.7;
+        x: g.shared ? Motion.mix(from.preferred-width, at.preferred-width, self.p) : at.preferred-width;
+        y: g.exiting ? -self.rise * self.p : g.shared ? 0px : self.rise * (1 - self.p);
+        width: letter.preferred-width;
+        height: root.height;
+        opacity: g.exiting ? 1 - self.p : g.shared ? 1 : self.p;
+        // Widths of the text before the letter, now and in the old label.
+        at := Small { visible: false; text: g.prefix; font-size: root.font-size; font-weight: root.font-weight; }
+        from := Small { visible: false; text: g.from-prefix; font-size: root.font-size; font-weight: root.font-weight; }
+        letter := Small {
+            x: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: g.ch;
+            color: root.ink;
+            font-size: root.font-size;
+            font-weight: root.font-weight;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// The trigger: a 32px pill (icon, name, chevrons-up-down at 45 %), hover white 5 %.
+// While the panel covers it, it fades out; the chevrons come back 250 ms after it folds.
+// A value changed from outside rolls the name letter by letter (PickerRollText).
+export component Picker inherits Rectangle {
+    in property <[PickerOption]> items;
+    in property <[string]> options;
+    in property <[string]> icons;
+    in property <[string]> descriptions;
+    in property <[string]> badges;
+    in property <[string]> groups;
+    // Colour of each option's icon, drawn solid (a type's dot…); empty = default ink.
+    in property <[color]> tints;
+    in-out property <int> current-index;
+    in property <bool> searchable;
+    in property <bool> details: root.descriptions.length > 0;
+    in property <bool> enabled: true;
+    in property <string> label;
+    in property <string> placeholder;
+    in property <string> search-placeholder: @tr("Rechercher");
+    in property <string> empty-text: @tr("Aucun résultat");
+    callback changed-index(int);
+
+    property <int> count: root.items.length > 0 ? root.items.length : root.options.length;
+    property <bool> valid: root.current-index >= 0 && root.current-index < root.count;
+    property <string> shown: !root.valid ? root.placeholder
+        : root.items.length > 0 ? root.items[root.current-index].label : root.options[root.current-index];
+    property <string> shown-icon: !root.valid ? ""
+        : root.items.length > 0 ? root.items[root.current-index].icon
+        : root.current-index < root.icons.length ? root.icons[root.current-index] : "";
+
+    height: 32px;
+    min-width: row.preferred-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: self.height / 2;
+    background: press.has-hover && root.enabled && !anchor.covering ? Theme.glass-hover : transparent;
+    animate background { duration: 150ms; }
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: AccessibleRole.combobox;
+    accessible-label: root.label;
+    accessible-value: root.shown;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-expanded: anchor.is-open;
+    accessible-action-default => { if (root.enabled) { anchor.show(); } }
+
+    press := Pressable {
+        enabled: root.enabled;
+        activated => { anchor.show(); }
+    }
+    FocusHalo {
+        shown: press.has-focus;
+        target-width: root.width;
+        target-height: root.height;
+        target-radius: root.border-radius;
+    }
+    // Hidden while the panel lies over the pill.
+    Rectangle {
+        opacity: anchor.covering ? 0 : 1;
+        row := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: Theme.space-s;
+            spacing: Theme.space-s;
+            // Swap: the icon grows in from 50 % with the ROLL spring.
+            if root.shown-icon != "" : Rectangle {
+                width: PickerLook.icon-size;
+                Icon {
+                    d: root.shown-icon;
+                    size: PickerLook.icon-size * (0.5 + 0.5 * name.settle);
+                    color: Theme.text-primary;
+                    opacity: name.settle;
+                }
+            }
+            name := PickerRollText {
+                text: root.shown;
+                ink: Theme.text-primary;
+                font-size: PickerLook.font;
+                font-weight: 500;
+                instant: anchor.covering;
+            }
+            Icon {
+                d: Icons.up-down;
+                size: 14px;
+                color: Theme.text-primary;
+                opacity: anchor.covering ? 0 : 0.45;
+                animate opacity { duration: anchor.covering ? 0ms : 250ms; }
+            }
+        }
+    }
+    anchor := PickerAnchor {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        items: root.items;
+        options: root.options;
+        icons: root.icons;
+        descriptions: root.descriptions;
+        badges: root.badges;
+        groups: root.groups;
+        tints: root.tints;
+        current-index: root.current-index;
+        searchable: root.searchable;
+        details: root.details;
+        search-placeholder: root.search-placeholder;
+        empty-text: root.empty-text;
+        label-x: 10px + (root.shown-icon != "" ? PickerLook.icon-size + Theme.space-s : 0px);
+        trigger-radius: root.height / 2;
+        panel-width: PickerLook.panel-width;
+        picked-index(i) => {
+            root.current-index = i;
+            root.changed-index(i);
+        }
+    }
+}

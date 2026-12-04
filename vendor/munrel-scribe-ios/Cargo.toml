@@ -1,0 +1,11 @@
+[package]
+name = "munrel-scribe-ios"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Isolated, CPU-only local Qwen3 Scribe inference for iOS"
+links = "munrel_scribe_ios_native"
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// ItemSurface: the clickable plate shared by buttons, nav/menu/list rows and
+// segments. Owns the hover / selected background, the disabled dimming and the
+// Pressable behaviour; children draw the content.
+import { Theme } from "../tokens/theme.slint";
+import { Pressable } from "pressable.slint";
+
+export component ItemSurface inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> selected;
+    in property <color> selected-background: Theme.bg-active;
+    in property <bool> focusable: true;
+    in property <bool> enter-activates: true;
+    // false: a disabled item keeps full opacity (static list rows).
+    in property <bool> dim-disabled: true;
+    in property <MouseCursor> disabled-cursor: MouseCursor.not-allowed;
+    out property <bool> hovered: press.has-hover && root.enabled;
+    out property <bool> focused: press.has-focus;
+    callback clicked();
+
+    background: root.selected ? root.selected-background : root.hovered ? Theme.bg-hover : transparent;
+    opacity: (root.enabled || !root.dim-disabled) ? 1 : 0.45;
+    animate background { duration: 120ms; }
+
+    press := Pressable {
+        enabled: root.enabled;
+        focusable: root.focusable;
+        enter-activates: root.enter-activates;
+        disabled-cursor: root.disabled-cursor;
+        activated => { root.clicked(); }
+    }
+    @children
+}

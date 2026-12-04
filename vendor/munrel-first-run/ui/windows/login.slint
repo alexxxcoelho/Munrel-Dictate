@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Login window (1020×560): the onboarding's first slide with
+// the sign-in form in the glass pane. Rule: composition only; a sign-in
+// (form or OAuth) stands in for success with navigate("onboarding").
+// Live (LoginState.live, filled by the host app): the form and the OAuth
+// buttons call the real gateway; errors and the « relancez » line show under
+// the submit. At launch the window is also the splash of the session check
+// (« Vérification de la session… », then « Serveur injoignable » + « Réessayer »).
+import { Theme } from "../munrel/tokens/theme.slint";
+import { HeroSplit } from "../secondary/hero.slint";
+import { HeroInk, HeroText, HeroStepTitle, HeroLink } from "../secondary/hero.slint";
+import { SignInForm } from "../secondary/sign-in-form.slint";
+import { LoginState } from "../settings/login-state.slint";
+
+export component LoginWindow inherits Window {
+    default-font-family: HeroInk.font;
+    callback navigate(string);
+    in-out property <string> email;
+    in-out property <string> password;
+    in-out property <bool> password-visible;
+    // Status line under the submit (min-height kept so nothing jumps).
+    property <string> status;
+
+    // The host opens it with a native frame: macOS overlay title bar,
+    // traffic lights over the photo, this title drawn by the OS.
+    // The round × (WindowActionButtons) is drawn by the real page too: kept.
+    title: @tr("Sign in to Munrel");
+    width: 1020px;
+    height: 560px;
+    background: Theme.bg-base;
+
+    function sign-in() {
+        if (root.email == "" || root.password == "") {
+            return;
+        }
+        if (LoginState.live) {
+            if (!LoginState.login-busy || LoginState.oauth-pending != "") {
+                LoginState.login-email(root.email, root.password);
+            }
+            return;
+        }
+        root.status = @tr("Connexion en cours...");
+        root.navigate("onboarding");
+    }
+
+    function oauth(provider: string) {
+        if (LoginState.live) {
+            LoginState.login-oauth(provider);
+        } else {
+            root.navigate("onboarding");
+        }
+    }
+
+    HeroSplit {
+        backdrop: @image-url("../../assets/onboarding/login-lake.jpg");
+        eyebrow: @tr("Votre assistant de travail personnel");
+        headline-a: @tr("Bon retour.");
+        headline-b: @tr("Vos idées, au travail.");
+        tagline: [@tr("Parlez librement."), @tr("Munrel transforme"), @tr("votre voix en texte, en"), @tr("notes et en actions.")];
+        close => { root.navigate("bootstrap"); }
+
+        VerticalLayout {
+            padding-top: 38px;
+            padding-left: 52px;
+            padding-right: 52px;
+            spacing: 0px;
+
+            HeroStepTitle {
+                height: 32px;
+                text: @tr("Connexion à Munrel");
+            }
+            // .ob-step padding-top 16, form gap 10.
+            VerticalLayout {
+                padding-top: 16px;
+                SignInForm {
+                    email <=> root.email;
+                    password <=> root.password;
+                    password-visible <=> root.password-visible;
+                    demo-status: root.status;
+                    submit => { root.sign-in(); }
+                    oauth(provider) => { root.oauth(provider); }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+            // .login-ob-footer: padding 14 52 24, centred prompt + link.
+            HorizontalLayout {
+                padding-top: 14px;
+                padding-bottom: 24px;
+                spacing: 6px;
+                alignment: center;
+                HeroText {
+                    text: @tr("Vous n'avez pas de compte ?");
+                    font-size: 13px;
+                    color: HeroInk.tertiary;
+                    vertical-alignment: center;
+                }
+                HeroLink {
+                    text: @tr("Creer un compte");
+                    clicked => { LoginState.open-url("https://munrel.com"); }
+                }
+            }
+        }
+    }
+}

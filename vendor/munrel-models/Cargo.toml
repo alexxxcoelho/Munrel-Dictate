@@ -1,0 +1,25 @@
+[package]
+name    = "munrel-models"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Munrel model collections: kinds, source policy matrix, catalog types — no Tauri dependency"
+
+[dependencies]
+# The descriptor layer speaks the installation engine's vocabulary
+# (artifacts, targets, plans): a model IS a resource plus UI metadata.
+munrel-install = { path = "../munrel-install" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Optional: the gateway catalog transport. Behind a feature so the model layer
+# stays free of HTTP for consumers that read their rows from somewhere else
+# (tests, mobile cores, a file).
+munrel-gateway-client = { workspace = true, optional = true }
+
+[features]
+default = []
+# An `impl` converting the gateway client's `LocalModel` into `CatalogRow`:
+# one shared conversion instead of a hand-written copy per app.
+gateway = ["dep:munrel-gateway-client"]

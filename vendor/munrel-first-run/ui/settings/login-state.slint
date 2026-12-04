@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// LoginState: the sign-in window's state, filled by the host app. `live`
+// stays false without a backend: the form then only walks to the onboarding
+// (demo). Each window has its own instance of a global: the host fills the
+// sign-in window's.
+export global LoginState {
+    // The real backend answers the account calls.
+    in-out property <bool> live: false;
+    in-out property <string> login-status;
+    in-out property <bool> login-error;
+    in-out property <bool> login-busy;
+    // OAuth provider being polled ("" = none): shows « Annuler ».
+    in-out property <string> oauth-pending;
+    // Signed in by this window.
+    in-out property <bool> login-done;
+    // The separate marketing consent of the onboarding's account step
+    // (unticked until the user ticks it), sent with the sign-in.
+    in-out property <bool> marketing-consent;
+    callback login-email(string /* email */, string /* password */);
+    // « Créer le compte »: a new account with this e-mail and password.
+    callback register-email(string /* email */, string /* password */);
+    // The form creates an account (true) or signs in. The host turns it to
+    // sign-in when the e-mail already has an account (and signs in at once).
+    in-out property <bool> creating: true;
+    callback login-oauth(string /* google | github | apple */);
+    callback login-cancel();
+    // Launch session check: the server could not be reached, « Réessayer »
+    // runs it again.
+    in-out property <bool> session-retry-visible;
+    callback session-retry();
+    callback open-url(string);
+}

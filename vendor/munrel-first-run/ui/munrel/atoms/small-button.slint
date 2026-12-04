@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// SmallButton atom: the small button (28px, 12/500 label, 8px
+// inset, 14px icons). kind "soft" = filled bg-tertiary plate, "ghost" = no plate
+// until hover, "link" = an 11px inline text action with no plate. "primary"
+// (accent plate, accent-ink 12/600) and "danger" (error label) are the kit
+// Modal's sm footer actions.
+// `join` glues two of them into a split button ("left" / "right" squares the inner corners).
+import { Theme } from "../tokens/theme.slint";
+import { Icon } from "icon.slint";
+import { Label, Caption } from "text.slint";
+import { RowLayout } from "layout.slint";
+import { FocusHalo } from "focus-halo.slint";
+import { ItemSurface } from "item-surface.slint";
+
+export component SmallButton inherits ItemSurface {
+    // "soft" | "ghost" | "link" | "primary" | "danger"
+    in property <string> kind: "soft";
+    in property <string> text;
+    in property <string> icon;
+    in property <string> trailing-icon;
+    // "none" | "left" | "right"
+    in property <string> join: "none";
+    // `enabled`, `selected`, `hovered`, `clicked()` come from ItemSurface.
+
+    property <bool> link: root.kind == "link";
+    property <color> fg: root.kind == "primary" ? Theme.accent-ink
+        : root.kind == "danger" ? Theme.error
+        : root.kind == "soft" || root.hovered || root.selected ? Theme.text-primary
+        : root.link ? Theme.text-tertiary : Theme.text-secondary;
+    property <length> radius: root.link ? Theme.radius-small : Theme.radius-control;
+
+    height: root.link ? 16px : Theme.control-height;
+    horizontal-stretch: 0;
+    border-top-left-radius: root.join == "right" ? 0px : root.radius;
+    border-bottom-left-radius: root.join == "right" ? 0px : root.radius;
+    border-top-right-radius: root.join == "left" ? 0px : root.radius;
+    border-bottom-right-radius: root.join == "left" ? 0px : root.radius;
+    background: root.link ? transparent
+        : root.kind == "primary" ? (root.hovered ? Theme.accent-hover : Theme.accent)
+        : root.kind == "danger" ? (root.hovered ? Theme.error.with-alpha(0.1) : Theme.bg-tertiary)
+        : root.kind == "soft" ? (root.hovered ? Theme.bg-elevated : Theme.bg-tertiary)
+        : (root.hovered || root.selected ? Theme.bg-hover : transparent);
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    FocusHalo {
+        shown: root.focused && root.enabled;
+        spread: 2px;
+        target-width: root.width;
+        target-height: root.height;
+        target-radius: root.radius;
+    }
+
+    RowLayout {
+        inset: root.link ? 0px : Theme.space-s;
+        spacing: Theme.space-s;
+        alignment: center;
+        if root.icon != "" : Icon { d: root.icon; size: 14px; color: root.fg; }
+        if root.text != "" && !root.link : Label { text: root.text; color: root.fg; font-weight: root.kind == "primary" ? 600 : 500; vertical-alignment: center; }
+        if root.text != "" && root.link : Caption { text: root.text; color: root.fg; vertical-alignment: center; }
+        if root.trailing-icon != "" : Icon { d: root.trailing-icon; size: 13px; color: root.fg; }
+    }
+}

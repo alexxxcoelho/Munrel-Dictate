@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// The sections of the Réglages window (Données, Confidentialité, Compte and
+// À propos follow the same rows). Composition of the shared settings
+// kit only: values live in SettingsData, changes go through its callbacks.
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { Switch } from "@munrel-first-run/munrel/atoms/switch.slint";
+import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
+import {
+    SettingsPage, SettingsSection, SettingsCard, SettingsRow, SettingsToggleRow, SettingsSelectRow,
+    SettingsButtonRow, SettingsCaptureRow, SettingsButton, SettingsInput, SettingsDisclosure,
+} from "@munrel-first-run/settings/settings-kit.slint";
+import { AboutVersionSection } from "@munrel-first-run/settings/about-version.slint";
+import { ScribeCleanupSections } from "@munrel-first-run/settings/scribe-cleanup.slint";
+import { SettingsData } from "settings-data.slint";
+import { StoreToggleRow, StoreSelectRow } from "@munrel-first-run/settings/settings-bound.slint";
+import { CaptionHead, ModelLine, LevelMeter, ConfirmRow } from "model-line.slint";
+
+export component GeneralSection inherits SettingsPage {
+    SettingsSection {
+        title: @tr("Application");
+        SettingsToggleRow {
+            label: @tr("Lancer au démarrage du système");
+            checked <=> SettingsData.launch-at-login;
+            toggled(on) => { SettingsData.set-flag("launch_at_login", on); }
+        }
+        SettingsSelectRow {
+            label: @tr("Langue de l’interface");
+            options: SettingsData.ui-languages;
+            current-index <=> SettingsData.ui-language;
+            changed-index(i) => { SettingsData.pick("ui_language", i); }
+        }
+        // Munrel's rows (Général › Application), same keys and labels.
+        StoreToggleRow { label: @tr("Copie automatique"); key: "echo.auto_copy_to_clipboard"; }
+        StoreToggleRow { label: @tr("Collage automatique"); key: "echo.auto_paste"; }
+        StoreSelectRow {
+            label: @tr("Indicateur d’enregistrement");
+            key: "echo.bubble_type";
+            values: ["notch", "bubble", "none"];
+            options: [@tr("Encoche"), @tr("Bulle"), @tr("Aucun")];
+        }
+    }
+    SettingsSection {
+        title: @tr("Raccourcis clavier");
+        SettingsCaptureRow {
+            label: @tr("Dicter");
+            description: SettingsData.hotkey-notice;
+            keys: SettingsData.hotkey;
+            capturing <=> SettingsData.hotkey-capturing;
+            start => { SettingsData.hotkey-start(); }
+            key(text, down) => { SettingsData.hotkey-key(text, down); }
+        }
+        SettingsToggleRow {
+            label: @tr("Maintenir pour parler");
+            description: @tr("Désactivé : un appui démarre, un second termine.");
+            checked <=> SettingsData.push-to-talk;
+            toggled(on) => { SettingsData.set-flag("push_to_talk", on); }
+        }
+    }
+}
+
+export component DictationSection inherits SettingsPage {
+    SettingsSection {
+        title: @tr("Reconnaissance");
+        SettingsSelectRow {
+            label: @tr("Modèle vocal");
+            description: @tr("Les autres modèles se gèrent dans Modèles.");
+            options: SettingsData.model-names;
+            current-index <=> SettingsData.model-current;
+            changed-index(i) => { SettingsData.pick("model", i); }
+        }
+        SettingsSelectRow {
+            label: @tr("Langue");
+            options: SettingsData.languages;
+            current-index <=> SettingsData.language-current;
+            changed-index(i) => { SettingsData.pick("language", i); }
+        }
+    }
+    SettingsSection {
+        title: @tr("Audio");
+        SettingsSelectRow {
+            label: @tr("Micro");
+            options: SettingsData.inputs;
+            current-index <=> SettingsData.input-current;
+            changed-index(i) => { SettingsData.pick("input", i); }
+        }
+        SettingsRow {
+            label: @tr("Niveau");
+            description: SettingsData.audio-status;
+            VerticalLayout {
+                alignment: center;
+                LevelMeter { level: SettingsData.level; }
+            }
+            VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: SettingsData.mic-test == "recording" ? @tr("Arrêter")
+                        : SettingsData.mic-test == "recorded" ? @tr("Écouter")
+                        : SettingsData.mic-test == "playing" ? @tr("Arrêter")
+                        : @tr("Tester");
+                    clicked => { SettingsData.action("mic_test", ""); }
+                }
+            }
+        }
+        SettingsToggleRow {
+            label: @tr("Égaliser le niveau du micro");
+            checked <=> SettingsData.normalize-level;
+            toggled(on) => { SettingsData.set-flag("normalize_level", on); }
+        }
+        SettingsToggleRow {
+            label: @tr("Couper le son des autres apps pendant la dictée");
+            checked <=> SettingsData.mute-others;
+            toggled(on) => { SettingsData.set-flag("mute_other_apps", on); }
+        }
+    }
+    SettingsSection {
+        title: @tr("Sortie");
+        SettingsToggleRow {
+            label: @tr("Collage automatique");
+            description: @tr("Demande l’autorisation Accessibilité de macOS.");
+            checked <=> SettingsData.auto-paste;
+            toggled(on) => { SettingsData.set-flag("auto_paste", on); }
+        }
+        SettingsToggleRow {
+            label: @tr("Copie automatique");
+            checked <=> SettingsData.auto-copy;
+            toggled(on) => { SettingsData.set-flag("auto_copy", on); }
+        }
+        // Only meaningful when the text does not stay on the clipboard.
+        SettingsToggleRow {
+            label: @tr("Restaurer le presse-papier après le collage");
+            dimmed: SettingsData.auto-copy;
+            enabled: !SettingsData.auto-copy;
+            checked <=> SettingsData.restore-clipboard;
+            toggled(on) => { SettingsData.set-flag("restore_clipboard", on); }
+        }
+    }
+}
+
+// Réglages › Texte: Munrel's page (the shared Scribe blocks, filled by
+// src/settings_panels.rs through ScribeData), without « Contexte » and
+// « Avancé ». The dictionary row opens Dictate's own sub-page.
+export component TextSection inherits SettingsPage {
+    ScribeCleanupSections { }
+    SettingsSection {
+        title: @tr("Dictionnaire");
+        SettingsRow {
+            label: @tr("Mots et remplacements");
+            VerticalLayout {
+                alignment: center;
+                SmallButton {
+                    kind: "ghost";
+                    text: SettingsData.dictionary.length == 0 ? @tr("Aucun")
+                        : @tr("{n} entrée" | "{n} entrées" % SettingsData.dictionary.length);
+                    trailing-icon: Icons.chevron-right;
+                    clicked => { SettingsData.subpage = "dictionary"; }
+                }
+            }
+        }
+    }
+}
+
+// Réglages › Texte › Dictionnaire: the word replacements applied to every dictation.
+export component DictionaryPage inherits SettingsPage {
+    property <string> source;
+    property <string> replacement;
+
+    SettingsSection {
+        title: @tr("Mots et remplacements");
+        if SettingsData.dictionary.length == 0 : SettingsRow {
+            label: @tr("Aucune entrée pour l’instant.");
+            dimmed: true;
+        }
+        for entry in SettingsData.dictionary : SettingsRow {
+            label: entry.source + "  →  " + entry.replacement;
+            dimmed: !entry.enabled;
+            VerticalLayout {
+                alignment: center;
+                Switch {
+                    checked: entry.enabled;
+                    toggled(on) => { SettingsData.action(on ? "dictionary_enable" : "dictionary_disable", entry.id); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                SmallButton {
+                    kind: "danger";
+                    text: @tr("Supprimer");
+                    clicked => { SettingsData.action("dictionary_delete", entry.id); }
+                }
+            }
+        }
+    }
+    SettingsSection {
+        title: @tr("Ajouter");
+        SettingsRow {
+            label: @tr("Mot entendu");
+            description: SettingsData.dictionary-error;
+            SettingsInput {
+                box-width: 160px;
+                label: @tr("Mot entendu");
+                placeholder: @tr("Munrelle");
+                text <=> root.source;
+            }
+            SettingsInput {
+                box-width: 160px;
+                label: @tr("Remplacement");
+                placeholder: @tr("Munrel");
+                text <=> root.replacement;
+            }
+            VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: @tr("Ajouter");
+                    enabled: root.source != "";
+                    clicked => {
+                        SettingsData.action("dictionary_add", root.source + "\n" + root.replacement);
+                        root.source = "";
+                        root.replacement = "";
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ModelsSection inherits SettingsPage {
+
+    VerticalLayout {
+        spacing: 6px;
+        CaptionHead { title: @tr("Sur ce Mac"); }
+        SettingsCard {
+            for entry in SettingsData.local-models : ModelLine {
+                entry: entry;
+                act(id, model) => { SettingsData.action("model_" + id, model); }
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        CaptionHead {
+            title: @tr("Catalogue Munrel");
+            trailing: @tr("Compte gratuit · empreintes SHA-256 vérifiées");
+        }
+        SettingsCard {
+            for entry in SettingsData.catalog-models : ModelLine {
+                entry: entry;
+                act(id, model) => { SettingsData.action("model_" + id, model); }
+            }
+            SettingsRow {
+                label: SettingsData.models-status;
+                dimmed: true;
+                VerticalLayout {
+                    alignment: center;
+                    SettingsButton {
+                        text: SettingsData.models-refreshing ? @tr("Mise à jour…") : @tr("Actualiser");
+                        enabled: !SettingsData.models-refreshing;
+                        clicked => { SettingsData.action("catalog_refresh", ""); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component DataSection inherits SettingsPage {
+    property <bool> confirm-clear;
+
+    SettingsSection {
+        title: @tr("Historique");
+        SettingsButtonRow {
+            label: @tr("Exporter l’historique");
+            description: SettingsData.data-status != "" ? SettingsData.data-status
+                : @tr("{} dictées · un fichier Markdown dans Téléchargements", SettingsData.history-count);
+            action: @tr("Exporter");
+            clicked => { SettingsData.action("history_export", ""); }
+        }
+        SettingsButtonRow {
+            label: @tr("Dossier des données");
+            action: @tr("Ouvrir");
+            clicked => { SettingsData.action("data_folder", ""); }
+        }
+        if !root.confirm-clear : SettingsRow {
+            label: @tr("Tout effacer");
+            description: @tr("Supprime toutes les dictées et leur audio de cet ordinateur.");
+            VerticalLayout {
+                alignment: center;
+                SmallButton {
+                    kind: "danger";
+                    text: @tr("Tout effacer…");
+                    enabled: SettingsData.history-count > 0;
+                    clicked => { root.confirm-clear = true; }
+                }
+            }
+        }
+        if root.confirm-clear : ConfirmRow {
+            question: @tr("Effacer {} dictées ? C’est définitif.", SettingsData.history-count);
+            confirm-label: @tr("Tout effacer");
+            cancel => { root.confirm-clear = false; }
+            confirm => {
+                root.confirm-clear = false;
+                SettingsData.action("history_clear", "");
+            }
+        }
+    }
+}
+
+// Compte (Munrel's rows: the account, « Gérer le compte ») with Munrel's
+// privacy rows under it: Dictate has no separate Confidentialité tab.
+export component AccountSection inherits SettingsPage {
+    SettingsSection {
+        title: @tr("Compte");
+        if SettingsData.signed-in : SettingsRow {
+            label: SettingsData.email;
+            VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: SettingsData.account-busy ? @tr("Déconnexion…") : @tr("Se déconnecter");
+                    enabled: !SettingsData.account-busy;
+                    clicked => { SettingsData.action("sign_out", ""); }
+                }
+            }
+        }
+        if !SettingsData.signed-in : SettingsButtonRow {
+            label: @tr("Non connecté");
+            action: @tr("Se connecter");
+            clicked => { SettingsData.action("sign_in", ""); }
+        }
+        if SettingsData.signed-in : SettingsButtonRow {
+            label: @tr("Gérer le compte");
+            action: @tr("Ouvrir");
+            clicked => { SettingsData.action("manage_account", ""); }
+        }
+        if SettingsData.signed-in : SettingsToggleRow {
+            label: @tr("Recevoir les nouvelles de Munrel");
+            checked <=> SettingsData.marketing;
+            toggled(on) => { SettingsData.set-flag("marketing", on); }
+        }
+    }
+    SettingsSection {
+        title: @tr("Confidentialité");
+        SettingsToggleRow {
+            label: @tr("Envoyer les statistiques d’usage");
+            checked <=> SettingsData.telemetry;
+            toggled(on) => { SettingsData.set-flag("telemetry", on); }
+        }
+        SettingsButtonRow {
+            label: @tr("Politique de confidentialité");
+            action: @tr("Ouvrir");
+            clicked => { SettingsData.action("open_privacy", ""); }
+        }
+    }
+}
+
+// À propos, as in Munrel: « Version » + « Mises à jour » (the shared block,
+// AboutState filled by src/settings_window.rs), the licences, and under
+// « Avancé » the onboarding relaunch. Munrel's « Assistance » block (events
+// and logs, bug report) is not here yet.
+export component AboutSection inherits SettingsPage {
+    AboutVersionSection {
+        action(id, arg) => { SettingsData.action(id, arg); }
+    }
+    SettingsSection {
+        title: @tr("Licences");
+        SettingsButtonRow {
+            label: @tr("Code source (AGPL-3.0)");
+            action: @tr("Ouvrir");
+            clicked => { SettingsData.action("open_source", ""); }
+        }
+        SettingsButtonRow {
+            label: @tr("Licence commerciale");
+            action: @tr("Ouvrir");
+            clicked => { SettingsData.action("open_commercial", ""); }
+        }
+        SettingsButtonRow {
+            label: @tr("Licences tierces");
+            action: @tr("Ouvrir");
+            clicked => { SettingsData.action("open_notices", ""); }
+        }
+    }
+    SettingsDisclosure {
+        SettingsSection {
+            SettingsRow {
+                label: @tr("Relancer la configuration initiale");
+                VerticalLayout {
+                    alignment: center;
+                    SettingsButton {
+                        text: @tr("Relancer");
+                        clicked => { SettingsData.action("onboarding", ""); }
+                    }
+                }
+            }
+        }
+    }
+}

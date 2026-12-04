@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// FieldBox atom: the one box shared by text field, text area and select.
+// Control height, radius-control, border token, accent border and halo on
+// focus, error border when invalid. FieldContent is the padded run inside it.
+import { Theme } from "../tokens/theme.slint";
+import { FocusHalo } from "focus-halo.slint";
+import { RowLayout } from "layout.slint";
+
+export component FieldBox inherits Rectangle {
+    in property <bool> focused;
+    in property <bool> invalid;
+    in property <bool> enabled: true;
+    in property <bool> borderless: false;
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-control;
+    border-width: root.borderless && !root.focused && !root.invalid ? 0px : 1px;
+    border-color: root.invalid ? Theme.error : root.focused ? Theme.accent : Theme.border;
+    opacity: root.enabled ? 1 : 0.45;
+    animate border-color { duration: 120ms; }
+
+    FocusHalo {
+        shown: root.focused && !root.invalid;
+        target-width: root.width;
+        target-height: root.height;
+        target-radius: root.border-radius;
+    }
+    @children
+}
+
+// Content run of a FieldBox: space-m inset (space-s when dense).
+export component FieldContent inherits RowLayout {
+    in property <bool> dense;
+    inset: root.dense ? Theme.space-s : Theme.space-m;
+    spacing: root.dense ? Theme.space-xs : Theme.space-s;
+}

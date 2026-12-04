@@ -1,0 +1,18 @@
+# Munrel patches on transcribe-cpp-sys 0.5.2
+
+Pristine source: crates.io `transcribe-cpp-sys` 0.5.2 (sha256
+`b6d94c272d5610ec0cc79ada0ad4c18ec7d265196eedd8f811781bb101e8dc7b`, checked
+against the sparse index). Dropped from the previous vendored copy: the anti-repetition
+guard (`loop_guard.h`) and the Voxtral pre-tokenizer fix, both upstream now.
+Cargo.lock and .cargo_vcs_info.json were removed.
+
+Two Windows build fixes remain (rebased from the previous vendored copy):
+
+1. `bindings/rust/sys/build.rs` — forward `CMAKE_MAKE_PROGRAM` to the configure
+   cache on Windows (Ninja lives inside Visual Studio, not on PATH), and honor
+   `TRANSCRIBE_CPP_DISABLE_SHORT_JUNCTION` to skip the short-path junction.
+2. `ggml/src/ggml-vulkan/CMakeLists.txt` — pass `CMAKE_MAKE_PROGRAM`, the C and
+   C++ compilers to the nested `vulkan-shaders-gen` ExternalProject.
+
+To re-vendor: extract the new crate here, re-apply both hunks (grep for
+"Munrel patch" / `CMAKE_MAKE_PROGRAM`).

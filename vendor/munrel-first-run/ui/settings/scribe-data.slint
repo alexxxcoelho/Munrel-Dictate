@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// ScribeData: Settings › Texte, the BudgieScribe cleanup (src/backend/scribe.rs).
+// Fed by Rust every second while the settings window is visible; `live` stays false
+// without the backend and the page then shows its empty table. Actions:
+//   install_language · remove_language (arg = model id), retry (""), refresh ("").
+import { SpeechModelRow } from "models-data.slint";
+
+export global ScribeData {
+    in property <bool> live;
+    // React ScribePhase: off | checking | missing | starting | up | down.
+    in property <string> phase: "missing";
+    // Last action outcome, or what keeps Scribe from running ("" = nothing to say).
+    in property <string> status;
+    // « Langues de nettoyage », installed first (same row shape as the speech models).
+    in property <[SpeechModelRow]> rows;
+    callback action(string /* id */, string /* arg */);
+}

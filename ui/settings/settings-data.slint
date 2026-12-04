@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// SettingsData: what the Réglages window shows, filled by the host
+// (src/settings_window.rs). The sections only read it and report changes:
+//   set-flag(key, on)      a switch (keys listed at each row)
+//   pick(key, index)       a select
+//   action(id, arg)        a button
+//   hotkey-start / hotkey-key   the shortcut capture (munrel_first_run::hotkey)
+
+// One model line of Réglages › Modèles.
+export struct ModelEntry {
+    id: string,
+    name: string,
+    // « Utilisé » badge ("" = none).
+    badge: string,
+    // « Reconnaissance · embarqué · 0,6 Go · … ».
+    meta: string,
+    // Main action: "details" | "use" | "remove" | "download" | "cancel" | "" and its label.
+    primary: string,
+    primary-label: string,
+    // Second action ("remove" beside « Utiliser »), "" = none.
+    secondary: string,
+    secondary-label: string,
+    // A download in flight: 0..1 and « 1,1 / 1,6 Go ».
+    busy: bool,
+    progress: float,
+    progress-text: string,
+    // The meta line is an error (a failed download).
+    failed: bool,
+}
+
+// One word replacement of the dictionary.
+export struct DictionaryEntry {
+    id: string,
+    source: string,
+    replacement: string,
+    enabled: bool,
+}
+
+export global SettingsData {
+    // Section on screen: general | dictation | text | models | data | privacy | account | about.
+    in-out property <string> section: "general";
+    // Sub-page of a section ("" = the section itself; "dictionary" under Texte).
+    in-out property <string> subpage;
+    // A message for the whole window ("" = none).
+    in-out property <string> notice;
+
+    // ---- Général
+    in-out property <bool> launch-at-login;
+    in-out property <[string]> ui-languages: ["Français", "English"];
+    in-out property <int> ui-language;
+    in-out property <bool> sounds: true;
+    in-out property <[string]> hotkey;
+    in-out property <bool> hotkey-capturing;
+    // Refused shortcut, or « Raccourci enregistré. » ("" = nothing).
+    in-out property <string> hotkey-notice;
+    in-out property <bool> push-to-talk;
+
+    // ---- Dictée
+    in-out property <[string]> model-names;
+    in-out property <int> model-current;
+    in-out property <[string]> languages;
+    in-out property <int> language-current;
+    in-out property <[string]> inputs;
+    in-out property <int> input-current;
+    // 0..1, while a dictation records.
+    in-out property <float> level;
+    // Microphone test: "idle" | "recording" | "recorded" | "playing", and its notice.
+    in-out property <string> mic-test: "idle";
+    in-out property <string> audio-status;
+    in-out property <bool> normalize-level;
+    in-out property <bool> mute-others;
+    in-out property <bool> auto-paste;
+    in-out property <bool> auto-copy;
+    in-out property <bool> restore-clipboard;
+
+    // ---- Texte
+    in-out property <bool> scribe-enabled;
+    in-out property <bool> scribe-ready;
+    in-out property <[DictionaryEntry]> dictionary;
+    in-out property <string> dictionary-error;
+
+    // ---- Modèles
+    in-out property <string> disk-usage;
+    in-out property <[ModelEntry]> local-models;
+    in-out property <[ModelEntry]> catalog-models;
+    in-out property <string> models-status;
+    in-out property <bool> models-refreshing;
+    in-out property <bool> advanced;
+    in-out property <bool> importing;
+    in-out property <string> import-error;
+
+    // ---- Données
+    in-out property <int> history-count;
+    in-out property <string> data-status;
+
+    // ---- Confidentialité
+    in-out property <bool> telemetry-available;
+    in-out property <bool> telemetry;
+
+    // ---- Compte
+    in-out property <bool> signed-in;
+    in-out property <string> email;
+    in-out property <bool> marketing;
+    in-out property <bool> account-busy;
+    in-out property <string> account-message;
+
+    // ---- À propos
+    in-out property <string> version;
+    // Self-update: the rail's status line. The page itself reads AboutState
+    // (the shared « Version » + « Mises à jour » block).
+    in-out property <string> update-status;
+
+    callback set-flag(string /* key */, bool /* on */);
+    callback pick(string /* key */, int /* index */);
+    callback action(string /* id */, string /* arg */);
+    callback hotkey-start();
+    callback hotkey-key(string /* Slint key text */, bool /* down */);
+}

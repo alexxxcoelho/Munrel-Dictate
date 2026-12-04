@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// RetentionData: the retention policies (the host's glue over munrel-retention).
+// One instance per window: Settings › Données › Règles de conservation reads the rules,
+// the Capture record page asks `is-locked` for its cadenas. `live` stays false without
+// the backend (snapshots, mobile): the demo rules below stay and actions are logged.
+// Actions go through `action(id, arg)`:
+//   opened ""            the editor is shown: refresh rules, last sweep, journal
+//   simulate "1" | "0"   the simulation switch
+//   add <draft>          append a rule
+//   update "<id>|<draft>"
+//   toggle "<id>|1|0"    enable / disable
+//   move "<id>|-1|1"     up / down one place
+//   delete "<id>"
+//   reset ""             back to the default rules
+//   sweep ""             run a sweep now
+//   lock "<item id>|1|0|<record type>"   « à garder » on / off
+// <draft> = "kind|min-s|max-s|min-mb|max-mb|action|delay|unit", empty = no bound;
+// kind = dictation | meeting | import | remember_screenshot; action = dont_record |
+// delete_after | keep; unit = h | d | w | m (hour, day, week, 30 days).
+
+export struct RetentionRule {
+    id: int,
+    enabled: bool,
+    kind: string,
+    // « Dictée », « Réunion »…
+    kind-label: string,
+    // « moins de 15 s », « toutes ».
+    conditions: string,
+    // « Ne pas enregistrer », « Supprimer après 1 heure », « Conserver ».
+    action-label: string,
+    // Editor fields, same encoding as <draft>.
+    min-secs: string,
+    max-secs: string,
+    min-mb: string,
+    max-mb: string,
+    action: string,
+    delay: string,
+    unit: string,
+}
+
+export global RetentionData {
+    in-out property <bool> live;
+    in-out property <bool> simulate: true;
+    in-out property <[RetentionRule]> rules: [
+        { id: 1, enabled: true, kind: "meeting", kind-label: @tr("Réunion"), conditions: @tr("toutes"), action-label: @tr("Supprimer après {}", @tr("3 mois")), action: "delete_after", delay: "3", unit: "m" },
+        { id: 2, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("moins de {}", "15 s"), action-label: @tr("Ne pas enregistrer"), max-secs: "15", action: "dont_record" },
+        { id: 3, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("moins de {}", "1 min"), action-label: @tr("Supprimer après {}", @tr("1 heure")), max-secs: "60", action: "delete_after", delay: "1", unit: "h" },
+        { id: 4, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("moins de {}", "5 min"), action-label: @tr("Supprimer après {}", @tr("1 jour")), max-secs: "300", action: "delete_after", delay: "1", unit: "d" },
+        { id: 5, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("toutes"), action-label: @tr("Supprimer après {}", @tr("1 mois")), action: "delete_after", delay: "1", unit: "m" },
+        { id: 6, enabled: true, kind: "remember_screenshot", kind-label: @tr("Capture d'écran Remember"), conditions: @tr("toutes"), action-label: @tr("Supprimer après {}", @tr("1 semaine")), action: "delete_after", delay: "1", unit: "w" },
+    ];
+    // « Dernier passage : aujourd'hui 10:00 · 1 512 seraient supprimés » ("" = never ran).
+    in-out property <string> last-sweep;
+    // Recent journal lines, newest first (« 10:00 · Dictée « Bonjour… » · serait supprimée »).
+    in-out property <[string]> journal;
+    // Refusal of the last add / update ("" = none).
+    in-out property <string> error;
+    // Bumped by Rust after an add / update was stored (the form closes).
+    in-out property <int> saved-serial;
+    // Bumped by Rust after every lock change: pass it to is-locked to refresh.
+    in-out property <int> revision;
+    pure callback is-locked(string /* item id */, int /* revision */) -> bool;
+    callback action(string /* id */, string /* arg */);
+
+    // Choices of the editor (values, then labels in the same order).
+    out property <[string]> kind-values: ["dictation", "meeting", "import", "remember_screenshot"];
+    out property <[string]> kind-names: [@tr("Dictée"), @tr("Réunion"), @tr("Import"), @tr("Capture d'écran Remember")];
+    out property <[string]> action-values: ["dont_record", "delete_after", "keep"];
+    out property <[string]> action-names: [@tr("Ne pas enregistrer"), @tr("Supprimer après…"), @tr("Conserver")];
+    out property <[string]> unit-values: ["h", "d", "w", "m"];
+    out property <[string]> unit-names: [@tr("heures"), @tr("jours"), @tr("semaines"), @tr("mois")];
+}

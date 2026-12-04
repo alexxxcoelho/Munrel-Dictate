@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Spinner atom: bg-active ring with a quarter accent arc rotating once per 800ms.
+// Tokens only.
+import { Theme } from "../tokens/theme.slint";
+
+export component Spinner inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <length> size: 16px;
+    // Defaults: accent arc on a bg-active ring. The capture surface's white
+    // spinner (variant="white") passes notch colours.
+    in property <color> arc-color: Theme.accent;
+    in property <color> track-color: Theme.bg-active;
+
+    width: root.size;
+    height: root.size;
+    accessible-role: AccessibleRole.progress-indicator;
+
+    Rectangle {
+        border-radius: root.size / 2;
+        border-width: 2px;
+        border-color: root.track-color;
+    }
+
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: "M8 1a7 7 0 0 1 7 7";
+        fill: transparent;
+        stroke: root.arc-color;
+        stroke-width: 2px;
+        stroke-line-cap: round;
+        transform-rotation: animation-tick() / 800ms * 360deg;
+        transform-origin: { x: root.size / 2, y: root.size / 2 };
+    }
+}

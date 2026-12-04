@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// RailPane: the resizable side rail of every Munrel window (the desktop's
+// spaces, Dictate's dictations). 6px resize handle on the inner edge.
+import { Theme } from "../tokens/theme.slint";
+import { Hairline } from "../atoms/hairline.slint";
+
+// Resizable side rail; renders nothing when hidden.
+export component RailPane inherits Rectangle {
+    // "left" | "right"
+    in property <string> side: "left";
+    in-out property <length> pane-width: Theme.rail-width;
+    // Both rails: never narrower than 310px, whatever width was saved or given.
+    in property <length> min-width-limit: 310px;
+    in property <length> max-width-limit: 420px;
+    in property <bool> shown: true;
+
+    property <length> effective-width: root.shown
+        ? max(root.min-width-limit, min(root.max-width-limit, root.pane-width)) : 0px;
+
+    width: root.effective-width;
+    horizontal-stretch: 0;
+    visible: root.shown;
+    clip: true;
+    background: Theme.bg-surface;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.side == "left" ? @tr("Panneau de gauche") : @tr("Panneau de droite");
+
+    VerticalLayout {
+        @children
+    }
+
+    Hairline { edge: root.side == "left" ? "right" : "left"; }
+
+    // 6px resize handle on the inner edge. Hovered or dragged, its 4px edge
+    // turns to the app accent at 45%.
+    Rectangle {
+        x: root.side == "left" ? parent.width - 6px : 0px;
+        width: 6px;
+        background: transparent;
+
+        Rectangle {
+            x: root.side == "left" ? parent.width - self.width : 0px;
+            width: Theme.space-xs;
+            background: (handle.has-hover || handle.pressed) ? Theme.accent.with-alpha(0.45) : transparent;
+            animate background { duration: 120ms; }
+        }
+
+        handle := TouchArea {
+            mouse-cursor: MouseCursor.col-resize;
+            moved => {
+                if (self.pressed) {
+                    let delta = root.side == "left" ? self.mouse-x - 3px : 3px - self.mouse-x;
+                    root.pane-width = max(root.min-width-limit, min(root.max-width-limit, root.effective-width + delta));
+                }
+            }
+            double-clicked => { root.pane-width = max(root.min-width-limit, Theme.rail-width); }
+        }
+    }
+}

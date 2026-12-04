@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Live transcript column: the right panel body
+// while a meeting records. Head « ● Transcription · n tours de parole », the
+// turns (speaker chip on the first turn of a run), typing dots, the footer note.
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Label, Caption, Hint } from "../../munrel/atoms/text.slint";
+import { Hairline } from "../../munrel/atoms/hairline.slint";
+import { VCenter } from "../../munrel/atoms/layout.slint";
+import { PanelBody } from "../../munrel/organisms/page.slint";
+import { Dot, SpeakerChip } from "parts.slint";
+import { LiveLines } from "live.slint";
+
+import { CaptureLiveTurn } from "model.slint";
+
+// Three 4px dots that pulse in turn while someone speaks.
+export component TypingDots inherits HorizontalLayout {
+    alignment: start;
+    spacing: 3px;
+    for i in 3 : Dot {
+        size: 4px;
+        tone: Theme.text-tertiary;
+        opacity: 0.4 + 0.6 * Math.abs(Math.sin((animation-tick() / 1s * 180deg) + i * 40deg));
+    }
+}
+
+export component TranscriptRail inherits Rectangle {
+    in property <[CaptureLiveTurn]> turns: [
+        { speaker: "Intervenant 1", text: "Bonjour à tous." },
+        { speaker: "", text: "On commence par le budget." },
+    ];
+    in property <bool> speaking: true;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Transcription de la réunion");
+
+    VerticalLayout {
+        Rectangle {
+            height: Theme.toolbar-height;
+            Hairline { edge: "bottom"; }
+            HorizontalLayout {
+                padding-left: Theme.space-m;
+                padding-right: Theme.space-m;
+                spacing: Theme.space-xs;
+                VCenter { Dot { tone: Theme.recording; } }
+                Label { text: @tr("Transcription"); color: Theme.text-primary; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                Caption {
+                    text: @tr("{n} tour de parole" | "{n} tours de parole" % root.turns.length);
+                    font-weight: 400;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        PanelBody {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: start;
+                padding-left: Theme.space-m;
+                padding-right: Theme.space-m;
+                padding-top: Theme.space-m;
+                spacing: Theme.space-m;
+                // The chip sits on the turn's first line box, the text right under it.
+                for turn in root.turns : VerticalLayout {
+                    spacing: 0px;
+                    if turn.speaker != "" : HorizontalLayout {
+                        alignment: start;
+                        SpeakerChip { text: turn.speaker; }
+                    }
+                    Hint { text: turn.text; color: Theme.text-primary; line-height-factor: LiveLines.small; }
+                }
+                if root.speaking : TypingDots { }
+            }
+        }
+        HorizontalLayout {
+            padding-left: Theme.space-m;
+            padding-right: Theme.space-m;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            Hint { text: @tr("Les intervenants sont estimés pendant la réunion, puis confirmés à la fin."); line-height-factor: LiveLines.small; }
+        }
+    }
+}

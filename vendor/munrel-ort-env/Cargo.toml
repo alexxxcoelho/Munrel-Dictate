@@ -1,0 +1,11 @@
+[package]
+name        = "munrel-ort-env"
+version     = "0.1.0"
+edition     = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "The one process-wide ONNX Runtime environment (ort rc.15 allows a single Environment per process)"
+
+[dependencies]
+# Pin exact, same as every other in-process ONNX consumer (one `ort-sys`).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-28", "download-binaries", "copy-dylibs", "tls-native"] }

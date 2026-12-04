@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Selectable, correctable transcript text (the words of a version and the
+// reading of the selection).
+// One block (a paragraph, a turn) is a read-only wrapped TextInput: native
+// selection and ⌘C. A click that leaves no selection opens the clicked word in
+// an inline field (Enter proposes, Esc cancels); a real selection is reported
+// so the page can raise the selection bar.
+// Rule: the block never changes its own text; it reports, the page applies.
+import { Theme } from "../../munrel/tokens/theme.slint";
+
+// Text helpers the Rust host implements (byte offsets, as TextInput reports them).
+// A word is a run of non-whitespace characters (« composants, » keeps its comma).
+export global CaptureText {
+    // Bounds of the word around byte offset `at` (start == end: no word there).
+    pure callback word-start(string /* text */, int /* at */) -> int;
+    pure callback word-end(string /* text */, int /* at */) -> int;
+    // text[start..end].
+    pure callback slice(string, int /* start */, int /* end */) -> string;
+    // text with [start..end) replaced by `with`.
+    pure callback splice(string, int /* start */, int /* end */, string /* with */) -> string;
+    // Whole-word occurrences of `word` (a run of words too) in `text`.
+    pure callback count-word(string /* text */, string /* word */) -> int;
+    // Every whole-word occurrence of `from` replaced by `to`.
+    pure callback replace-word(string /* text */, string /* from */, string /* to */) -> string;
+    // Whole-word occurrences of `word` over every block of a record.
+    pure callback count-all([string] /* blocks */, string /* word */) -> int;
+    // Every whole-word occurrence of `from` replaced by `to`, in place, in every block.
+    callback replace-all([string] /* blocks */, string /* from */, string /* to */);
+}
+
+// The inline field that replaces a word while it is corrected (SidebarNavEditField
+// tone="inline"): the reading size on an accent-soft plate, text selected on open.
+export component WordField inherits Rectangle {
+    in property <string> value;
+    in property <length> font-size: 16px;
+    // At least the width of the word it covers.
+    in property <length> min-field-width;
+    callback commit(string);
+    callback cancel();
+    width: max(root.min-field-width, field.preferred-width) + 4px;
+    // Opaque under the soft plate: the word underneath must not show through.
+    background: Theme.bg-surface;
+
+    Rectangle { background: Theme.accent-soft; }
+    field := TextInput {
+        x: 2px;
+        width: parent.width - 4px;
+        single-line: true;
+        vertical-alignment: center;
+        text: root.value;
+        font-family: Theme.font;
+        font-size: root.font-size;
+        color: Theme.text-primary;
+        selection-background-color: Theme.accent.with-alpha(0.45);
+        accessible-label: @tr("Corriger le mot");
+        accepted => { root.commit(self.text); }
+        // A click elsewhere leaves the word as it was.
+        changed has-focus => {
+            if (!self.has-focus) { root.cancel(); }
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    init => {
+        field.focus();
+        field.select-all();
+    }
+}
+
+export component TranscriptText inherits Rectangle {
+    in property <string> text;
+    // Which block of the version this is (reported back with every event).
+    in property <int> block;
+    in property <length> font-size: 16px;
+    in property <float> line-height-factor: 1;
+    in property <color> text-color: Theme.text-primary;
+    // False on a generated version: selectable, no word correction.
+    in property <bool> editable: true;
+    // Correction requested by the page (selection bar « Corriger »): when
+    // `request-serial` changes and `request-block` is this block, the range
+    // [request-start, request-end) opens in the field.
+    in property <int> request-serial;
+    in property <int> request-block: -1;
+    in property <int> request-start;
+    in property <int> request-end;
+    // Copy requested by the page (selection bar « Copier »): same pattern.
+    in property <int> copy-serial;
+    in property <int> copy-block: -1;
+    // The page's confirmation is open on this block: keep the word highlighted.
+    in property <bool> pending;
+
+    // A word (or run) was edited: original → next, and where the word sits
+    // (window coordinates: left, line top, line bottom) for the confirmation card.
+    callback corrected(int /* block */, int /* start */, int /* end */, string /* original */, string /* next */,
+        length /* left */, length /* bottom */);
+    // A real selection settled: its byte range and the caret (window coordinates).
+    callback selected(int /* block */, int /* start */, int /* end */, length /* x */, length /* top */);
+    // The selection collapsed.
+    callback unselected(int /* block */);
+    callback copied();
+
+    // Caret of the last cursor move, local.
+    property <length> caret-x;
+    property <length> caret-y;
+    // The word being opened: bounds, its start point, the field.
+    property <int> word-start: -1;
+    property <int> word-end: -1;
+    property <bool> want-start;
+    property <bool> editing;
+    property <length> field-x;
+    property <length> field-y;
+    property <string> original;
+    property <length> line: root.font-size * 1.21 * root.line-height-factor;
+    property <bool> has-selection: input.has-selection;
+
+    height: input.preferred-height;
+
+    changed request-serial => {
+        if (root.request-block == root.block && root.editable) {
+            root.open(root.request-start, root.request-end, -1);
+        }
+    }
+    changed copy-serial => {
+        if (root.copy-block == root.block) {
+            input.copy();
+            root.copied();
+        }
+    }
+    // The page closed its confirmation (applied or cancelled): drop the highlight.
+    changed pending => {
+        if (!root.pending) { input.clear-selection(); }
+    }
+    changed has-selection => {
+        if (!root.has-selection && !root.editing && !root.pending) {
+            root.unselected(root.block);
+        }
+    }
+
+    // Opens [start, end) in the field. `at` is the clicked offset (-1: from a selection).
+    function open(start: int, end: int, at: int) {
+        if (end <= start) { return; }
+        root.word-start = start;
+        root.word-end = end;
+        root.original = CaptureText.slice(root.text, start, end);
+        if (at == start) {
+            // The cursor already sits on the word start: no move will report it.
+            root.place(root.caret-x, root.caret-y);
+            input.set-selection-offsets(end, start);
+        } else {
+            // Moving the cursor to the word start reports its position (below).
+            root.want-start = true;
+            input.set-selection-offsets(end, start);
+        }
+    }
+    function place(x: length, y: length) {
+        root.field-x = x;
+        root.field-y = y;
+        root.editing = true;
+    }
+    // A pointer gesture has settled: a selection, or a click on a word.
+    function settled() {
+        if (root.editing) { return; }
+        if (input.has-selection) {
+            root.selected(root.block,
+                min(input.anchor-position-byte-offset, input.cursor-position-byte-offset),
+                max(input.anchor-position-byte-offset, input.cursor-position-byte-offset),
+                input.absolute-position.x + root.caret-x,
+                input.absolute-position.y + root.caret-y);
+        } else if (root.editable) {
+            root.open(
+                CaptureText.word-start(root.text, input.cursor-position-byte-offset),
+                CaptureText.word-end(root.text, input.cursor-position-byte-offset),
+                input.cursor-position-byte-offset);
+        }
+    }
+
+    // Waits for the end of a click or drag: a drag keeps moving the cursor.
+    // Debounce on a counter (not Timer.restart(): restart() on a timer whose
+    // `running` is false never starts it, the first click was lost that way).
+    // Settles 110–220 ms after the last cursor move.
+    property <bool> gesture;
+    property <int> moves;
+    property <int> seen-moves;
+    Timer {
+        interval: 110ms;
+        running: root.gesture;
+        triggered => {
+            if (root.moves == root.seen-moves) {
+                root.gesture = false;
+                root.settled();
+            } else {
+                root.seen-moves = root.moves;
+            }
+        }
+    }
+
+    measure := Text {
+        visible: false;
+        text: root.original;
+        font-family: Theme.font;
+        font-size: root.font-size;
+    }
+
+    input := TextInput {
+        width: 100%;
+        read-only: true;
+        single-line: false;
+        wrap: word-wrap;
+        text: root.text;
+        font-family: Theme.font;
+        font-size: root.font-size;
+        line-height-factor: root.line-height-factor;
+        color: root.text-color;
+        // The real selection reads as an accent highlight.
+        selection-background-color: Theme.accent.with-alpha(root.pending ? 0.14 : 0.6);
+        accessible-label: root.text;
+        cursor-position-changed(point) => {
+            if (root.want-start) {
+                root.want-start = false;
+                root.place(point.x, point.y);
+                return;
+            }
+            root.caret-x = point.x;
+            root.caret-y = point.y;
+            if (!root.editing) {
+                root.moves += 1;
+                root.gesture = true;
+            }
+        }
+    }
+
+    if root.editing : WordField {
+        x: root.field-x;
+        y: root.field-y;
+        height: root.line;
+        value: root.original;
+        font-size: root.font-size;
+        min-field-width: measure.preferred-width;
+        commit(next) => {
+            root.editing = false;
+            if (next != root.original && next != "") {
+                root.corrected(root.block, root.word-start, root.word-end, root.original, next,
+                    input.absolute-position.x + root.field-x,
+                    input.absolute-position.y + root.field-y + root.line);
+            } else {
+                input.clear-selection();
+            }
+        }
+        cancel => {
+            root.editing = false;
+            input.clear-selection();
+        }
+    }
+}

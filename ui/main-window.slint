@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// The main window:
+//   top bar — the settings wheel (the Settings window); the title is the
+//             OS one on macOS, beside the traffic lights, as Munrel;
+//   rail    — Munrel's own rail (shared TreeRail, as Capture): search,
+//             « Importer » / « Plus », « Ma semaine », « Dictées · N » with
+//             their time; ⌘/Ctrl-clic, Maj-clic, Suppr for several at once;
+//   centre  — the weekly dashboard (shared WeekDashboard) or a dictation (the
+//             shared capture page: versions, correction, player);
+//   status  — language, speech model, Scribe clean-up (each opens its menu,
+//             as Munrel's), « Dicter » + the key.
+// Composition only: every brick comes from @munrel-first-run, every text and
+// figure from Rust (src/main_window.rs).
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
+import { RowLabel, Small } from "@munrel-first-run/munrel/atoms/text.slint";
+import { ItemSurface } from "@munrel-first-run/munrel/atoms/item-surface.slint";
+import { IconButton } from "@munrel-first-run/munrel/atoms/icon-button.slint";
+import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
+import { Kbd } from "@munrel-first-run/munrel/atoms/kbd.slint";
+import { VCenter, HCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
+import { WeekDashboard, WeekFigure } from "@munrel-first-run/secondary/dictation-pages.slint";
+import { CapturePage, ImportProgress } from "@munrel-first-run/spaces/capture.slint";
+import { TreeRail } from "@munrel-first-run/munrel/organisms/tree-rail.slint";
+import { RailPane } from "@munrel-first-run/munrel/organisms/rail-pane.slint";
+import { TreeNode } from "@munrel-first-run/munrel/tokens/tree-node.slint";
+import { MenuAction } from "@munrel-first-run/munrel/tokens/menu-action.slint";
+import { LiveCapture } from "@munrel-first-run/spaces/capture/model.slint";
+import { StatusMenuItem } from "@munrel-first-run/munrel/molecules/status-menu-item.slint";
+
+
+// « Passer à Munrel » under the dashboard figures: Découvrir / ×.
+component UpsellCard inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    in property <string> action;
+    // Accessible label of « × » (refuses the card for good).
+    in property <string> close-label;
+    callback discover();
+    callback dismiss();
+    border-radius: Theme.radius-surface;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.bg-surface;
+    HorizontalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-xxs;
+            alignment: center;
+            RowLabel { text: root.title; color: Theme.text-primary; }
+            if root.body != "" : Small { text: root.body; wrap: word-wrap; }
+        }
+        VCenter { SmallButton { text: root.action; clicked => { root.discover(); } } }
+        VCenter { IconButton { icon: Icons.close; label: root.close-label; clicked => { root.dismiss(); } } }
+    }
+}
+
+export component MainWindow inherits Window {
+    // What the centre shows: "week" or a record id (the rail's selection).
+    in-out property <string> doc: "week";
+    in-out property <bool> rail-open: true;
+    in-out property <length> rail-width: Theme.rail-width;
+    in-out property <string> query;
+    // The rail rows (Rust: « Ma semaine », the groups, their dictations).
+    in property <[TreeNode]> nodes;
+    // The rail's multi-selection (",a,b,"; "" = none).
+    in-out property <string> rail-multi;
+    // « Cette semaine ».
+    in property <string> week-subtitle;
+    in property <[WeekFigure]> figures;
+    in property <bool> upsell-visible;
+    in property <string> upsell-title;
+    in property <string> upsell-body;
+    in property <string> upsell-action;
+    in property <string> upsell-close;
+    // macOS draws the traffic lights over the top bar.
+    in property <bool> mac;
+    // Status bar, as Munrel's AppFrame (src/main_window.rs `render_status`):
+    // lang · model · clean (each with its menu) · record + the key.
+    in property <[MenuAction]> status-items;
+    in property <[[MenuAction]]> status-menus;
+    in property <[length]> status-menu-heights;
+    // A one-line message under the top bar ("" = none): an error, a refusal.
+    in property <string> notice;
+    // The notice's button (« Ouvrir le réglage »; "" = none).
+    in property <string> notice-action;
+
+    callback open-doc(string /* "week" | record id | "more:…" */);
+    // A group folded or unfolded.
+    callback toggle-node(string);
+    // Several rows: the range between two rail indexes, deleting a set.
+    callback select-range(int, int);
+    callback delete-many(string /* ",id,id," */);
+    callback search(string);
+    callback open-settings(string /* section */);
+    callback dictate();
+    callback status-action(string /* item id */);
+    callback status-chosen(string /* item id */, string /* choice id */);
+    callback upsell-discover();
+    callback upsell-dismiss();
+    callback import-file();
+    callback delete-record(string);
+    callback record-action(string /* record */, string /* action */);
+    callback history-menu();
+    callback dismiss-notice();
+    callback notice-act();
+    callback back();
+    callback forward();
+
+    title: "Munrel Dictate";
+    min-width: 860px;
+    min-height: 560px;
+    preferred-width: 1200px;
+    preferred-height: 780px;
+    background: Theme.bg-base;
+    default-font-family: Theme.font;
+
+    property <bool> record: root.doc != "week";
+    // The rail's header, as Capture's: « Importer un fichier », « Plus ».
+    property <[MenuAction]> rail-actions: [
+        { id: "import", label: @tr("Importer un fichier"), icon: Icons.upload, shortcut: [], danger: false, enabled: true, checked: false, separator: false, section: "" },
+        { id: "more", label: @tr("Plus"), icon: Icons.more, shortcut: [], danger: false, enabled: true, checked: false, separator: false, section: "" },
+    ];
+
+    VerticalLayout {
+        // ── c1 · top bar ──
+        // As Munrel's AppFrame: 40px. On macOS the title is the OS one, drawn
+        // next to the traffic lights (src/lib.rs `as_titled`), so it sits on
+        // their line; elsewhere the bar shows it.
+        Rectangle {
+            height: Theme.topbar-height;
+            background: Theme.bg-base;
+            HorizontalLayout {
+                padding-left: Theme.space-l;
+                padding-right: Theme.space-m;
+                if !root.mac : RowLabel {
+                    text: "Munrel Dictate";
+                    color: Theme.text-primary;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                VCenter {
+                    IconButton {
+                        icon: Icons.settings;
+                        label: @tr("Réglages");
+                        clicked => { root.open-settings("general"); }
+                    }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+        }
+        if root.notice != "" : Rectangle {
+            height: 32px;
+            background: Theme.bg-surface;
+            HorizontalLayout {
+                padding-left: Theme.space-l;
+                padding-right: Theme.space-m;
+                spacing: Theme.space-s;
+                Small { horizontal-stretch: 1; text: root.notice; color: Theme.warning; vertical-alignment: center; overflow: elide; }
+                if root.notice-action != "" : VCenter { SmallButton { text: root.notice-action; clicked => { root.notice-act(); } } }
+                VCenter { IconButton { icon: Icons.close; label: @tr("Fermer"); clicked => { root.dismiss-notice(); } } }
+            }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            // ── c2 · rail ──
+            // The same resizable rail as Munrel's (310–420px, double-click resets).
+            RailPane {
+                side: "left";
+                pane-width <=> root.rail-width;
+                shown: root.rail-open;
+                TreeRail {
+                    vertical-stretch: 1;
+                    title: "Munrel Dictate";
+                    nodes: root.nodes;
+                    selected-id <=> root.doc;
+                    query <=> root.query;
+                    header-actions: root.rail-actions;
+                    // Capture rows have no row menu: the time stays shown.
+                    meta-accent: true;
+                    multi-ids <=> root.rail-multi;
+                    activated(id) => { root.open-doc(id); }
+                    opened-in-new-tab(id) => { root.open-doc(id); }
+                    toggled(id) => { root.toggle-node(id); }
+                    header-action(action) => {
+                        if (action == "import") { root.import-file(); } else { root.history-menu(); }
+                    }
+                    range-requested(from, to) => { root.select-range(from, to); }
+                    delete-requested(ids) => { root.delete-many(ids); }
+                }
+            }
+            // ── centre ──
+            VerticalLayout {
+                horizontal-stretch: 1;
+                // A dictation: show / hide the rail, previous, next.
+                if root.record : HorizontalLayout {
+                    height: Theme.toolbar-height;
+                    padding-left: Theme.space-l;
+                    spacing: Theme.space-xs;
+                    alignment: start;
+                    VCenter { IconButton { icon: Icons.sidebar-left; label: @tr("Afficher ou masquer la liste"); clicked => { root.rail-open = !root.rail-open; } } }
+                    VCenter { IconButton { icon: Icons.arrow-left; label: @tr("Précédent"); clicked => { root.back(); } } }
+                    VCenter { IconButton { icon: Icons.arrow-right; label: @tr("Suivant"); clicked => { root.forward(); } } }
+                }
+                if root.record : CapturePage {
+                    vertical-stretch: 1;
+                    doc-id: root.doc;
+                    import-file => { root.import-file(); }
+                    delete-record(id) => { root.delete-record(id); }
+                    record-action(id, action) => { root.record-action(id, action); }
+                }
+                // An import started from the dashboard: its progress (the record
+                // page shows its own).
+                if root.doc == "week" && LiveCapture.import-status != "" : HorizontalLayout {
+                    alignment: center;
+                    padding-top: Theme.space-l;
+                    ImportProgress {
+                        text: LiveCapture.import-status;
+                        cancel => { LiveCapture.cancel-import(); }
+                    }
+                }
+                if root.doc == "week" : Flickable {
+                    vertical-stretch: 1;
+                    HorizontalLayout {
+                        padding-top: Theme.space-xxxl;
+                        padding-left: Theme.space-xxxl + Theme.space-xl;
+                        padding-right: Theme.space-xxxl;
+                        alignment: start;
+                        WeekDashboard {
+                            max-width: 900px;
+                            subtitle: root.week-subtitle;
+                            figures: root.figures;
+                            if root.upsell-visible : UpsellCard {
+                                title: root.upsell-title;
+                                body: root.upsell-body;
+                                action: root.upsell-action;
+                                close-label: root.upsell-close;
+                                discover => { root.upsell-discover(); }
+                                dismiss => { root.upsell-dismiss(); }
+                            }
+                        }
+                    }
+                }
+                // ── status bar ──
+                // Munrel's AppFrame metrics: 28px, items 16px apart.
+                Rectangle {
+                    height: Theme.statusbar-height;
+                    background: Theme.bg-base;
+                    Rectangle { height: 1px; y: 0px; background: Theme.border-subtle; }
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        padding-left: Theme.space-m;
+                        padding-right: Theme.space-m;
+                        spacing: Theme.space-l;
+                        alignment: end;
+                        for item[i] in root.status-items : StatusMenuItem {
+                            item: item;
+                            menu: root.status-menus[i];
+                            menu-width: 240px;
+                            menu-height: root.status-menu-heights[i];
+                            clicked => { root.status-action(item.id); }
+                            chosen(choice) => { root.status-chosen(item.id, choice); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

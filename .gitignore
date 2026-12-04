@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+#
+# Byte-compiled Python caches, build products and the model binary are never
+# part of the public repository.
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Bundled model binaries: downloaded and verified, never committed.
+assets/models/*.bin
+assets/models/*.gguf
+assets/models/*.safetensors
+assets/models/*.onnx
+assets/models/*.part
+
+# Packaging output
+/dist/
+/build/
+*.dmg
+*.exe
+*.msi
+*.app
+*.pkg
+*.zip
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Node (tooling only)
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# Python (scripts only)
+__pycache__/
+.venv/
+
+# Secrets: never committed, never in a fixture
+secret*
+# …but not the source files named after them (vendor/munrel-account-core/src/secrets.rs).
+!*.rs
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Generated licence artifact: regenerated per release
+THIRD_PARTY_LICENSES.txt

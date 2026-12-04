@@ -1,0 +1,422 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Capture menus (record type, versions, run, more): the menus, their triggers and the in-window layer that
+// shows one of them. No PopupWindow (it swallows every input of the window).
+// Rule: a trigger only reports where it sits (open-menu); the page draws the
+// open menu last, in a MenuLayer, and acts on the ids the rows report.
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Icons } from "../../munrel/tokens/icons.slint";
+import { Icon } from "../../munrel/atoms/icon.slint";
+import { Label, RowLabel, Small, Mono, Hint } from "../../munrel/atoms/text.slint";
+import { ItemSurface } from "../../munrel/atoms/item-surface.slint";
+import { RowLayout, VCenter } from "../../munrel/atoms/layout.slint";
+import { SmallButton } from "../../munrel/atoms/small-button.slint";
+import { IconButton } from "../../munrel/atoms/icon-button.slint";
+import { Spinner } from "../../munrel/atoms/spinner.slint";
+import { Menu, MenuLabel, MenuSeparator } from "../../munrel/molecules/menu.slint";
+import { PickerAnchor, PickerOption } from "../../munrel/molecules/picker.slint";
+import { RetentionData } from "../../settings/retention-data.slint";
+import { CaptureColors, CaptureVersion, CaptureBackend } from "model.slint";
+import { Dot } from "parts.slint";
+
+// One capture menu row: optional icon or colour dot, the 12px label (with an
+// optional second line), a mono hint on the right (« .md », « horodaté », « ⌘⇧C »),
+// and a check on the shown entry.
+export component CaptureMenuRow inherits ItemSurface {
+    in property <string> icon;
+    // A colour dot instead of an icon (type menu).
+    in property <bool> has-dot;
+    in property <color> dot;
+    in property <string> text;
+    in property <string> sub;
+    in property <string> hint;
+    in property <bool> danger;
+    in property <bool> checked;
+    // A run in flight: a spinner instead of the icon.
+    in property <bool> busy;
+    // A trailing ✕ (« Supprimer « X » ») for what the user added.
+    in property <bool> removable;
+    in property <string> remove-label;
+    // false: the row takes no room (filtered rows of a repeated list).
+    in property <bool> shown: true;
+    callback remove();
+    // `enabled`, `clicked()` come from ItemSurface.
+
+    visible: root.shown;
+    height: !root.shown ? 0px : root.sub != "" ? 40px : Theme.item-height;
+    border-radius: Theme.radius-small;
+    focusable: false;
+    selected-background: Theme.bg-hover;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checked;
+    accessible-checked: root.checked;
+
+    RowLayout {
+        inset: Theme.space-s;
+        spacing: Theme.space-s;
+        if root.has-dot : VCenter { Dot { tone: root.dot; } }
+        if root.busy : VCenter { Spinner { size: 14px; } }
+        if root.icon != "" && !root.busy : Icon {
+            d: root.icon;
+            size: 14px;
+            color: root.danger ? Theme.error : Theme.text-secondary;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+            RowLabel {
+                text: root.text;
+                color: root.danger ? Theme.error : Theme.text-primary;
+                font-size: Theme.font-small;
+            }
+            if root.sub != "" : Small { text: root.sub; overflow: elide; }
+        }
+        if root.hint != "" : Mono { text: root.hint; color: Theme.text-disabled; vertical-alignment: center; }
+        if root.checked : Icon { d: Icons.check; size: 14px; color: Theme.accent; }
+        if root.removable : VCenter {
+            IconButton {
+                icon: Icons.close;
+                icon-size: 13px;
+                size: 22px;
+                label: root.remove-label;
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}
+
+// The open-menu layer: covers the page, a click outside the menu or Escape
+// dismisses it (dropdowns are modal: the outside click goes nowhere).
+// The page shows it with `if`, last, and places the menu inside with x/y.
+export component MenuLayer inherits Rectangle {
+    callback dismiss();
+    TouchArea { clicked => { root.dismiss(); } }
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    init => { keys.focus(); }
+    @children
+}
+
+// The versions list (VersionSplitButton menu): « Revenir à « X » » when the user
+// has been elsewhere, then « VERSIONS GÉNÉRÉES » (run outputs, removable) and
+// « TRANSCRIPTIONS » (the Original), each row with its hint; the shown one checked.
+export component VersionsMenu inherits Menu {
+    in property <[CaptureVersion]> versions;
+    in property <int> active;
+    // The version one click on the main part goes back to (-1: none).
+    in property <int> previous: -1;
+    in property <int> generated;
+    callback picked(int /* index */);
+    callback back();
+    callback remove(int /* index */);
+    // « Relancer » the version on screen (a preset / workflow step).
+    callback rerun();
+    // Demo versions (no `step` flag) stay removable.
+    in property <bool> real;
+    width: 320px;
+
+    if root.previous >= 0 : CaptureMenuRow {
+        icon: Icons.undo;
+        text: @tr("Revenir à « {} »", root.versions[root.previous].label);
+        clicked => { root.back(); }
+    }
+    if root.previous >= 0 : MenuSeparator { }
+    if root.generated > 0 : MenuLabel { text: @tr("VERSIONS GÉNÉRÉES"); }
+    for v[i] in root.versions : CaptureMenuRow {
+        shown: v.kind != "raw";
+        icon: Icons.sparkles;
+        busy: v.pending;
+        enabled: !v.pending;
+        text: v.label;
+        sub: v.pending ? @tr("En cours de génération…") : @tr("Généré par le preset « {} »", v.label);
+        checked: i == root.active;
+        removable: !v.pending && (v.step || !root.real);
+        remove-label: @tr("Supprimer « {} »", v.label);
+        clicked => { root.picked(i); }
+        remove => { root.remove(i); }
+    }
+    if root.active >= 0 && root.active < root.versions.length && root.versions[root.active].kind != "raw"
+        && (root.versions[root.active].step || !root.real) : CaptureMenuRow {
+        icon: Icons.refresh;
+        text: @tr("Relancer « {} »", root.versions[root.active].label);
+        clicked => { root.rerun(); }
+    }
+    MenuLabel { text: @tr("TRANSCRIPTIONS"); }
+    for v[i] in root.versions : CaptureMenuRow {
+        shown: v.kind == "raw";
+        icon: Icons.audio-lines;
+        text: v.label;
+        sub: @tr("Sortie directe du modèle vocal, sans correction");
+        checked: i == root.active;
+        clicked => { root.picked(i); }
+    }
+}
+
+// Under « Lancer »: transform with AI or ask for a suggestion; runs on the shown version.
+export component RunMenu inherits Menu {
+    in property <string> version-label: @tr("Original");
+    callback run(string /* "transform" | "suggest" */);
+    width: 300px;
+
+    CaptureMenuRow {
+        icon: Icons.sparkles;
+        text: @tr("Transformer avec l’IA…");
+        clicked => { root.run("transform"); }
+    }
+    MenuSeparator { }
+    CaptureMenuRow {
+        icon: Icons.sparkles;
+        text: @tr("Suggérer…");
+        clicked => { root.run("suggest"); }
+    }
+    MenuSeparator { }
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        padding-bottom: Theme.space-xxs;
+        Hint { text: @tr("S’exécute sur {} et ajoute une nouvelle version.", root.version-label); color: Theme.text-disabled; }
+    }
+}
+
+// Under « ⋯ »: re-transcribe (needs audio), send to Work, name speakers,
+// Copier / Exporter formats, delete. `meeting` adds the speaker row,
+// `timed` the timestamp and subtitle formats, `has-audio` the audio file.
+export component MoreMenu inherits Menu {
+    in property <bool> meeting;
+    in property <bool> timed;
+    in property <bool> has-audio;
+    // « À garder »: the record's lock (RetentionData).
+    in property <string> record-id;
+    in property <string> record-type;
+    property <bool> locked: RetentionData.is-locked(root.record-id, RetentionData.revision);
+    callback action(string /* id */);
+    width: 256px;
+
+    CaptureMenuRow {
+        icon: root.locked ? Icons.lock : Icons.unlock;
+        text: root.locked ? @tr("Ne plus garder") : @tr("Garder (jamais supprimé automatiquement)");
+        checked: root.locked;
+        clicked => {
+            RetentionData.action("lock", root.record-id + "|" + (root.locked ? "0" : "1") + "|" + root.record-type);
+            root.action("");
+        }
+    }
+    MenuSeparator { }
+
+    CaptureMenuRow {
+        icon: Icons.refresh;
+        text: @tr("Re-transcrire…");
+        enabled: root.has-audio;
+        clicked => { root.action("retranscribe"); }
+    }
+    if !CaptureBackend.standalone : CaptureMenuRow {
+        icon: Icons.folder;
+        text: @tr("Envoyer vers Work");
+        clicked => { root.action("send-to-work"); }
+    }
+    if root.meeting : CaptureMenuRow {
+        icon: Icons.users;
+        text: @tr("Nommer les intervenants…");
+        clicked => { root.action("name-speakers"); }
+    }
+    MenuSeparator { }
+    MenuLabel { text: @tr("EXPORTER"); }
+    CaptureMenuRow { text: "Markdown"; hint: ".md"; clicked => { root.action("export-md"); } }
+    CaptureMenuRow { text: @tr("Texte brut"); hint: ".txt"; clicked => { root.action("export-txt"); } }
+    if root.timed : CaptureMenuRow {
+        text: @tr("Sous-titres");
+        hint: ".srt";
+        clicked => { root.action("export-srt"); }
+    }
+    if root.has-audio : CaptureMenuRow {
+        text: @tr("Fichier audio");
+        hint: ".wav / .flac";
+        clicked => { root.action("export-audio"); }
+    }
+    MenuSeparator { }
+    CaptureMenuRow {
+        icon: Icons.trash;
+        text: @tr("Supprimer l’enregistrement");
+        danger: true;
+        clicked => { root.action("delete"); }
+    }
+}
+
+// Triggers report their window rectangle edges on click:
+// open-menu(left, bottom, right), all absolute (window coordinates).
+
+// The type pill of a record header (« ● Réunion »): 24px, bordered; unfolds the type
+// Picker (molecules/picker.slint) out of itself: the five types with their dot, under
+// « Type · définit la mise en page », each with « texte » / « horodaté ».
+export component TypePill inherits ItemSurface {
+    in property <string> type;
+    callback picked(string /* type */);
+    property <[string]> kinds: ["dictation", "interview", "meeting", "lecture", "note"];
+    height: 24px;
+    width: line.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    border-width: 1px;
+    border-color: anchor.is-open ? Theme.text-tertiary : Theme.border;
+    accessible-role: AccessibleRole.combobox;
+    accessible-label: @tr("Type · définit la mise en page");
+    accessible-value: CaptureColors.type-label(root.type);
+    accessible-expandable: true;
+    accessible-expanded: anchor.is-open;
+    clicked => { anchor.show(); }
+
+    // Hidden while the panel lies over the pill.
+    Rectangle {
+        opacity: anchor.covering ? 0 : 1;
+        line := HorizontalLayout {
+            padding-left: 7px;
+            padding-right: Theme.space-s;
+            spacing: Theme.gap-inline;
+            alignment: start;
+            VCenter { Dot { tone: CaptureColors.type-color(root.type); } }
+            Label { text: CaptureColors.type-label(root.type); vertical-alignment: center; }
+        }
+    }
+    anchor := PickerAnchor {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        options: [CaptureColors.type-label("dictation"), CaptureColors.type-label("interview"),
+            CaptureColors.type-label("meeting"), CaptureColors.type-label("lecture"), CaptureColors.type-label("note")];
+        icons: [Icons.dot, Icons.dot, Icons.dot, Icons.dot, Icons.dot];
+        tints: [CaptureColors.type-color("dictation"), CaptureColors.type-color("interview"),
+            CaptureColors.type-color("meeting"), CaptureColors.type-color("lecture"), CaptureColors.type-color("note")];
+        badges: [@tr("texte"), @tr("horodaté"), @tr("horodaté"), @tr("horodaté"), @tr("horodaté")];
+        groups: [@tr("Type · définit la mise en page"), @tr("Type · définit la mise en page"),
+            @tr("Type · définit la mise en page"), @tr("Type · définit la mise en page"), @tr("Type · définit la mise en page")];
+        current-index: root.type == "dictation" ? 0 : root.type == "interview" ? 1 : root.type == "meeting" ? 2
+            : root.type == "lecture" ? 3 : root.type == "note" ? 4 : -1;
+        // The label sits after the 7px inset, the 7px dot and the 6px gap.
+        label-x: 7px + 7px + Theme.gap-inline;
+        trigger-radius: root.height / 2;
+        panel-width: 240px;
+        picked-index(i) => { root.picked(root.kinds[i]); }
+    }
+}
+
+// « ∿ Original | 1 version ▾ »: the version on screen, then the versions menu
+// trigger. The main part is disabled until the user has been elsewhere; then it
+// shows ↶ and one click goes back (VersionSplitButton).
+export component VersionSplit inherits Rectangle {
+    in property <string> label: @tr("Original");
+    // "raw" | "preset": the icon of the version on screen.
+    in property <string> kind: "raw";
+    // The version a click on the main part goes back to ("": none).
+    in property <string> previous-label;
+    in property <int> count: 1;
+    in property <bool> open;
+    callback back();
+    callback open-menu(length /* left */, length /* bottom */, length /* right */);
+    horizontal-stretch: 0;
+    width: row.preferred-width;
+    height: Theme.control-height;
+
+    row := HorizontalLayout {
+        spacing: 0px;
+        // Disabled (dimmed) while there is nothing to go back to.
+        SmallButton {
+            join: "left";
+            icon: root.kind == "raw" ? Icons.audio-lines : Icons.sparkles;
+            text: root.label;
+            trailing-icon: root.previous-label != "" ? Icons.undo : "";
+            enabled: root.previous-label != "";
+            accessible-label: root.previous-label != "" ? @tr("Revenir à « {} »", root.previous-label) : @tr("Version affichée");
+            clicked => { root.back(); }
+        }
+        count := SmallButton {
+            join: "right";
+            text: @tr("{n} version" | "{n} versions" % root.count);
+            trailing-icon: root.open ? Icons.chevron-up : Icons.chevron;
+            selected: root.open;
+            accessible-label: @tr("Choisir une version, {} disponibles", root.count);
+            clicked => {
+                root.open-menu(self.absolute-position.x, self.absolute-position.y + self.height, self.absolute-position.x + self.width);
+            }
+        }
+    }
+}
+
+// « ⚡ Lancer ▾ » (▴ while its menu is open).
+export component RunButton inherits SmallButton {
+    in property <bool> open;
+    callback open-menu(length /* left */, length /* bottom */, length /* right */);
+    icon: Icons.zap;
+    text: @tr("Lancer");
+    trailing-icon: root.open ? Icons.chevron-up : Icons.chevron;
+    selected: root.open;
+    clicked => {
+        root.open-menu(self.absolute-position.x, self.absolute-position.y + self.height, self.absolute-position.x + self.width);
+    }
+}
+
+// « ⋯ » of the action bar.
+export component MoreButton inherits IconButton {
+    in property <bool> open;
+    callback open-menu(length /* left */, length /* bottom */, length /* right */);
+    icon: Icons.more;
+    label: @tr("Plus d’actions");
+    size: Theme.control-height;
+    active: root.open;
+    clicked => {
+        root.open-menu(self.absolute-position.x, self.absolute-position.y + self.height, self.absolute-position.x + self.width);
+    }
+}
+
+// « ⚡ Appliquer ▾ »: every preset and workflow (CaptureBackend.run-options), searchable,
+// grouped; the picked one runs on the version on screen and adds a new version.
+export component ApplyPicker inherits ItemSurface {
+    in property <[PickerOption]> items;
+    callback picked(string /* candidate id */);
+    height: Theme.control-height;
+    width: line.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-control;
+    background: anchor.is-open ? Theme.bg-active : self.hovered ? Theme.bg-hover : transparent;
+    accessible-role: AccessibleRole.combobox;
+    accessible-label: @tr("Appliquer un preset ou un workflow");
+    accessible-expandable: true;
+    accessible-expanded: anchor.is-open;
+    clicked => { anchor.show(); }
+    Rectangle {
+        opacity: anchor.covering ? 0 : 1;
+        line := HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            spacing: Theme.gap-inline;
+            VCenter { Icon { d: Icons.zap; size: 14px; color: Theme.text-secondary; } }
+            Label { text: @tr("Appliquer"); vertical-alignment: center; }
+            VCenter { Icon { d: anchor.is-open ? Icons.chevron-up : Icons.chevron; size: 12px; color: Theme.text-tertiary; } }
+        }
+    }
+    anchor := PickerAnchor {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        items: root.items;
+        searchable: true;
+        current-index: -1;
+        search-placeholder: @tr("Rechercher un preset ou un workflow");
+        empty-text: @tr("Aucun preset ni workflow");
+        trigger-radius: Theme.radius-control;
+        panel-width: 340px;
+        picked-index(i) => { root.picked(root.items[i].id); }
+    }
+}

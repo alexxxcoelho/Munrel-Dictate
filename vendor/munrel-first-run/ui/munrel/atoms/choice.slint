@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Shared frame of Checkbox, Radio and Switch: a mark (children) + optional
+// Body label, 20 px tall, whole row clickable, Space activates. ChoiceMark is
+// the 16 px box / circle with its focus halo. Not in the barrel.
+import { Theme } from "../tokens/theme.slint";
+import { Pressable } from "pressable.slint";
+import { FocusHalo } from "focus-halo.slint";
+import { Body } from "text.slint";
+import { RowLayout, VCenter } from "layout.slint";
+
+export component ChoiceControl inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <length> gap: Theme.space-s;
+    out property <bool> focused: press.has-focus;
+    callback activated();
+
+    horizontal-stretch: 0;
+    height: 20px;
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-label: root.text;
+
+    press := Pressable {
+        enabled: root.enabled;
+        enter-activates: false;
+        activated => { root.activated(); }
+    }
+    RowLayout {
+        spacing: root.gap;
+        alignment: start;
+        VCenter {
+            @children
+        }
+        if root.text != "" : Body {
+            text: root.text;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component ChoiceMark inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> focused;
+    width: 16px;
+    height: 16px;
+    background: root.checked ? Theme.accent : Theme.bg-control;
+    border-width: 1px;
+    border-color: root.checked ? Theme.accent : Theme.border;
+    animate background { duration: 100ms; }
+    FocusHalo {
+        shown: root.focused;
+        target-width: root.width;
+        target-height: root.height;
+        target-radius: root.border-radius;
+    }
+    @children
+}

@@ -1,0 +1,1721 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_US\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Annuler"
+msgstr "Cancel"
+
+msgid "Retour"
+msgstr "Back"
+
+msgid "Continuer"
+msgstr "Continue"
+
+msgid "Langue"
+msgstr "Language"
+
+msgid "Réessayer"
+msgstr "Retry"
+
+msgid "Passer"
+msgstr "Skip"
+
+msgid "Aucun résultat"
+msgstr "No results"
+
+msgid "Afficher"
+msgstr "Show"
+
+msgid "Chargement…"
+msgstr "Loading…"
+
+msgid "Arrêter"
+msgstr "Stop"
+
+msgid "Rechercher"
+msgstr "Search"
+
+msgid "Fermer"
+msgstr "Close"
+
+msgid "Autorisé"
+msgstr "Allowed"
+
+msgid "Recherche…"
+msgstr "Searching…"
+
+msgid "Masquer"
+msgstr "Hide"
+
+msgid "Recommandé"
+msgstr "Recommended"
+
+msgid "Par défaut"
+msgstr "Default"
+
+msgid "Raccourci de dictée"
+msgstr "Dictation shortcut"
+
+msgid "Réduire"
+msgstr "Minimize"
+
+msgid "Langue de l’interface"
+msgstr "Interface language"
+
+msgid "Langue de transcription"
+msgstr "Transcription language"
+
+msgid "Appuyez sur une touche ou une combinaison…"
+msgstr "Press a key or a combination…"
+
+msgid "Cliquez pour le modifier, ou gardez celui par défaut."
+msgstr "Click to change it, or keep the default."
+
+msgid "Microphone"
+msgstr "Microphone"
+
+msgid "Enregistrer votre voix quand vous commencez à dicter."
+msgstr "Record your voice when you start dictating."
+
+msgid "En attente"
+msgstr "Queued"
+
+msgid "Rouvrir"
+msgstr "Reopen"
+
+msgid "Autoriser l’accès"
+msgstr "Allow access"
+
+msgid "Trousseau"
+msgstr "Keychain"
+
+msgid "Stocker votre clé de chiffrement en sécurité"
+msgstr "Store your encryption key securely"
+
+msgid "Vérifier à nouveau les autorisations"
+msgstr "Check permissions again"
+
+msgid "Accessibilité"
+msgstr "Accessibility"
+
+msgid "Activer les raccourcis globaux et le collage de texte pour les snippets"
+msgstr "Enable global hotkeys and text pasting for snippets"
+
+msgid "Vérification…"
+msgstr "Checking…"
+
+msgid "Ouvrez la liste Accessibilité sous Confidentialité et sécurité dans les Réglages Système (Préférences Système sur les anciennes versions de macOS). Munrel apparaît en bas de la liste — activez-le. S’il n’y figure pas encore, ajoutez-le d’abord avec le bouton + (ou glissez l’app dans la liste)."
+msgstr "Open the Accessibility list under Privacy & Security in System Settings (System Preferences on older versions of macOS). Munrel appears at the bottom of the list — turn it on. If it isn’t there yet, add it first with the + button (or drag the app into the list)."
+
+msgid "Ouvrir les réglages d’Accessibilité"
+msgstr "Open Accessibility settings"
+
+msgid "Relancer la vérification"
+msgstr "Check again"
+
+msgid "En attente du changement — l’étape avance d’elle-même une fois l’autorisation accordée."
+msgstr "Waiting for the change — this step advances on its own once permission is granted."
+
+msgid "Sortie audio"
+msgstr "Audio output"
+
+msgid "Tester le micro"
+msgstr "Test microphone"
+
+msgid "Écouter"
+msgstr "Listen"
+
+msgid "Télécharger {} ({})"
+msgstr "Download {} ({})"
+
+msgid "Téléchargement"
+msgstr "Downloading"
+
+msgid "✓ {} prêt"
+msgstr "✓ {} ready"
+
+msgid "Le modèle doit être entièrement téléchargé avant de pouvoir continuer."
+msgstr "The model must be fully downloaded before you can continue."
+
+msgid "Le nettoyage est facultatif. Vous pouvez continuer maintenant et ajouter des langues plus tard dans les Réglages."
+msgstr "Cleanup is optional. You can continue now and add languages later in Settings."
+
+msgid "Lire la fenêtre active"
+msgstr "Read the active window"
+
+msgid "Utilise ce qui est à l'écran au début de la dictée pour bien orthographier noms et termes."
+msgstr "Use what is on screen when dictation starts to get names and terms right."
+
+msgid "Copie automatique"
+msgstr "Auto-copy to clipboard"
+
+msgid "Copier automatiquement les transcriptions"
+msgstr "Copy transcriptions automatically"
+
+msgid "Collage automatique"
+msgstr "Auto-paste"
+
+msgid "Coller automatiquement apres la copie"
+msgstr "Automatically paste transcription after copying"
+
+msgid "Lit tout l'arbre d'accessibilité de la fenêtre où la dictée commence. Rien ne quitte votre machine."
+msgstr "Reads the full accessibility tree of the window where dictation starts. Nothing leaves your machine."
+
+msgid "Rien n'est lu — pas même le nom de l'application."
+msgstr "Nothing is read — not even the app name."
+
+msgid "« Ouvre Figma et regarde la spec Aurora avec Marie. » — Munrel capte les détails à l'écran, comme le nom du projet et celui d'une collègue."
+msgstr "“Open Figma and check the Aurora spec with Marie.” — it picks up on-screen detail, like the project name and a teammate’s name."
+
+msgid "« Ouvre Figma et regarde la spec aurora. » — une supposition générique, rien à l'écran n'a servi à la vérifier."
+msgstr "“Open Figma and check the aurora spec.” — a generic guess, nothing on screen was used to verify it."
+
+msgid "Accessibilité : autorisée."
+msgstr "Accessibility: allowed."
+
+msgid "Accessibilité : requise avant de pouvoir activer le contexte."
+msgstr "Accessibility: required before context can be turned on."
+
+msgid "Activer le retour vocal"
+msgstr "Turn on voice feedback"
+
+msgid "Lire à voix haute les résultats de workflow éligibles avec une voix locale."
+msgstr "Read eligible workflow results aloud with a local voice."
+
+msgid "Choisissez un pack de langue Kyutai Pocket TTS pour utiliser ses voix hors ligne."
+msgstr "Choose a Kyutai Pocket TTS language pack to use its voices offline."
+
+msgid "La synthèse vocale est générée sur cet appareil."
+msgstr "Speech is generated on this device."
+
+msgid "Choisis le modèle qui répond et règle les décisions intelligentes."
+msgstr "Choose the model that answers, and keep Smart Decisions in check."
+
+msgid "Aucun modele disponible"
+msgstr "No models available"
+
+msgid "Acceptez-vous de contribuer à l'amélioration de Munrel en partageant des statistiques d'usage anonymes ? Nous ne collectons jamais l'audio, les transcriptions ni le contenu personnel."
+msgstr "Help improve Munrel by sharing anonymous usage analytics? We never collect audio, transcriptions, or personal content."
+
+msgid "Oui, envoyer des statistiques anonymes"
+msgstr "Yes, send anonymous analytics"
+
+msgid "Non, ne rien envoyer"
+msgstr "No, don't send anything"
+
+msgid "Votre raccourci de dictée"
+msgstr "Your dictation shortcut"
+
+msgid "Automatique"
+msgstr "Automatic"
+
+msgid "CPU seulement"
+msgstr "CPU only"
+
+msgid "Par défaut du système"
+msgstr "System default"
+
+msgid "Se connecter"
+msgstr "Sign in"
+
+msgid "Autorisations"
+msgstr "Permissions"
+
+msgid "Synthèse vocale"
+msgstr "Text-to-Speech"
+
+msgid "Lecture"
+msgstr "Reading"
+
+msgid "Sign in to Munrel"
+msgstr "Sign in to Munrel"
+
+msgid "Connexion en cours..."
+msgstr "Signing in..."
+
+msgid "Votre assistant de travail personnel"
+msgstr "Your personal work assistant"
+
+msgid "Bon retour."
+msgstr "Welcome back."
+
+msgid "Vos idées, au travail."
+msgstr "Your ideas, put to work."
+
+msgid "Parlez librement."
+msgstr "Speak freely."
+
+msgid "Munrel transforme"
+msgstr "Munrel turns"
+
+msgid "votre voix en texte, en"
+msgstr "your voice into text, into"
+
+msgid "notes et en actions."
+msgstr "notes and into actions."
+
+msgid "Connexion à Munrel"
+msgstr "Sign in to Munrel"
+
+msgid "Adresse e-mail"
+msgstr "E-mail address"
+
+msgid "votre@email.com"
+msgstr "your@email.com"
+
+msgid "Mot de passe"
+msgstr "Password"
+
+msgid "Entrez votre mot de passe"
+msgstr "Enter your password"
+
+msgid "ou continuer avec"
+msgstr "or continue with"
+
+msgid "Se connecter avec Apple"
+msgstr "Sign in with Apple"
+
+msgid "Vous n'avez pas de compte ?"
+msgstr "Don't have an account?"
+
+msgid "Creer un compte"
+msgstr "Create account"
+
+msgid "Détecter automatiquement"
+msgstr "Detect automatically"
+
+msgid "Bienvenue sur Munrel"
+msgstr "Welcome to Munrel"
+
+msgid "Transcription vocale"
+msgstr "Voice transcription"
+
+msgid "qui respecte votre vie"
+msgstr "that respects your life"
+
+msgid "privee"
+msgstr "private"
+
+msgid "Commençons par"
+msgstr "Let’s start with"
+
+msgid "votre langue."
+msgstr "your language."
+
+msgid "Bienvenue"
+msgstr "Welcome"
+
+msgid "Votre raccourci"
+msgstr "Your shortcut"
+
+msgid "Maintenez votre"
+msgstr "Hold your"
+
+msgid "raccourci, parlez, puis"
+msgstr "shortcut, speak, then"
+
+msgid "relâchez. Vos mots"
+msgstr "release. Your words"
+
+msgid "deviennent du texte."
+msgstr "become text."
+
+msgid "Donnez à Munrel les"
+msgstr "Give Munrel the"
+
+msgid "accès nécessaires pour"
+msgstr "access it needs to"
+
+msgid "capter votre voix et"
+msgstr "capture your voice and"
+
+msgid "insérer votre texte."
+msgstr "insert your text."
+
+msgid "Encore une permission :"
+msgstr "One more permission:"
+
+msgid "l’Accessibilité permet à"
+msgstr "Accessibility lets"
+
+msgid "Munrel de dicter dans"
+msgstr "Munrel dictate into"
+
+msgid "toute app et de piloter"
+msgstr "any app and control"
+
+msgid "le clavier pour vous."
+msgstr "the keyboard for you."
+
+msgid "Vérifiez votre micro"
+msgstr "Check your microphone"
+
+msgid "Dites quelques mots et"
+msgstr "Say a few words and"
+
+msgid "vérifiez que le niveau"
+msgstr "check that the level"
+
+msgid "sonore réagit."
+msgstr "meter reacts."
+
+msgid "Votre modèle de transcription"
+msgstr "Your transcription model"
+
+msgid "Choisissez le modèle"
+msgstr "Choose the model"
+
+msgid "qui transforme votre"
+msgstr "that turns your"
+
+msgid "voix en texte."
+msgstr "voice into text."
+
+msgid "Choisissez les langues de nettoyage"
+msgstr "Choose cleanup languages"
+
+msgid "Téléchargez des langues"
+msgstr "Download languages"
+
+msgid "pour le nettoyage local"
+msgstr "for local cleanup"
+
+msgid "des transcriptions. Cette"
+msgstr "of transcriptions. This"
+
+msgid "étape est facultative :"
+msgstr "step is optional:"
+
+msgid "vous pouvez aussi le"
+msgstr "you can also do it"
+
+msgid "faire plus tard dans les"
+msgstr "later in"
+
+msgid "Réglages."
+msgstr "Settings."
+
+msgid "Contexte de transcription"
+msgstr "Transcription context"
+
+msgid "Ajoutez seulement le"
+msgstr "Add only the"
+
+msgid "contexte et les"
+msgstr "context and"
+
+msgid "automatismes voulus."
+msgstr "automations you want."
+
+msgid "Langue de nettoyage"
+msgstr "Cleanup language"
+
+msgid "Réglages de synthèse"
+msgstr "Speech settings"
+
+msgid "vocale native pour"
+msgstr "native speech for"
+
+msgid "Munrel et Reader"
+msgstr "Munrel and Reader"
+
+msgid "Personnalisation"
+msgstr "Personalization"
+
+msgid "IA"
+msgstr "AI"
+
+msgid "Choisis le modèle qui"
+msgstr "Choose the model that"
+
+msgid "répond et règle les"
+msgstr "answers and set"
+
+msgid "décisions intelligentes."
+msgstr "smart decisions."
+
+msgid "Statistiques"
+msgstr "Statistics"
+
+msgid "Acceptez-vous de"
+msgstr "Do you agree to"
+
+msgid "contribuer à"
+msgstr "help improve"
+
+msgid "l'amélioration de Munrel"
+msgstr "Munrel by sharing"
+
+msgid "en partageant des"
+msgstr "anonymous"
+
+msgid "statistiques d'usage"
+msgstr "usage statistics?"
+
+msgid "anonymes ? Nous ne"
+msgstr "We never"
+
+msgid "collectons jamais"
+msgstr "collect"
+
+msgid "l'audio, les"
+msgstr "audio,"
+
+msgid "transcriptions ni le"
+msgstr "transcripts or"
+
+msgid "contenu personnel."
+msgstr "personal content."
+
+msgid "IA et workflows"
+msgstr "AI and workflows"
+
+msgid "C’est prêt"
+msgstr "You’re ready"
+
+msgid "Gardez votre raccourci"
+msgstr "Keep your shortcut"
+
+msgid "sous la main."
+msgstr "close at hand."
+
+msgid "Commencez par la voix,"
+msgstr "Start with your voice,"
+
+msgid "la suite viendra."
+msgstr "the rest will follow."
+
+msgid "L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel."
+msgstr "Microphone access is required to continue. Click “Allow access”, turn on Munrel, then press “Check permissions again”. If it stays “Waiting”, quit and reopen Munrel."
+
+msgid "Téléchargez {} pour continuer."
+msgstr "Download {} to continue."
+
+msgid "L’accès au Microphone est requis pour terminer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel."
+msgstr "Microphone access is required to finish. Click “Allow access”, turn on Munrel, then press “Check permissions again”. If it stays “Waiting”, quit and reopen Munrel."
+
+msgid "Téléchargez {} pour terminer."
+msgstr "Download {} to finish."
+
+msgid "Welcome to Munrel"
+msgstr "Welcome to Munrel"
+
+msgid "Vos idées."
+msgstr "Your ideas."
+
+msgid "Mises en œuvre."
+msgstr "Put to work."
+
+msgid "Commencer avec Munrel"
+msgstr "Start using Munrel"
+
+msgid "Délai d’autorisation dépassé. Réessayez."
+msgstr "Authorization timed out. Try again."
+
+msgid "Impossible d’ouvrir le navigateur : {}"
+msgstr "Unable to open the browser: {}"
+
+msgid "Fournisseur de connexion inconnu."
+msgstr "Unknown sign-in provider."
+
+msgid "Raccourci refusé : {}"
+msgstr "Shortcut refused: {}"
+
+msgid "Réglage non enregistré ({}) : {}"
+msgstr "Setting not saved ({}): {}"
+
+msgid "Réglages Système non ouverts : {}"
+msgstr "Couldn’t open System Settings: {}"
+
+msgid "Serveur injoignable : {}"
+msgstr "Server unreachable: {}"
+
+msgid "{n} nouveauté — afficher"
+msgid_plural "{n} nouveautés — afficher"
+msgstr[0] "{n} new item — show"
+msgstr[1] "{n} new items — show"
+
+msgid "Masquer les conversations"
+msgstr "Hide conversations"
+
+msgid "Afficher les conversations"
+msgstr "Show conversations"
+
+msgid "Copié"
+msgstr "Copied"
+
+msgid "Copier"
+msgstr "Copy"
+
+msgid "Masquer le détail"
+msgstr "Hide details"
+
+msgid "Afficher le détail"
+msgstr "Show details"
+
+msgid "Message vocal"
+msgstr "Voice message"
+
+msgid "Mettre en pause"
+msgstr "Pause"
+
+msgid "Lire le message vocal"
+msgstr "Play voice message"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Vitesse de lecture {}×, appuyer pour changer"
+msgstr "Playback speed {}×, press to change"
+
+msgid "Dicter"
+msgstr "Dictate"
+
+msgid "Enregistrement"
+msgstr "Recording"
+
+msgid "Terminer"
+msgstr "Finish"
+
+msgid "Transcription"
+msgstr "Transcription"
+
+msgid "Scribe"
+msgstr "Scribe"
+
+msgid "Aucune voix détectée"
+msgstr "No voice detected"
+
+msgid "Dictée annulée"
+msgstr "Dictation cancelled"
+
+msgid "Afficher les dernières dictées"
+msgstr "Show recent dictations"
+
+msgid "Masquer les dernières dictées"
+msgstr "Hide recent dictations"
+
+msgid "En cours"
+msgstr "In progress"
+
+msgid "Attend votre réponse"
+msgstr "Waiting for your reply"
+
+msgid "Terminée"
+msgstr "Done"
+
+msgid "Munrel n'a pas pu répondre cette fois."
+msgstr "Munrel couldn't answer this time."
+
+msgid "Cette semaine"
+msgstr "This week"
+
+msgid "Importer des fichiers"
+msgstr "Import files"
+
+msgid "Déposez des fichiers audio ou vidéo"
+msgstr "Drop audio or video files"
+
+msgid "MP3, M4A, WAV, FLAC, OGG, MP4, MOV · jusqu'à 4 h"
+msgstr "MP3, M4A, WAV, FLAC, OGG, MP4, MOV · up to 4 h"
+
+msgid "Choisir des fichiers…"
+msgstr "Choose files…"
+
+msgid "Options"
+msgstr "Options"
+
+msgid "Ouvrir"
+msgstr "Open"
+
+msgid "Exporter .md"
+msgstr "Export .md"
+
+msgid "Collé dans {}"
+msgstr "Pasted into {}"
+
+msgid "Collé"
+msgstr "Pasted"
+
+msgid "Version brute"
+msgstr "Raw version"
+
+msgid "mots par minute"
+msgstr "words per minute"
+
+msgid "du relâchement au collage"
+msgstr "from release to paste"
+
+msgid "Lundi"
+msgstr "Monday"
+
+msgid "dimanche"
+msgstr "Sunday"
+
+msgid "{0} {1} {2} – {3} {4} {5}"
+msgstr "{0}, {2} {1} – {3}, {5} {4}"
+
+msgid "janvier"
+msgstr "January"
+
+msgid "février"
+msgstr "February"
+
+msgid "mars"
+msgstr "March"
+
+msgid "avril"
+msgstr "April"
+
+msgid "mai"
+msgstr "May"
+
+msgid "juin"
+msgstr "June"
+
+msgid "juillet"
+msgstr "July"
+
+msgid "août"
+msgstr "August"
+
+msgid "septembre"
+msgstr "September"
+
+msgid "octobre"
+msgstr "October"
+
+msgid "novembre"
+msgstr "November"
+
+msgid "décembre"
+msgstr "December"
+
+msgid "{n} mot"
+msgid_plural "{n} mots"
+msgstr[0] "{n} word"
+msgstr[1] "{n} words"
+
+msgid "mot dicté"
+msgid_plural "mots dictés"
+msgstr[0] "word dictated"
+msgstr[1] "words dictated"
+
+msgid "dictée"
+msgid_plural "dictées"
+msgstr[0] "dictation"
+msgstr[1] "dictations"
+
+msgid "Réunion"
+msgstr "Meeting"
+
+msgid "toutes"
+msgstr "all"
+
+msgid "Supprimer après {}"
+msgstr "Delete after {}"
+
+msgid "3 mois"
+msgstr "3 months"
+
+msgid "Dictée"
+msgstr "Dictation"
+
+msgid "moins de {}"
+msgstr "under {}"
+
+msgid "Ne pas enregistrer"
+msgstr "Don't save"
+
+msgid "1 heure"
+msgstr "1 hour"
+
+msgid "1 jour"
+msgstr "1 day"
+
+msgid "1 mois"
+msgstr "1 month"
+
+msgid "Capture d'écran Remember"
+msgstr "Remember screenshot"
+
+msgid "1 semaine"
+msgstr "1 week"
+
+msgid "Import"
+msgstr "Import"
+
+msgid "Supprimer après…"
+msgstr "Delete after…"
+
+msgid "Conserver"
+msgstr "Keep"
+
+msgid "heures"
+msgstr "hours"
+
+msgid "jours"
+msgstr "days"
+
+msgid "semaines"
+msgstr "weeks"
+
+msgid "mois"
+msgstr "months"
+
+msgid "Choisissez une capture dans la colonne de gauche, ou importez un fichier."
+msgstr "Pick a capture on the left, or import a file."
+
+msgid "No captures yet"
+msgstr "No captures yet"
+
+msgid "Importer un fichier"
+msgstr "Import a file"
+
+msgid "Capture"
+msgstr "Capture"
+
+msgid "Entretien"
+msgstr "Interview"
+
+msgid "Cours"
+msgstr "Lecture"
+
+msgid "Notes de réunion"
+msgstr "Meeting notes"
+
+msgid "Revenir à « {} »"
+msgstr "Revert to “{}”"
+
+msgid "VERSIONS GÉNÉRÉES"
+msgstr "GENERATED VERSIONS"
+
+msgid "En cours de génération…"
+msgstr "Being generated…"
+
+msgid "Généré par le preset « {} »"
+msgstr "Generated by the “{}” preset"
+
+msgid "Supprimer « {} »"
+msgstr "Delete “{}”"
+
+msgid "Relancer « {} »"
+msgstr ""
+
+msgid "TRANSCRIPTIONS"
+msgstr "TRANSCRIPTIONS"
+
+msgid "Sortie directe du modèle vocal, sans correction"
+msgstr "Direct output of the speech model, uncorrected"
+
+msgid "Original"
+msgstr "Original"
+
+msgid "Transformer avec l’IA…"
+msgstr "Transform with AI…"
+
+msgid "Suggérer…"
+msgstr "Suggest…"
+
+msgid "S’exécute sur {} et ajoute une nouvelle version."
+msgstr "Runs on {} and adds a new version."
+
+msgid "Ne plus garder"
+msgstr ""
+
+msgid "Garder (jamais supprimé automatiquement)"
+msgstr ""
+
+msgid "Re-transcrire…"
+msgstr "Re-transcribe…"
+
+msgid "Envoyer vers Work"
+msgstr "Send to Work"
+
+msgid "Nommer les intervenants…"
+msgstr "Name the speakers…"
+
+msgid "EXPORTER"
+msgstr "EXPORT"
+
+msgid "Texte brut"
+msgstr "Plain text"
+
+msgid "Sous-titres"
+msgstr "Subtitles"
+
+msgid "Fichier audio"
+msgstr "Audio file"
+
+msgid "Enregistrer dans le Workspace…"
+msgstr "Save to Workspace…"
+
+msgid "Supprimer l’enregistrement"
+msgstr "Delete recording"
+
+msgid "Type · définit la mise en page"
+msgstr "Type · sets the layout"
+
+msgid "texte"
+msgstr "prose"
+
+msgid "horodaté"
+msgstr "timed"
+
+msgid "Version affichée"
+msgstr "Version on screen"
+
+msgid "{n} version"
+msgid_plural "{n} versions"
+msgstr[0] "{n} version"
+msgstr[1] "{n} versions"
+
+msgid "Choisir une version, {} disponibles"
+msgstr "Choose a version, {} available"
+
+msgid "Lancer"
+msgstr "Run"
+
+msgid "Plus d’actions"
+msgstr "More actions"
+
+msgid "Appliquer un preset ou un workflow"
+msgstr ""
+
+msgid "Appliquer"
+msgstr "Apply"
+
+msgid "Rechercher un preset ou un workflow"
+msgstr ""
+
+msgid "Aucun preset ni workflow"
+msgstr ""
+
+msgid "Corriger le mot"
+msgstr "Correct the word"
+
+msgid "Transcription de la réunion"
+msgstr "Meeting transcript"
+
+msgid "{n} tour de parole"
+msgid_plural "{n} tours de parole"
+msgstr[0] "{n} speaking turn"
+msgstr[1] "{n} speaking turns"
+
+msgid "Les intervenants sont estimés pendant la réunion, puis confirmés à la fin."
+msgstr "Speakers are estimated during the meeting, then confirmed at the end."
+
+msgid "{} · {} %"
+msgstr "{} · {}%"
+
+msgid "Actions sur la sélection"
+msgstr "Selection actions"
+
+msgid "Envoyer à l’Assistant"
+msgstr "Send to Assistant"
+
+msgid "Corriger"
+msgstr "Correct"
+
+msgid "Corriger un mot"
+msgstr "Fix a word"
+
+msgid "Seulement ici"
+msgstr "Only here"
+
+msgid "Partout dans ce document · {}"
+msgstr "Everywhere in this document · {}"
+
+msgid "Partout dans ce document"
+msgstr "Everywhere in this document"
+
+msgid "Toujours corriger dans les prochains enregistrements"
+msgstr "Always correct this in future recordings"
+
+msgid "Ajoute « {} » → « {} » à votre dictionnaire."
+msgstr "Adds “{}” → “{}” to your dictionary."
+
+msgid "Appliquer ↵"
+msgstr "Apply ↵"
+
+msgid "À garder : jamais supprimé automatiquement"
+msgstr "Kept: never deleted automatically"
+
+msgid "Garder cet enregistrement"
+msgstr "Keep this recording"
+
+msgid "Niveau du micro"
+msgstr "Microphone level"
+
+msgid "En pause"
+msgstr "Paused"
+
+msgid "Reprendre"
+msgstr "Resume"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Se remplit en direct"
+msgstr "Fills in live"
+
+msgid "Sans titre"
+msgstr "Untitled"
+
+msgid "Aujourd’hui · en pause"
+msgstr "Today · paused"
+
+msgid "Aujourd’hui · en cours"
+msgstr "Today · in progress"
+
+msgid "Aujourd’hui · en pause · micro seul"
+msgstr "Today · paused · microphone only"
+
+msgid "Aujourd’hui · dictée en cours · micro seul"
+msgstr "Today · dictating · microphone only"
+
+msgid "Participants"
+msgstr "Participants"
+
+msgid "En attente de la première voix…"
+msgstr "Waiting for the first voice…"
+
+msgid "Mes notes"
+msgstr "My notes"
+
+msgid "Vos notes, reprises dans le compte rendu à la fin"
+msgstr "Your notes, carried into the minutes at the end"
+
+msgid "Vos notes, gardées en tête de la dictée"
+msgstr "Your notes, kept at the top of the dictation"
+
+msgid "Résumé"
+msgstr "Summary"
+
+msgid "Le résumé se construit pendant la conversation."
+msgstr "The summary builds during the conversation."
+
+msgid "Décisions"
+msgstr "Decisions"
+
+msgid "Aucune décision pour l’instant."
+msgstr "No decisions yet."
+
+msgid "Actions"
+msgstr "Actions"
+
+msgid "Aucune action pour l’instant."
+msgstr "No actions yet."
+
+msgid "Texte"
+msgstr "Text"
+
+msgid "Chargement du modèle de transcription…"
+msgstr "Loading transcription model…"
+
+msgid "Transcription en cours…"
+msgstr "Transcribing…"
+
+msgid "En pause. Reprenez pour continuer la dictée."
+msgstr "Paused. Resume to continue the dictation."
+
+msgid "Message vocal envoyé à l’assistant"
+msgstr "Voice message sent to the assistant"
+
+msgid "Ouvrir la conversation"
+msgstr "Open the conversation"
+
+msgid "{n} intervenant"
+msgid_plural "{n} intervenants"
+msgstr[0] "{n} speaker"
+msgstr[1] "{n} speakers"
+
+msgid "Demander à Munrel"
+msgstr "Ask Munrel"
+
+msgid "Nommer les intervenants"
+msgstr "Name speakers"
+
+msgid "Cliquez sur un mot pour le corriger · sélectionnez du texte pour plus"
+msgstr "Click a word to fix it · select text for more"
+
+msgid "Lire à partir de {}"
+msgstr "Play from {}"
+
+msgid "Avec horodatage"
+msgstr ""
+
+msgid "Audio de l’enregistrement"
+msgstr "Recording audio"
+
+msgid "Transformation"
+msgstr "Transformation"
+
+msgid "Preset"
+msgstr "Preset"
+
+msgid "{n} occurrence corrigée"
+msgid_plural "{n} occurrences corrigées"
+msgstr[0] "{n} occurrence corrected"
+msgstr[1] "{n} occurrences corrected"
+
+msgid "Corrigé"
+msgstr "Corrected"
+
+msgid "{} · désormais toujours"
+msgstr "{} · now always"
+
+msgid "{} copié en texte brut"
+msgstr "{} copied as plain text"
+
+msgid "{} copié en Markdown"
+msgstr "{} copied as Markdown"
+
+msgid "Copié avec horodatage"
+msgstr "Copied with timecodes"
+
+msgid "{} exporté en .md"
+msgstr "{} exported as .md"
+
+msgid "{} exporté en .txt"
+msgstr "{} exported as .txt"
+
+msgid "{} exporté en .pdf"
+msgstr "{} exported as .pdf"
+
+msgid "{} exporté en .docx"
+msgstr "{} exported as .docx"
+
+msgid "{} exporté en .srt"
+msgstr "{} exported as .srt"
+
+msgid "Export audio terminé"
+msgstr "Audio export finished"
+
+msgid "Page créée dans Work · Inbox"
+msgstr "Page created in Work · Inbox"
+
+msgid "En cours…"
+msgstr "Running…"
+
+msgid "Sélection copiée"
+msgstr "Copied selection"
+
+msgid "**Gratuit et open source** : un compte gratuit suffit"
+msgstr "**Free and open source**: a free account is all you need"
+
+msgid "**Hors ligne** : tout se passe sur cet ordinateur"
+msgstr "**Offline**: everything happens on this computer"
+
+msgid "**Rapide** : le texte arrive dès que vous relâchez la touche"
+msgstr "**Fast**: the text arrives as soon as you release the key"
+
+msgid "Acceptez-vous de contribuer à l'amélioration de Munrel Dictate en partageant des statistiques d'usage anonymes ? Nous ne collectons jamais l'audio, les transcriptions ni le contenu personnel."
+msgstr "Would you help improve Munrel Dictate by sharing anonymous usage statistics? We never collect audio, transcripts or personal content."
+
+msgid "Bienvenue dans Munrel Dictate"
+msgstr "Welcome to Munrel Dictate"
+
+msgid "Coller le texte dicté dans l’app où vous écrivez"
+msgstr "Paste the dictated text into the app you are writing in"
+
+msgid "Commencer à dicter"
+msgstr "Start dictating"
+
+msgid "Compte"
+msgstr "Account"
+
+msgid "Connectez-vous pour"
+msgstr "Sign in to"
+
+msgid "Connectez-vous pour continuer : Google, GitHub et Apple créent le compte s’il n’existe pas."
+msgstr "Sign in to continue: Google, GitHub and Apple create the account if it does not exist."
+
+msgid "Connectez-vous à l’étape Compte pour terminer."
+msgstr "Sign in at the Account step to finish."
+
+msgid "Connecté"
+msgstr "Signed in"
+
+msgid "Des statistiques"
+msgstr "Anonymous usage"
+
+msgid "Dictez dans toutes"
+msgstr "Dictate in all"
+
+msgid "Dictée locale, gratuite et open source"
+msgstr "Local, free and open-source dictation"
+
+msgid "Du texte, partout."
+msgstr "Text, everywhere."
+
+msgid "Facultatif. Désabonnement en un clic."
+msgstr "Optional. Unsubscribe in one click."
+
+msgid "Jamais l’audio ni"
+msgstr "Never the audio"
+
+msgid "Le compte est gratuit"
+msgstr "The account is free"
+
+msgid "Compte gratuit. Vos dictées restent sur votre ordinateur."
+msgstr "Free account. Your dictations stay on your computer."
+
+msgid "Le micro capte"
+msgstr "The microphone hears"
+
+msgid "Le modèle qui"
+msgstr "The model that"
+
+msgid "L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel Dictate, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel Dictate."
+msgstr "Microphone access is required to continue. Click “Allow access”, turn on Munrel Dictate, then press “Check permissions again”. If it stays “Pending”, quit and reopen Munrel Dictate."
+
+msgid "Ouvrez la liste Accessibilité sous Confidentialité et sécurité dans les Réglages Système (Préférences Système sur les anciennes versions de macOS). Munrel Dictate apparaît en bas de la liste — activez-le. S’il n’y figure pas encore, ajoutez-le d’abord avec le bouton + (ou glissez l’app dans la liste)."
+msgstr "Open the Accessibility list under Privacy & Security in System Settings (System Preferences on older macOS versions). Munrel Dictate appears at the bottom of the list — turn it on. If it is not there yet, add it first with the + button (or drag the app into the list)."
+
+msgid "Pas encore de compte ? Google, GitHub et Apple le créent pour vous."
+msgstr "No account yet? Google, GitHub and Apple create it for you."
+
+msgid "Recevoir les nouveautés par e-mail"
+msgstr "Get product news by e-mail"
+
+msgid "Terminez la connexion dans votre navigateur."
+msgstr "Finish signing in in your browser."
+
+msgid "Votre compte Munrel"
+msgstr "Your Munrel account"
+
+msgid "Votre voix."
+msgstr "Your voice."
+
+msgid "Welcome to Munrel Dictate"
+msgstr "Welcome to Munrel Dictate"
+
+msgid "cet ordinateur."
+msgstr "this computer."
+
+msgid "de coller le texte dans"
+msgstr "pasting the text into"
+
+msgid "d’usage anonymes ?"
+msgstr "statistics?"
+
+msgid "en texte tourne sur"
+msgstr "into text runs on"
+
+msgid "et ne reçoit jamais"
+msgstr "and never receives"
+
+msgid "et votre historique."
+msgstr "and your history."
+
+msgid "hors ligne."
+msgstr "even offline."
+
+msgid "le texte dicté."
+msgstr "the dictated text."
+
+msgid "l’Accessibilité permet"
+msgstr "Accessibility allows"
+
+msgid "l’app où vous écrivez."
+msgstr "the app you write in."
+
+msgid "ne quitte cet"
+msgstr "leaves this"
+
+msgid "ordinateur."
+msgstr "computer."
+
+msgid "partout, même"
+msgstr "Dictate anywhere,"
+
+msgid "retrouver vos réglages"
+msgstr "get back your settings"
+
+msgid "sous la main. Dictez"
+msgstr "close at hand."
+
+msgid "sur cet ordinateur."
+msgstr "on this computer."
+
+msgid "transforme votre voix"
+msgstr "turns your voice"
+
+msgid "vocale native."
+msgstr "speech settings."
+
+msgid "vos apps. Tout se passe"
+msgstr "your apps. It all happens"
+
+msgid "vos textes."
+msgstr "your texts."
+
+msgid "votre voix ni"
+msgstr "your voice or"
+
+msgid "votre voix, rien"
+msgstr "your voice; nothing"
+
+msgid "Aucun son reçu du micro."
+msgstr "No sound received from the microphone."
+
+msgid "Audio de l’ordinateur"
+msgstr "Computer audio"
+
+msgid "Le micro semble muet : vérifiez son niveau ou l’autorisation d’accès."
+msgstr "The microphone seems silent: check its level or access permission."
+
+msgid "Lecture impossible : {}"
+msgstr "Unable to play: {}"
+
+msgid "Micro + audio de l’ordinateur"
+msgstr "Microphone + computer audio"
+
+msgid "Micro indisponible : {}"
+msgstr "Microphone unavailable: {}"
+
+msgid "Test du micro impossible : {}"
+msgstr "Microphone test failed: {}"
+
+msgid "Un enregistrement est en cours : le micro est déjà utilisé."
+msgstr "A recording is in progress: the microphone is already in use."
+
+msgid "{} (débranché)"
+msgstr "{} (disconnected)"
+
+msgid "{} + audio de l’ordinateur"
+msgstr "{} + computer audio"
+
+msgid "Tutoriel non enregistré : {}"
+msgstr "Tutorial not saved: {}"
+
+msgid "Aucun"
+msgstr "None"
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "Vérifier les mises à jour"
+msgstr "Check for updates"
+
+msgid "Recording..."
+msgstr "Recording..."
+
+msgid "Avancé"
+msgstr "Advanced"
+
+msgid " : automatisez avec votre voix"
+msgstr ": automate with your voice"
+
+msgid " : le texte arrive dès que vous relâchez la touche"
+msgstr ": the text arrives as soon as you release the key"
+
+msgid " : tout se passe sur cet ordinateur"
+msgstr ": everything happens on this computer"
+
+msgid " : transcription instantanée"
+msgstr ": instant transcription"
+
+msgid " : un compte gratuit suffit"
+msgstr ": a free account is all you need"
+
+msgid " : votre voix ne quitte jamais votre appareil"
+msgstr ": your voice never leaves your device"
+
+msgid "100% hors ligne"
+msgstr "100% offline"
+
+msgid "Choisissez un mot de passe"
+msgstr "Choose a password"
+
+msgid "Conseils et nouveautés"
+msgstr "Tips & product news"
+
+msgid "Créer le compte"
+msgstr "Create account"
+
+msgid "Créer un compte"
+msgstr "Create one"
+
+msgid "Créez votre compte gratuit"
+msgstr "Create your free account"
+
+msgid "Débloquez le catalogue de modèles. Sans carte bancaire, jamais."
+msgstr "Unlock the model catalog. No credit card, ever."
+
+msgid "Déjà un compte ?"
+msgstr "Already have one?"
+
+msgid "Gratuit et open source"
+msgstr "Free and open source"
+
+msgid "Hors ligne"
+msgstr "Offline"
+
+msgid "Langue de l’application"
+msgstr "App language"
+
+msgid "Parlez. C’est écrit."
+msgstr "Speak. It’s typed."
+
+msgid "Partout où vous écrivez."
+msgstr "Anywhere you write."
+
+msgid "Pas encore de compte ?"
+msgstr "No account yet?"
+
+msgid "Quelques e-mails par an. Désabonnement à tout moment."
+msgstr "A few emails a year. Unsubscribe anytime."
+
+msgid "Rapide"
+msgstr "Fast"
+
+msgid "Rien de ce que vous dites"
+msgstr "Nothing you say or write"
+
+msgid "Snippets vocaux"
+msgstr "Voice snippets"
+
+msgid "Ultra rapide"
+msgstr "Ultra fast"
+
+msgid "Votre voix est transcrite"
+msgstr "Your voice is transcribed"
+
+msgid "ou"
+msgstr "or"
+
+msgid "ou écrivez n’en sort."
+msgstr "ever leaves it."
+
+msgid "sur ce Mac."
+msgstr "on this Mac."
+
+msgid "sur ce PC."
+msgstr "on this PC."
+
+msgid "Création du compte..."
+msgstr "Creating your account..."
+
+msgid "Créez votre compte avec Google, GitHub ou Apple."
+msgstr "Create your account with Google, GitHub or Apple."
+
+msgid "Cette adresse e-mail a déjà un compte."
+msgstr "This e-mail address already has an account."
+
+msgid "Se connecter ou créer un compte"
+msgstr "Sign in or sign up"
+
+msgid "Choisissez un modèle pour continuer."
+msgstr "Choose a model to continue."
+
+msgid "Terminé, non lu"
+msgstr "Done, unread"
+
+msgid "10 min"
+msgstr "10 min"
+
+msgid "30 derniers jours"
+msgstr "Last 30 days"
+
+msgid "30 min"
+msgstr "30 min"
+
+msgid "5 min"
+msgstr "5 min"
+
+msgid "60 min"
+msgstr "60 min"
+
+msgid "7 derniers jours"
+msgstr "Last 7 days"
+
+msgid "90 derniers jours"
+msgstr "Last 90 days"
+
+msgid "AAAA-MM-JJ"
+msgstr "YYYY-MM-DD"
+
+msgid "Add"
+msgstr "Add"
+
+msgid "Allemand"
+msgstr "German"
+
+msgid "Anglais"
+msgstr "English"
+
+msgid "Appareil"
+msgstr "Device"
+
+msgid "Appareil de calcul"
+msgstr "Compute device"
+
+msgid "Aucun modèle disponible"
+msgstr "No model available"
+
+msgid "Aucun modèle installé"
+msgstr "No model installed"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Audios"
+msgstr "Audio"
+
+msgid "Ce qui arrive sur cet appareil depuis {}. Une transcription reste lisible sans son audio."
+msgstr "What arrives on this device from {}. A transcript stays readable without its audio."
+
+msgid "Chats de l'assistant"
+msgstr "Assistant chats"
+
+msgid "Chinois"
+msgstr "Chinese"
+
+msgid "Confirmer"
+msgstr "Confirm"
+
+msgid "Coréen"
+msgstr "Korean"
+
+msgid "Depuis le"
+msgstr "From"
+
+msgid "Depuis une date…"
+msgstr "Since a date…"
+
+msgid "Documents"
+msgstr "Documents"
+
+msgid "Décharger le modèle après"
+msgstr "Unload the model after"
+
+msgid "Détection automatique"
+msgstr "Auto-detect"
+
+msgid "Espagnol"
+msgstr "Spanish"
+
+msgid "Filtrer ce qui n’est pas de la parole"
+msgstr "Filter out what is not speech"
+
+msgid "Fournisseurs"
+msgstr "Providers"
+
+msgid "Français"
+msgstr "French"
+
+msgid "Ignorer les blancs"
+msgstr "Ignore blanks"
+
+msgid "Immédiatement"
+msgstr "Immediately"
+
+msgid "Italien"
+msgstr "Italian"
+
+msgid "Japonais"
+msgstr "Japanese"
+
+msgid "Lire"
+msgstr "Play"
+
+msgid "Micro"
+msgstr "Microphone"
+
+msgid "Modèle"
+msgstr "Model"
+
+msgid "Modèle vocal"
+msgstr "Speech model"
+
+msgid "Modèles vocaux"
+msgstr "Speech models"
+
+msgid "Néerlandais"
+msgstr "Dutch"
+
+msgid "Polonais"
+msgstr "Polish"
+
+msgid "Portugais"
+msgstr "Portuguese"
+
+msgid "RECEVOIR SUR CET APPAREIL"
+msgstr "RECEIVE ON THIS DEVICE"
+
+msgid "Reconnaissance"
+msgstr "Recognition"
+
+msgid "Retirer {}"
+msgstr "Remove {}"
+
+msgid "Russe"
+msgstr "Russian"
+
+msgid "Réglages"
+msgstr "Settings"
+
+msgid "Silence maximal conservé (s)"
+msgstr "Max silence kept (s)"
+
+msgid "Sons"
+msgstr "Sound effects"
+
+msgid "Sortie"
+msgstr "Output"
+
+msgid "Supprimer {}"
+msgstr "Delete {}"
+
+msgid "Taille"
+msgstr "Size"
+
+msgid "Test"
+msgstr "Test"
+
+msgid "Tout"
+msgstr "All"
+
+msgid "Transcriptions"
+msgstr "Transcriptions"
+
+msgid "Télécharger"
+msgstr "Download"
+
+msgid "Workflows et snippets"
+msgstr "Workflows and snippets"
+
+msgid "{} min"
+msgstr "{} min"
+
+msgid "Égaliser le niveau du micro"
+msgstr "Level the microphone"
+
+msgid "Panneau de gauche"
+msgstr "Left panel"
+
+msgid "Panneau de droite"
+msgstr "Right panel"
+
+msgid "Couper le son des autres apps pendant la dictée"
+msgstr "Mute other apps while dictating"
+
+msgid "Niveau"
+msgstr "Level"
+
+msgid "Mises à jour"
+msgstr "Updates"
+
+msgid "Dernière vérification : {}"
+msgstr "Last checked: {}"
+
+msgid "Mises à jour par le store"
+msgstr "Updates through the store"
+
+msgid "Non disponible sur cette plateforme"
+msgstr "Not available on this platform"
+
+msgid "Téléchargement… {} %"
+msgstr "Downloading… {}%"
+
+msgid "Téléchargement…"
+msgstr "Downloading…"
+
+msgid "Installation…"
+msgstr "Installing…"
+
+msgid "Redémarrage…"
+msgstr "Restarting…"
+
+msgid "À jour"
+msgstr "Up to date"
+
+msgid "Version {} disponible"
+msgstr "Version {} available"
+
+msgid "Échec"
+msgstr "Failed"
+
+msgid "Installer et redémarrer"
+msgstr "Install & restart"
+
+msgid "Vérifier"
+msgstr "Check Now"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Relancer la configuration initiale"
+msgstr "Run initial setup again"
+
+msgid "Relancer"
+msgstr "Run again"
+
+msgid "Nettoyage"
+msgstr "Cleanup"
+
+msgid "Nettoyage Scribe"
+msgstr "Scribe cleanup"
+
+msgid "Aucune langue"
+msgstr "No language"
+
+msgid "Démarrage…"
+msgstr "Starting…"
+
+msgid "Actif"
+msgstr "On"
+
+msgid "Arrêté"
+msgstr "Stopped"
+
+msgid "Langues de nettoyage"
+msgstr "Cleanup languages"
+
+msgid "Aucune langue disponible pour le moment"
+msgstr "No language available right now"
+
+msgid "Dictionnaire"
+msgstr "Dictionary"
+
+msgid "Mots et remplacements"
+msgstr "Words and replacements"
+
+msgid "{n} entrée"
+msgid_plural "{n} entrées"
+msgstr[0] "{n} entry"
+msgstr[1] "{n} entries"
+
+msgid "Arrêter et fermer"
+msgstr "Stop and close"
+
+msgid "Terminer l'échange vocal"
+msgstr "End the voice exchange"
+
+msgid "Transcription prête"
+msgstr "Transcription ready"
+
+msgid "Transcription…"
+msgstr "Transcribing…"
+
+msgid "Aucune dictée pour l’instant."
+msgstr "No dictation yet."
+
+msgid "Dernière dictée"
+msgstr "Last dictation"
+
+msgid "Ma semaine"
+msgstr "My week"
+
+msgid "Ajoutez une touche de modification (Ctrl, ⌘, ⌥ ou ⇧) : seules les touches de droite peuvent servir seules."
+msgstr "Add a modifier key (Ctrl, ⌘, ⌥ or ⇧): only the right-hand keys can be used alone."
+
+msgid "Une touche de modification de gauche ne peut pas servir seule : ajoutez une autre touche, ou utilisez celle de droite."
+msgstr "A left-hand modifier key cannot be used alone: add another key, or use the right-hand one."
+
+msgid "Touche de droite seule, ou modificateur + touche…"
+msgstr "A right-hand key alone, or a modifier + a key…"

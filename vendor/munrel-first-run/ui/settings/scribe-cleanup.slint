@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings › Texte, the Scribe blocks shared by Munrel and Munrel Dictate:
+// « Nettoyage » (runtime state + Réessayer + the echo.scribe_enabled switch) and
+// « Langues de nettoyage » (the table of Scribe languages: download, retry,
+// delete). Values come from ScribeData and SettingsStore, filled by each app's
+// Rust; actions leave through ScribeData.action (install_language ·
+// remove_language · retry · refresh).
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { Small } from "../munrel/atoms/text.slint";
+import { SettingsStore } from "settings-store.slint";
+import {
+    SettingsSection, SettingsRow, SettingsStatus, SettingsButton, SettingsTable, SettingsLook,
+} from "settings-kit.slint";
+import { ScribeData } from "scribe-data.slint";
+import { SettingsModelRow } from "settings-model-row.slint";
+
+// « Nettoyage Scribe »: runtime state + Réessayer when it is down + the switch on
+// echo.scribe_enabled.
+export component ScribeRow inherits SettingsRow {
+    in property <string> key;
+    // checking | missing | starting | up | down (React ScribePhase; off = switch off).
+    in property <string> phase;
+    callback retry();
+
+    property <bool> on: SettingsStore.flag(root.key, SettingsStore.revision);
+    init => { toggle.checked = root.on; }
+    changed on => { toggle.checked = root.on; }
+
+    if root.on && root.phase != "off" : SettingsStatus {
+        text: root.phase == "checking" ? @tr("Vérification…")
+            : root.phase == "missing" ? @tr("Aucune langue")
+            : root.phase == "starting" ? @tr("Démarrage…")
+            : root.phase == "up" ? @tr("Actif") : @tr("Arrêté");
+        tone: root.phase == "up" ? "success" : root.phase == "down" ? "error"
+            : root.phase == "starting" ? "warning" : "neutral";
+    }
+    if root.on && root.phase == "down" : VerticalLayout {
+        alignment: center;
+        SettingsButton { text: @tr("Réessayer"); clicked => { root.retry(); } }
+    }
+    VerticalLayout {
+        alignment: center;
+        toggle := Switch {
+            accessible-label: root.label;
+            toggled(value) => { SettingsStore.set(root.key, value ? "true" : "false"); }
+        }
+    }
+}
+
+// « Nettoyage » + « Langues de nettoyage » (+ the last action's status line),
+// spaced like the page's own sections.
+export component ScribeCleanupSections inherits VerticalLayout {
+    in property <string> scribe-phase: ScribeData.phase;
+    spacing: SettingsLook.section-gap;
+
+    init => { SettingsStore.declare("echo.scribe_enabled", "true"); }
+
+    SettingsSection {
+        title: @tr("Nettoyage");
+        ScribeRow {
+            label: @tr("Nettoyage Scribe");
+            key: "echo.scribe_enabled";
+            phase: root.scribe-phase;
+            retry => { ScribeData.action("retry", ""); }
+        }
+    }
+    SettingsTable {
+        title: @tr("Langues de nettoyage");
+        columns: [@tr("Modèle"), @tr("Langue"), @tr("Taille")];
+        fractions: [0.312, 0.312, 0.312];
+        last-right: false;
+        empty-text: ScribeData.rows.length > 0 ? ""
+            : ScribeData.phase == "checking" ? @tr("Vérification…") : @tr("Aucune langue disponible pour le moment");
+        // Installed first (sorted by Rust): download with progress, retry or delete.
+        for lang in ScribeData.rows : SettingsModelRow {
+            model-row: lang;
+            download => { ScribeData.action("install_language", lang.id); }
+            remove => { ScribeData.action("remove_language", lang.id); }
+        }
+    }
+    if ScribeData.status != "" : Small { text: ScribeData.status; color: Theme.text-secondary; wrap: word-wrap; }
+}

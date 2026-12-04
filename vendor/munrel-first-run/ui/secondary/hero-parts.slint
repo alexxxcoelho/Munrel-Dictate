@@ -1,0 +1,861 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Hero parts: the controls of the login and onboarding windows (Sora face,
+// glass text inks).
+// Rule: every piece here is used by HeroSplit content only; sizes are the measured ones.
+import "../../assets/fonts/Sora-Regular.ttf";
+import "../../assets/fonts/Sora-Medium.ttf";
+import "../../assets/fonts/Sora-SemiBold.ttf";
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Pressable } from "../munrel/atoms/pressable.slint";
+import { RowLayout, VCenter } from "../munrel/atoms/layout.slint";
+import { ItemSurface } from "../munrel/atoms/item-surface.slint";
+import { Typeface } from "../munrel/atoms/text.slint";
+import { Kbd } from "../munrel/atoms/kbd.slint";
+import { BaseText } from "../munrel/atoms/text.slint";
+import { PickerAnchor } from "../munrel/molecules/picker.slint";
+
+// Inks of the `.stage` scope: glass text colours over the photo.
+export global HeroInk {
+    out property <string> font: "Sora";
+    // --ob-glass-text-secondary / -tertiary
+    out property <color> secondary: #D6D7D0;
+    out property <color> tertiary: #B4B6AD;
+    // --ob-line-ink (typewriter line)
+    out property <color> line: #ECEAE3;
+    // bg-secondary card, bg-tertiary control, login input wash
+    out property <color> card: #2C2C2C;
+    out property <color> control: #323232;
+    out property <color> field: #00000059;
+    // .ob-block-reason ink (--color-warning in this scope)
+    out property <color> warning: #FF9800;
+    // .ob-model.selected: accent-soft mixed 50% into bg-tertiary
+    out property <color> selected: #3A3628;
+}
+
+// ---------- Text atoms (Sora / serif) ----------
+
+// 14 px Sora, text-primary.
+export component HeroText inherits BaseText {
+    font-family: HeroInk.font;
+    font-size: 14px;
+}
+
+// 12 px wrapped secondary copy (text-small, glass tertiary by default).
+export component HeroSmall inherits HeroText {
+    font-size: 12px;
+    color: HeroInk.tertiary;
+    wrap: word-wrap;
+}
+
+// 13/500 field label (Input label, Select label).
+export component HeroLabel inherits HeroText {
+    font-size: 13px;
+    font-weight: 500;
+    color: HeroInk.secondary;
+}
+
+// 30 px serif step title (.ob-step-title), wraps.
+export component HeroStepTitle inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: 30px;
+    color: #FFFFFF;
+    wrap: word-wrap;
+}
+
+// 38 px serif headline line (.ob-hero-headline span). Its natural height:
+// a fixed 37 px (the mockup's line-height 0.98) clipped the descenders of the
+// italic line; the tight leading is the layout's negative spacing instead.
+export component HeroHeadline inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: 38px;
+    vertical-alignment: center;
+}
+
+// 19/500 serif typewriter line (.mascot-line).
+export component HeroLine inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: 19px;
+    font-weight: 500;
+    color: HeroInk.line;
+}
+
+// ---------- Buttons ----------
+
+// 26 px round window control (.ob-ctrl): minimise, close (red on hover).
+export component HeroRoundButton inherits ItemSurface {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> danger;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.hovered ? (root.danger ? #ED6A5E : #FFFFFF24) : #FFFFFF0D;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    Icon {
+        d: root.icon;
+        size: 14px;
+        color: root.hovered ? (root.danger ? #FFFFFF : Theme.text-primary) : Theme.text-tertiary;
+    }
+}
+
+// Primary CTA: `.btn-primary.btn-lg` (42 px, radius 10, glow) or, `compact`,
+// the login submit (35 px, radius 6, full width).
+export component HeroPrimaryButton inherits ItemSurface {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> trailing-icon;
+    in property <bool> compact;
+    height: root.compact ? 35px : 42px;
+    border-radius: root.compact ? 6px : 10px;
+    horizontal-stretch: root.compact ? 1 : 0;
+    background: root.hovered ? Theme.accent-hover : Theme.accent;
+    drop-shadow-blur: 14px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: Theme.accent.with-alpha(0.35);
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    RowLayout {
+        inset: root.compact ? 16px : 22px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon != "" : Icon { d: root.icon; size: 18px; color: #0A0A0A; }
+        HeroText {
+            text: root.text;
+            font-weight: 600;
+            color: root.compact ? Theme.accent-ink : #0A0A0A;
+            vertical-alignment: center;
+        }
+        if root.trailing-icon != "" : Icon { d: root.trailing-icon; size: 16px; color: #0A0A0A; }
+    }
+}
+
+// `.btn-ghost` footer button (Retour): 36 px, radius 8, leading arrow.
+// `hidden` keeps its place (step 1 has no Back).
+export component HeroGhostButton inherits ItemSurface {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> hidden;
+    height: 36px;
+    border-radius: 8px;
+    enabled: !root.hidden;
+    opacity: root.hidden ? 0 : 1;
+    background: root.hovered ? #FFFFFF0A : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    RowLayout {
+        inset: 18px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon != "" : Icon { d: root.icon; size: 16px; color: root.hovered ? Theme.text-primary : HeroInk.secondary; }
+        HeroText {
+            text: root.text;
+            font-weight: 500;
+            color: root.hovered ? Theme.text-primary : HeroInk.secondary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// `.ob-skip`: plain 13 px tertiary text button (Passer).
+export component HeroSkipButton inherits ItemSurface {
+    in property <string> text;
+    height: 36px;
+    border-radius: 6px;
+    background: transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    RowLayout {
+        inset: 10px;
+        HeroText {
+            text: root.text;
+            font-size: 13px;
+            color: root.hovered ? Theme.text-primary : HeroInk.tertiary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Button size="sm" inside a step: 28 px, 12/500, radius 6.
+// kind: "secondary" (bg-tertiary plate) | "ghost" (transparent, secondary ink).
+export component HeroSmallButton inherits ItemSurface {
+    in property <string> text;
+    in property <string> icon;
+    in property <string> kind: "secondary";
+    property <color> ink: root.kind == "ghost" && !root.hovered ? HeroInk.secondary : Theme.text-primary;
+    height: 28px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    background: root.kind == "ghost" ? (root.hovered ? #FFFFFF0F : transparent) : (root.hovered ? Theme.bg-hover : HeroInk.control);
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    RowLayout {
+        inset: 8px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon != "" : Icon { d: root.icon; size: 14px; color: root.ink; }
+        HeroText {
+            text: root.text;
+            font-size: 12px;
+            font-weight: 500;
+            color: root.ink;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Badge size="md": 19 px, radius 4, 11/500. tone: "neutral" | "success".
+// `compact` (size="sm", inside an option card): 18 px, 10 px label, and a
+// lighter plate so the neutral chip still reads on the card's own grey.
+export component HeroBadge inherits Rectangle {
+    in property <string> text;
+    in property <string> tone: "neutral";
+    in property <bool> compact;
+    height: root.compact ? 18px : 19px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 4px;
+    background: root.tone == "success" ? Theme.success.with-alpha(0.16) : root.compact ? #FFFFFF14 : HeroInk.control;
+    RowLayout {
+        inset: root.compact ? 6px : 8px;
+        HeroText {
+            text: root.text;
+            font-size: root.compact ? 10px : 11px;
+            font-weight: 500;
+            color: root.tone == "success" ? Theme.success : HeroInk.secondary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Login OAuth button: 40 px, radius 6, brand mark + label. `apple`: the
+// white Sign in with Apple plate (24×40 logo, 19 px black label).
+export component HeroOAuthButton inherits ItemSurface {
+    in property <image> logo;
+    in property <string> text;
+    in property <bool> apple;
+    height: 40px;
+    border-radius: 6px;
+    horizontal-stretch: 1;
+    background: root.apple ? (root.hovered ? #EDEDED : #FFFFFF) : (root.hovered ? #3A3A3A : HeroInk.control);
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        alignment: center;
+        // Every logo is a square file whose mark fills it (Google, GitHub,
+        // apple-mark): one 16 px box, centred on the button's height.
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.logo;
+                width: 16px;
+                height: 16px;
+            }
+        }
+        HeroText {
+            text: root.text;
+            font-size: 13px;
+            font-weight: 500;
+            color: root.apple ? #000000 : Theme.text-primary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Accent text link (Créer un compte).
+export component HeroLink inherits ItemSurface {
+    in property <string> text;
+    background: transparent;
+    horizontal-stretch: 0;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    label := HeroText {
+        text: root.text;
+        font-size: 13px;
+        font-weight: 500;
+        color: root.hovered ? Theme.accent-hover : Theme.accent;
+    }
+    preferred-width: label.preferred-width;
+    preferred-height: label.preferred-height;
+}
+
+// ---------- Fields ----------
+
+// Login input (.login-ob-input): label + 40 px glass box; `password` adds the
+// eye toggle (32 px ghost) that shows / hides the characters.
+export component HeroField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> password;
+    in property <length> label-size: 13px;
+    in property <bool> enabled: true;
+    in-out property <string> text;
+    in-out property <bool> revealed;
+    callback accepted(string);
+    spacing: 4px;
+    // Its natural height only: a stretched parent must not push the field
+    // away from its label.
+    vertical-stretch: 0;
+    alignment: start;
+
+    HeroLabel {
+        text: root.label;
+        font-size: root.label-size;
+    }
+    box := Rectangle {
+        height: 40px;
+        border-radius: 4px;
+        background: HeroInk.field;
+        border-width: 1px;
+        border-color: input.has-focus ? Theme.accent : Theme.border;
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: root.password ? 4px : 12px;
+            spacing: 4px;
+            Rectangle {
+                horizontal-stretch: 1;
+                HeroText {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    visible: input.text == "";
+                    text: root.placeholder;
+                    color: HeroInk.tertiary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                input := TextInput {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    text <=> root.text;
+                    enabled: root.enabled;
+                    single-line: true;
+                    input-type: root.password && !root.revealed ? InputType.password : InputType.text;
+                    color: Theme.text-primary;
+                    selection-background-color: Theme.accent-soft;
+                    font-family: HeroInk.font;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    accessible-label: root.label;
+                    accepted => { root.accepted(self.text); }
+                }
+            }
+            if root.password : VCenter {
+                eye := ItemSurface {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 6px;
+                    background: self.hovered ? #FFFFFF0F : transparent;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: root.revealed ? @tr("Masquer") : @tr("Afficher");
+                    clicked => { root.revealed = !root.revealed; }
+                    Icon {
+                        d: root.revealed ? Icons.eye-off : Icons.eye;
+                        size: 18px;
+                        color: eye.hovered ? HeroInk.secondary : HeroInk.tertiary;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Select trigger (a select in a step): label + 32 px bg-tertiary box, 12 px value,
+// chevron. `full`: stretches (else 240 px, the native width). The list is the animated
+// Picker (molecules/picker.slint) unfolding out of the box, drawn by the window's
+// PickerLayerHost.
+export component HeroSelect inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> options;
+    in property <int> current-index;
+    in property <bool> full;
+    in property <bool> searchable;
+    callback changed-index(int);
+    spacing: 4px;
+    alignment: start;
+
+    HeroLabel { text: root.label; }
+    HorizontalLayout {
+        alignment: root.full ? LayoutAlignment.stretch : LayoutAlignment.start;
+        box := ItemSurface {
+            preferred-width: 240px;
+            horizontal-stretch: 1;
+            height: 32px;
+            border-radius: 6px;
+            background: self.hovered || anchor.is-open ? Theme.bg-hover : HeroInk.control;
+            accessible-role: AccessibleRole.combobox;
+            accessible-label: root.label;
+            accessible-value: root.current-index >= 0 && root.current-index < root.options.length ? root.options[root.current-index] : "";
+            clicked => { anchor.show(); }
+            // Hidden while the panel lies over the box.
+            Rectangle {
+                opacity: anchor.covering ? 0 : 1;
+                RowLayout {
+                    inset: 12px;
+                    spacing: 8px;
+                    HeroText {
+                        horizontal-stretch: 1;
+                        text: box.accessible-value;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Icon { d: Icons.chevron; size: 14px; color: Theme.text-secondary; }
+                }
+            }
+            anchor := PickerAnchor {
+                x: 0px;
+                y: 0px;
+                width: box.width;
+                height: box.height;
+                options: root.options;
+                current-index: root.current-index;
+                searchable: root.searchable;
+                label-x: 12px;
+                trigger-radius: 6px;
+                picked-index(i) => { root.changed-index(i); }
+            }
+        }
+    }
+}
+
+// HotkeyInput: 32 px box with the key caps and a small clear mark; a click
+// starts capture (accent ring). Every key down / up then goes to the host
+// (munrel_first_run::hotkey::HotkeyField), which builds the chord — a right
+// modifier alone (RightOption, RightShift…) included — stores it, and ends
+// the capture by setting `capturing` back to false.
+export component HeroHotkey inherits ItemSurface {
+    in-out property <[string]> keys;
+    in property <string> capture-hint;
+    in-out property <bool> capturing;
+    callback start();
+    callback key(string /* Slint key text */, bool /* down */);
+    height: 32px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    background: HeroInk.control;
+    border-width: 1px;
+    border-color: root.capturing ? Theme.accent : Theme.border;
+    drop-shadow-blur: root.capturing ? 6px : 0px;
+    drop-shadow-color: Theme.accent-soft;
+    accessible-role: AccessibleRole.button;
+    accessible-label: @tr("Raccourci de dictée");
+    clicked => {
+        root.capturing = true;
+        root.start();
+        keys-in.focus();
+    }
+    keys-in := FocusScope {
+        enabled: root.capturing;
+        key-pressed(event) => {
+            root.key(event.text, true);
+            return accept;
+        }
+        key-released(event) => {
+            root.key(event.text, false);
+            return accept;
+        }
+    }
+    RowLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        if !root.capturing : Kbd { keys: root.keys; }
+        if root.capturing : HeroText {
+            text: root.capture-hint;
+            font-size: 12px;
+            color: HeroInk.tertiary;
+            vertical-alignment: center;
+        }
+        Icon { d: Icons.close; size: 12px; color: HeroInk.tertiary; }
+    }
+}
+
+// `.kbd` cap of the last step: 22 px, mono 11/500, raised gradient.
+export component HeroKey inherits Rectangle {
+    in property <string> text;
+    height: 22px;
+    min-width: 22px;
+    horizontal-stretch: 0;
+    border-radius: 5px;
+    background: @linear-gradient(180deg, #3A3A3A 0%, #2C2C2C 100%);
+    border-width: 1px;
+    border-color: #4A4A4A;
+    RowLayout {
+        inset: 6px;
+        BaseText {
+            text: root.text;
+            font-family: Typeface.mono;
+            font-size: 11px;
+            font-weight: 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// ---------- Step blocks ----------
+
+// `.ob-feature`: 32 px accent tile with a check, then « **Titre**: texte ».
+export component HeroFeature inherits HorizontalLayout {
+    in property <styled-text> text;
+    spacing: 14px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    VerticalLayout {
+        alignment: start;
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 10px;
+            background: Theme.accent-soft;
+            Icon { d: Icons.check; size: 16px; color: Theme.accent; }
+        }
+    }
+    VerticalLayout {
+        padding-top: 4px;
+        horizontal-stretch: 1;
+        StyledText {
+            text: root.text;
+            default-color: HeroInk.secondary;
+            default-font-family: HeroInk.font;
+            default-font-size: 15px;
+        }
+    }
+}
+
+// Rounded settings card (rounded-l border bg-secondary px-m): rows inside.
+export component HeroCard inherits Rectangle {
+    border-radius: 10px;
+    background: HeroInk.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        @children
+    }
+}
+
+// Label (optional 16 px icon) + 12 px description of a setting row.
+export component HeroRowText inherits VerticalLayout {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> description;
+    horizontal-stretch: 1;
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        height: 20px;
+        if root.icon != "" : Icon { d: root.icon; size: 16px; color: HeroInk.secondary; }
+        HeroText {
+            text: root.label;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    if root.description != "" : HeroSmall { text: root.description; }
+}
+
+// SettingRow with its control on the right (personalisation, TTS).
+export component HeroSettingRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> description;
+    in property <bool> last;
+    HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        HeroRowText {
+            icon: root.icon;
+            label: root.label;
+            description: root.description;
+        }
+        VCenter {
+            @children
+        }
+    }
+    if !root.last : Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+// SettingRow whose controls wrap under the text (permissions: badge + button).
+export component HeroStackedRow inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> description;
+    in property <bool> last;
+    VerticalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 8px;
+        HeroRowText {
+            icon: root.icon;
+            label: root.label;
+            description: root.description;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
+            height: 28px;
+            @children
+        }
+    }
+    if !root.last : Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+// `.ob-model` card: radio (or checkbox) mark, name, optional badges, meta.
+export component HeroOptionCard inherits ItemSurface {
+    in property <string> text;
+    in property <string> meta;
+    in property <string> badge;
+    in property <bool> done;
+    in property <bool> checkbox;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : root.hovered ? #4C4C4C : Theme.border;
+    background: root.selected ? HeroInk.selected : HeroInk.control;
+    accessible-role: AccessibleRole.checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 13px;
+        padding-bottom: 13px;
+        spacing: 14px;
+        VCenter {
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: root.checkbox ? 4px : 8px;
+                border-width: 1.5px;
+                border-color: root.selected ? Theme.accent : #5A5A5A;
+                background: root.checkbox && root.selected ? Theme.accent : transparent;
+                if root.selected && !root.checkbox : Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.accent;
+                }
+                if root.selected && root.checkbox : Icon { d: Icons.check; size: 12px; color: Theme.accent-ink; weight: 3; }
+            }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: 8px;
+            alignment: start;
+            cross-axis-alignment: center;
+            HeroText {
+                min-width: 0px;
+                text: root.text;
+                font-weight: 500;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.badge != "" : HeroBadge { compact: true; text: root.badge; }
+            if root.done : HeroBadge { compact: true; text: "✓"; tone: "success"; }
+        }
+        if root.meta != "" : HeroText {
+            horizontal-stretch: 0;
+            text: root.meta;
+            font-size: 12px;
+            color: HeroInk.tertiary;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Bordered info box (rounded-l border bg-secondary p-m text-small).
+export component HeroInfoBox inherits Rectangle {
+    border-radius: 10px;
+    background: HeroInk.card;
+    border-width: 1px;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        @children
+    }
+}
+
+// `.ob-block-reason`: why Continue is disabled (warning callout, 13 px).
+export component HeroNotice inherits Rectangle {
+    in property <string> text;
+    border-radius: 10px;
+    background: HeroInk.warning.with-alpha(0.12);
+    border-width: 1px;
+    border-color: HeroInk.warning.with-alpha(0.4);
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        HeroText {
+            text: root.text;
+            font-size: 13px;
+            color: HeroInk.warning;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Login « OU CONTINUER AVEC » rule: two hairlines around a caption.
+export component HeroDivider inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 12px;
+    VCenter {
+        horizontal-stretch: 1;
+        Rectangle { height: 1px; background: #FFFFFF1A; }
+    }
+    HeroText {
+        text: root.text.to-uppercase();
+        font-size: 11px;
+        letter-spacing: 0.9px;
+        color: HeroInk.tertiary;
+    }
+    VCenter {
+        horizontal-stretch: 1;
+        Rectangle { height: 1px; background: #FFFFFF1A; }
+    }
+}
+
+// ---------- Hero column ----------
+
+// `.note-scrap`: a completed step as a small glass chip (✓ + mono caps).
+export component HeroNote inherits Rectangle {
+    in property <string> text;
+    height: 23px;
+    horizontal-stretch: 0;
+    border-radius: 4px;
+    background: #0A090873;
+    border-width: 1px;
+    border-color: #FFFFFF1A;
+    RowLayout {
+        inset: 10px;
+        spacing: 7px;
+        BaseText {
+            text: "✓";
+            font-size: 9px;
+            font-weight: 600;
+            color: Theme.accent;
+            vertical-alignment: center;
+        }
+        BaseText {
+            text: root.text.to-uppercase();
+            font-family: Typeface.mono;
+            font-size: 10.5px;
+            font-weight: 500;
+            letter-spacing: 0.84px;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// One typed row: the text revealed left to right (`fraction`), caret after it.
+component HeroTypeRow inherits Rectangle {
+    in property <string> text;
+    in property <float> fraction;
+    in property <bool> caret;
+    in property <bool> caret-lit;
+    in property <bool> caret-dim;
+    height: line.preferred-height;
+    min-width: line.preferred-width;
+    horizontal-stretch: 0;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: line.preferred-width * root.fraction;
+        height: root.height;
+        clip: true;
+        line := HeroLine {
+            x: 0px;
+            y: 0px;
+            width: self.preferred-width;
+            text: root.text;
+        }
+    }
+    if root.caret : Rectangle {
+        x: line.preferred-width * root.fraction + 2px;
+        y: (root.height - 15px) / 2 + 2px;
+        width: 2px;
+        height: 15px;
+        background: Theme.accent;
+        opacity: root.caret-lit ? (root.caret-dim ? 0.5 : 1) : 0;
+    }
+}
+
+// Typewriter: types `lines` one character every 28 ms,
+// 200 ms before the first, 220 ms between lines; the accent caret blinks.
+// Bump `key` to type again from the start (new step).
+export component HeroTypewriter inherits Rectangle {
+    in property <[string]> lines;
+    in property <int> key;
+    property <int> line: 0;
+    property <int> char: 0;
+    property <int> wait: 7;
+    property <bool> done: root.line >= root.lines.length;
+    property <bool> lit: true;
+
+    changed key => {
+        root.line = 0;
+        root.char = 0;
+        root.wait = 7;
+    }
+
+    Timer {
+        interval: 28ms;
+        running: !root.done;
+        triggered => {
+            if (root.wait > 0) {
+                root.wait -= 1;
+            } else if (root.char < root.lines[root.line].character-count) {
+                root.char += 1;
+            } else {
+                root.line += 1;
+                root.char = 0;
+                root.wait = 8;
+            }
+        }
+    }
+    Timer {
+        interval: root.done ? 700ms : 450ms;
+        running: true;
+        triggered => { root.lit = !root.lit; }
+    }
+
+    VerticalLayout {
+        spacing: 2px;
+        alignment: center;
+        for row[i] in root.lines : HeroTypeRow {
+            text: row;
+            fraction: i < root.line ? 1.0 : i == root.line ? root.char * 1.0 / max(1, row.character-count) : 0.0;
+            caret: i == root.line || (root.done && i == root.lines.length - 1);
+            caret-lit: root.lit || (!root.done && i == root.line && root.wait == 0);
+            caret-dim: root.done;
+        }
+    }
+}

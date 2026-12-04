@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Slider atom: label + value row over a 4px track with a 14px thumb.
+// Click/drag snaps to step; Left/Right arrows move by one step when focused.
+import { Theme } from "../tokens/theme.slint";
+import { Label, Small } from "text.slint";
+
+export component Slider inherits VerticalLayout {
+    in property <string> label;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <string> unit: " %";
+    in property <bool> show-value: true;
+    in-out property <float> value: 50;
+    // Look overrides (defaults = the accent slider). The native macOS range of the
+    // React reading panel: 8px grey track (#363636, #626262 edge), #757575 fill and thumb.
+    in property <length> track-height: 4px;
+    in property <color> track-color: Theme.bg-active;
+    in property <color> track-edge: transparent;
+    in property <color> fill-color: Theme.accent;
+    in property <color> thumb-color: Theme.text-primary;
+    in property <bool> thumb-shadow: true;
+    callback changed-value(float);
+
+    property <float> ratio: root.maximum > root.minimum ? Math.clamp((root.value - root.minimum) / (root.maximum - root.minimum), 0, 1) : 0;
+    spacing: Theme.space-xs;
+
+    pure function snap(v: float) -> float {
+        return Math.clamp(root.step > 0 ? root.minimum + round((v - root.minimum) / root.step) * root.step : v, root.minimum, root.maximum);
+    }
+    function set-value(v: float) {
+        if (root.snap(v) != root.value) {
+            root.value = root.snap(v);
+            root.changed-value(root.value);
+        }
+    }
+    function set-from-x(x: length) {
+        root.set-value(root.minimum + Math.clamp(x / track.width, 0, 1) * (root.maximum - root.minimum));
+    }
+
+    if root.label != "" || root.show-value : HorizontalLayout {
+        Label {
+            text: root.label;
+            horizontal-stretch: 1;
+        }
+        if root.show-value : Small {
+            text: round(root.value) + root.unit;
+            color: Theme.text-primary;
+        }
+    }
+    track := Rectangle {
+        height: 18px;
+        accessible-role: AccessibleRole.slider;
+        accessible-label: root.label;
+        accessible-value: round(root.value);
+        accessible-value-minimum: root.minimum;
+        accessible-value-maximum: root.maximum;
+        accessible-value-step: root.step;
+        accessible-action-increment => { root.set-value(root.value + root.step); }
+        accessible-action-decrement => { root.set-value(root.value - root.step); }
+
+        focus := FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.RightArrow) {
+                    root.set-value(root.value + root.step);
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow) {
+                    root.set-value(root.value - root.step);
+                    return accept;
+                }
+                return reject;
+            }
+        }
+        Rectangle {
+            y: (track.height - root.track-height) / 2;
+            height: root.track-height;
+            border-radius: root.track-height / 2;
+            background: root.track-color;
+        }
+        Rectangle {
+            x: 0px;
+            y: (track.height - root.track-height) / 2;
+            width: track.width * root.ratio;
+            height: root.track-height;
+            border-radius: root.track-height / 2;
+            background: root.fill-color;
+        }
+        Rectangle {
+            y: (track.height - root.track-height) / 2;
+            height: root.track-height;
+            border-radius: root.track-height / 2;
+            border-width: 1px;
+            border-color: root.track-edge;
+        }
+        Rectangle {
+            x: track.width * root.ratio - 7px;
+            y: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: root.thumb-color;
+            border-width: focus.has-focus ? 3px : 0px;
+            border-color: Theme.accent-soft;
+            drop-shadow-blur: root.thumb-shadow ? 3px : 0px;
+            drop-shadow-offset-y: root.thumb-shadow ? 1px : 0px;
+            drop-shadow-color: root.thumb-shadow ? #00000080 : transparent;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    focus.focus();
+                    root.set-from-x(self.mouse-x);
+                }
+            }
+            moved => {
+                if (self.pressed) {
+                    root.set-from-x(self.mouse-x);
+                }
+            }
+        }
+    }
+}

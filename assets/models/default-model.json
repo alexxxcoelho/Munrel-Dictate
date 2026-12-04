@@ -1,0 +1,17 @@
+{
+  "id": "builtin-parakeet-tdt-0.6b-v3",
+  "name": "Parakeet v3",
+  "file": "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+  "url": "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf/resolve/d8d8c32cb2017c57e5307767343e97870f8a7f53/parakeet-tdt-0.6b-v3-Q8_0.gguf",
+  "sha256": "5859f77944efcd8eafa23a6350731960b2b55b2203df51f319665c807d802cc7",
+  "size_bytes": 739508576,
+  "family": "Parakeet",
+  "license": "CC-BY-4.0",
+  "license_url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+  "upstream": "nvidia/parakeet-tdt-0.6b-v3 (CC-BY-4.0), GGUF conversion handy-computer/parakeet-tdt-0.6b-v3-gguf",
+  "attribution": "Parakeet TDT 0.6B v3 by NVIDIA, licensed under CC BY 4.0 — https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+  "languages": [
+    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
+    "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"
+  ]
+}

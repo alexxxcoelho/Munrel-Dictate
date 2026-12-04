@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Surface atoms: the only containers the UI may use for panels, floating layers and dialogs.
+// Surface = card/panel (or dark well), Floating = menu/select/tooltip/toast/popover, DialogSurface = dialog.
+import { Theme } from "../tokens/theme.slint";
+
+export component Surface inherits Rectangle {
+    in property <bool> well;
+    border-radius: root.well ? Theme.radius-dialog : Theme.radius-surface;
+    background: root.well ? Theme.bg-well : Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    clip: true;
+    @children
+}
+
+export component Floating inherits Rectangle {
+    border-radius: Theme.radius-surface;
+    background: Theme.bg-control;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    drop-shadow-blur: 32px;
+    drop-shadow-offset-y: 12px;
+    drop-shadow-color: #00000073;
+    @children
+}
+
+export component DialogSurface inherits Rectangle {
+    border-radius: Theme.radius-dialog;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.hairline;
+    drop-shadow-blur: 48px;
+    drop-shadow-offset-y: 16px;
+    drop-shadow-color: #0000008C;
+    clip: true;
+    @children
+}

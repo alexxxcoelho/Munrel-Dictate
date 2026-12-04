@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Motion: the springs of the `motion` library ({ type: "spring", duration, bounce }) on a
+// 0→1 clock, for animations that must restart from a fixed start (Slint's `animate`
+// only retargets). Rule: drive them with (animation-tick() - start) / duration, and only
+// inside elements that exist while they move (animation-tick() redraws every frame).
+// Shared by the Picker and the VoiceNote player.
+
+export global Motion {
+    // ζω of the damped spring: the curve has settled (< 0.5 %) at t = 1, like motion's
+    // duration-based springs, then it is normalised to land exactly on 1.
+    out property <float> settle: 7.5;
+
+    // motion spring: position at normalised time t (0..1) for `bounce` (0 = critically
+    // damped, no overshoot; 0.14 = the picker's open spring).
+    public pure function spring(t: float, bounce: float) -> float {
+        if (t <= 0) {
+            return 0;
+        }
+        if (t >= 1) {
+            return 1;
+        }
+        return root.damped(t, bounce) / root.damped(1, bounce);
+    }
+
+    // Linear blend helpers for lengths and floats.
+    public pure function mix(a: length, b: length, p: float) -> length {
+        return a + (b - a) * p;
+    }
+    public pure function mixf(a: float, b: float, p: float) -> float {
+        return a + (b - a) * p;
+    }
+    // 0→1 progress of a clock started at `start` (an animation-tick() value).
+    public pure function progress(now: duration, start: duration, length: duration) -> float {
+        return clamp((now - start) / length, 0, 1);
+    }
+
+    // x(t) = 1 − e^(−ζωt)·(cos ω_d t + ζω/ω_d · sin ω_d t), ζ = 1 − bounce, ζω = settle.
+    pure function damped(t: float, bounce: float) -> float {
+        if (bounce <= 0.001) {
+            return 1 - (1 + root.settle * t) * Math.pow(2.718281828, -root.settle * t);
+        }
+        return 1 - Math.pow(2.718281828, -root.settle * t)
+            * (Math.cos(root.wd(bounce) * t * 57.29578deg)
+                + root.settle / root.wd(bounce) * Math.sin(root.wd(bounce) * t * 57.29578deg));
+    }
+    // ω_d = ω·√(1 − ζ²) with ω = settle / ζ.
+    pure function wd(bounce: float) -> float {
+        return root.settle / (1 - bounce) * Math.sqrt(1 - (1 - bounce) * (1 - bounce));
+    }
+}

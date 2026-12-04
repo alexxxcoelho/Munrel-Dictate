@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// One entry of a menu, context menu or action bar. `separator: true` draws a
+// divider line; `section` (non-empty) draws a small caption above the item.
+export struct MenuAction {
+    id: string,
+    label: string,
+    icon: string,
+    shortcut: [string],
+    danger: bool,
+    enabled: bool,
+    checked: bool,
+    separator: bool,
+    section: string,
+}

@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// ItemLine: the one "icon + label + meta + shortcut + trailing + check" run
+// inside menu items, nav rows, list rows and setting rows. Callers only pick
+// colours, size and inset; trailing widgets (badge, control) are children.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { Kbd } from "kbd.slint";
+import { RowLabel, Small } from "text.slint";
+import { RowLayout, VCenter } from "layout.slint";
+
+export component ItemLine inherits RowLayout {
+    in property <string> icon;
+    in property <color> icon-color: Theme.text-tertiary;
+    in property <string> text;
+    in property <color> text-color: Theme.text-secondary;
+    in property <length> text-size: Theme.font-label;
+    in property <int> text-weight: 400;
+    in property <string> meta;
+    in property <[string]> shortcut;
+    in property <bool> checked;
+    spacing: Theme.space-s;
+
+    if root.icon != "" : Icon {
+        d: root.icon;
+        color: root.icon-color;
+    }
+    RowLabel {
+        horizontal-stretch: 1;
+        text: root.text;
+        color: root.text-color;
+        font-size: root.text-size;
+        font-weight: root.text-weight;
+    }
+    if root.meta != "" : Small { text: root.meta; }
+    if root.shortcut.length > 0 : VCenter {
+        Kbd { keys: root.shortcut; }
+    }
+    @children
+    if root.checked : Icon {
+        d: Icons.check;
+        color: Theme.accent;
+    }
+}

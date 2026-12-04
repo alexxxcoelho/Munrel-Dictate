@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Checkbox atom: 16px box + label, whole row clickable, Space toggles when focused.
+// Owns its `checked` state; the parent listens to `toggled`. Frame: ChoiceControl.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { ChoiceControl, ChoiceMark } from "choice.slint";
+
+export component Checkbox inherits ChoiceControl {
+    // `text` and `enabled` come from ChoiceControl.
+    in-out property <bool> checked;
+    // true: the box never flips itself, it only reports `toggled(!checked)` and the
+    // host's model sets `checked` (keeps a `checked: row.x` binding alive in a list).
+    in property <bool> controlled;
+    callback toggled(bool);
+
+    accessible-role: AccessibleRole.checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.flip(); }
+
+    function flip() {
+        if (root.enabled && root.controlled) {
+            root.toggled(!root.checked);
+        } else if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+    activated => { root.flip(); }
+
+    ChoiceMark {
+        border-radius: Theme.radius-small;
+        checked: root.checked;
+        focused: root.focused;
+        Icon {
+            visible: root.checked;
+            d: Icons.check;
+            size: 12px;
+            weight: 2.5;
+            color: Theme.accent-ink;
+        }
+    }
+}

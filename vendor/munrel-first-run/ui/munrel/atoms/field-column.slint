@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// FieldColumn: the label / control / hint stack shared by TextField, TextArea
+// and Select. Label above (Label atom), hint or error below (Hint atom).
+import { Theme } from "../tokens/theme.slint";
+import { Label, Hint } from "text.slint";
+
+export component FieldColumn inherits VerticalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> hint-is-error;
+    // 12px by default; 13px for the stacked fields of a right panel.
+    in property <length> label-size: Theme.font-small;
+    // Line box of the label (18px in a panel); 0 = the text's own height.
+    in property <length> label-line: 0px;
+    spacing: Theme.space-xs;
+
+    if root.label != "" : Label { text: root.label; font-size: root.label-size; min-height: root.label-line; vertical-alignment: center; }
+    @children
+    if root.hint != "" : Hint {
+        text: root.hint;
+        error: root.hint-is-error;
+    }
+}

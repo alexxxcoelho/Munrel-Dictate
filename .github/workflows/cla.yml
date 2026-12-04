@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+#
+# CLA Assistant: records a contributor's signature on CLA.md before a pull
+# request can be merged. Required because the project is dual-licensed: every
+# contribution must be relicensable under the Munrel commercial licence.
+#
+# SETUP — repository settings this workflow depends on (owner action):
+#
+#   1. Settings → Actions → General → Workflow permissions:
+#        "Read and write permissions" (the bot commits the signature file).
+#   2. Settings → Actions → General:
+#        allow GitHub Actions to create and approve pull requests.
+#   3. Create the branch `cla-signatures` (or let the action create it on the
+#      first signature) and protect it: no direct pushes by humans, no deletion.
+#      The action's GITHUB_TOKEN must be allowed to write to it.
+#   4. Settings → Branches → protection for `main`: require the status check
+#      "CLA Assistant" before merging. This is what makes the CLA mandatory.
+#   5. Secrets (Settings → Secrets and variables → Actions):
+#        PERSONAL_ACCESS_TOKEN — optional; required only if the signature
+#        branch lives in another repository (a private "cla" repo) or if the
+#        default GITHUB_TOKEN cannot push. Never commit a token.
+#   6. Allowlist: dependabot and the release bot may contribute trivial,
+#      machine-generated changes without signing. Keep this list short; every
+#      entry is a small hole.
+#
+# If the signature branch is external, set `remote-organization-name` and
+# `remote-repository-name` below and remove `branch:`.
+#
+# The signature sentence is fixed: changing it invalidates every previous
+# signature's meaning, so treat it as part of the CLA.
+
+name: CLA Assistant
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla-assistant:
+    runs-on: ubuntu-latest
+    steps:
+      - name: CLA Assistant
+        if: >
+          github.event_name == 'pull_request_target' ||
+          github.event.comment.body == 'recheck' ||
+          github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'
+        uses: contributor-assistant/github-action@v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only needed if signatures live outside this repository.
+          PERSONAL_ACCESS_TOKEN: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
+        with:
+          path-to-signatures: "signatures/cla.json"
+          path-to-document: "https://github.com/alexxxcoelho/Munrel-Dictate/blob/main/CLA.md"
+          branch: "cla-signatures"
+          allowlist: "dependabot[bot],munrel-release-bot,github-actions[bot]"
+          custom-pr-sign-comment: >
+            Thank you for your contribution. Munrel Dictate is dual-licensed
+            (AGPL-3.0-only and a commercial licence), so every contribution
+            needs the Contributor Licence Agreement. Please comment with exactly:
+
+            I have read the CLA Document and I hereby sign the CLA
+
+            You only sign once; it covers all your future contributions here.
+          custom-notsigned-prcomment: >
+            **CLA not signed yet.** Before this pull request can be merged,
+            comment with exactly:
+
+            I have read the CLA Document and I hereby sign the CLA
+
+            The agreement is in [CLA.md](https://github.com/alexxxcoelho/Munrel-Dictate/blob/main/CLA.md).
+            It keeps your copyright and grants Munrel the right to relicense your
+            work under the AGPL and under the commercial licence.
+          custom-allsigned-prcomment: "All contributors have signed the CLA. Thank you."
+          signed-commit-message: "chore(cla): $contributorName signs the CLA (#$pullRequestNo)"
+          create-file-commit-message: "chore(cla): create the signature file"
+          lock-pullrequest-aftermerge: true

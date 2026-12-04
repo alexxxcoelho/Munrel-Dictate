@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Menu family: MenuItem, MenuSeparator, MenuLabel, Menu (Floating shell), ActionMenu (renders MenuAction[]),
+// MenuAnchor (opens a menu in the window's MenuLayerHost), ContextArea (right-click).
+// Rule: rows are built on atoms; the host supplies MenuAction ids and receives activated(id).
+import { Theme } from "../tokens/theme.slint";
+import { MenuAction } from "../tokens/menu-action.slint";
+import { Divider } from "../atoms/divider.slint";
+import { Floating } from "../atoms/surface.slint";
+import { ItemSurface } from "../atoms/item-surface.slint";
+import { ItemLine } from "../atoms/item-line.slint";
+import { CaptionBand } from "../atoms/caption-band.slint";
+import { ContextMenu } from "context-menu.slint";
+import { MenuLayerState } from "menu-layer-state.slint";
+
+// One menu row: ItemSurface + ItemLine, item-height, 12px primary label.
+export component MenuItem inherits ItemSurface {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> meta;
+    in property <[string]> shortcut;
+    in property <bool> danger;
+    in property <bool> checked;
+    in property <bool> active;
+    // `enabled` and `clicked()` come from ItemSurface.
+
+    height: Theme.item-height;
+    border-radius: Theme.radius-small;
+    focusable: false;
+    selected: root.active;
+    selected-background: Theme.bg-hover;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+
+    ItemLine {
+        inset: Theme.space-s;
+        icon: root.icon;
+        icon-color: root.danger ? Theme.error : Theme.text-tertiary;
+        text: root.text;
+        text-color: root.danger ? Theme.error : Theme.text-primary;
+        text-size: Theme.font-small;
+        meta: root.meta;
+        shortcut: root.shortcut;
+        checked: root.checked;
+    }
+}
+
+export component MenuSeparator inherits VerticalLayout {
+    padding-top: Theme.space-xs;
+    padding-bottom: Theme.space-xs;
+    Divider { }
+}
+
+export component MenuLabel inherits CaptionBand {
+    height: Theme.item-height;
+}
+
+// Menu shell: bg-elevated, radius-control, space-xs inset.
+export component Menu inherits Floating {
+    width: 240px;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-elevated;
+    border-color: Theme.border;
+    VerticalLayout {
+        padding: Theme.space-xs;
+        @children
+    }
+}
+
+// An entry with `separator` draws a divider above it; one with an empty label
+// is a pure divider/section header and draws no row.
+export component ActionMenu inherits Menu {
+    in property <[MenuAction]> actions;
+    callback activated(string /* id */);
+    for entry in root.actions : VerticalLayout {
+        if entry.section != "" : MenuLabel { text: entry.section; }
+        if entry.separator : MenuSeparator { }
+        if entry.label != "" : MenuItem {
+            icon: entry.icon;
+            text: entry.label;
+            shortcut: entry.shortcut;
+            danger: entry.danger;
+            checked: entry.checked;
+            enabled: entry.enabled;
+            clicked => { root.activated(entry.id); }
+        }
+    }
+}
+
+// Invisible anchor laid over a trigger (a plain child of it: it fills it). show()
+// opens the menu under the trigger, show-at(x, y) at a point of it; the window's
+// MenuLayerHost draws it in-window, last. Without a host (window that mounts none)
+// it falls back to a PopupWindow. Reports picked-index(i) / picked-action(id).
+export component MenuAnchor inherits Rectangle {
+    // `options` + `current-index` (checked row), or `actions` when use-actions.
+    in property <[string]> options;
+    in property <int> current-index: -1;
+    in property <[MenuAction]> actions;
+    in property <bool> use-actions;
+    // "menu" (Menu / ActionMenu) | "context" (dark ContextMenu).
+    in property <string> look: "menu";
+    in property <length> menu-width: root.width;
+    in property <bool> align-end;
+    in property <length> gap: Theme.space-xs;
+    out property <bool> is-open: (MenuLayerState.open && MenuLayerState.owner == root.owner-id && root.owner-id != 0) || popup.is-open;
+    callback picked-index(int);
+    callback picked-action(string);
+
+    property <int> owner-id;
+    property <bool> at-point;
+    property <length> point-x;
+    property <length> point-y;
+    property <int> serial: MenuLayerState.picked-serial;
+    changed serial => {
+        if (root.owner-id != 0 && MenuLayerState.picked-owner == root.owner-id) {
+            if (root.use-actions) {
+                root.picked-action(MenuLayerState.picked-id);
+            } else {
+                root.picked-index(MenuLayerState.picked-index);
+            }
+        }
+    }
+
+    public function show() {
+        root.open-at(false, 0px, 0px);
+    }
+    public function show-at(at-x: length, at-y: length) {
+        root.open-at(true, at-x, at-y);
+    }
+    public function close() {
+        if (root.owner-id != 0 && MenuLayerState.owner == root.owner-id) {
+            MenuLayerState.open = false;
+        }
+        popup.close();
+    }
+    function open-at(point: bool, at-x: length, at-y: length) {
+        if (root.owner-id == 0) {
+            MenuLayerState.last-owner += 1;
+            root.owner-id = MenuLayerState.last-owner;
+        }
+        if (MenuLayerState.mounted) {
+            MenuLayerState.owner = root.owner-id;
+            MenuLayerState.use-actions = root.use-actions;
+            MenuLayerState.options = root.options;
+            MenuLayerState.current-index = root.current-index;
+            MenuLayerState.actions = root.actions;
+            MenuLayerState.look = root.look;
+            MenuLayerState.anchor-x = root.absolute-position.x + (point ? at-x : 0px);
+            MenuLayerState.anchor-y = root.absolute-position.y + (point ? at-y : 0px);
+            MenuLayerState.anchor-width = point ? 0px : root.width;
+            MenuLayerState.anchor-height = point ? 0px : root.height;
+            MenuLayerState.gap = point ? 0px : root.gap;
+            MenuLayerState.menu-width = root.menu-width;
+            MenuLayerState.align-end = root.align-end && !point;
+            MenuLayerState.open = true;
+        } else {
+            root.at-point = point;
+            root.point-x = at-x;
+            root.point-y = at-y;
+            popup.show();
+        }
+    }
+
+    popup := PopupWindow {
+        x: root.at-point ? root.point-x : root.align-end ? root.width - root.menu-width : 0px;
+        y: root.at-point ? root.point-y : root.height + root.gap;
+        width: root.menu-width;
+        if root.look == "context" : ContextMenu {
+            width: root.menu-width;
+            actions: root.actions;
+            activated(id) => {
+                popup.close();
+                root.picked-action(id);
+            }
+        }
+        if root.look != "context" && root.use-actions : ActionMenu {
+            width: root.menu-width;
+            actions: root.actions;
+            activated(id) => {
+                popup.close();
+                root.picked-action(id);
+            }
+        }
+        if root.look != "context" && !root.use-actions : Menu {
+            width: root.menu-width;
+            for option[i] in root.options : MenuItem {
+                text: option;
+                checked: i == root.current-index;
+                clicked => {
+                    popup.close();
+                    root.picked-index(i);
+                }
+            }
+        }
+    }
+}
+
+// Wraps its children; right-click opens an ActionMenu at the pointer (in-window,
+// through MenuAnchor). The TouchArea sits under the children, so children with
+// their own TouchArea swallow the right click: wrap plain content.
+export component ContextArea inherits Rectangle {
+    in property <[MenuAction]> actions;
+    in property <bool> enabled: true;
+    callback activated(string /* id */);
+    callback opened();
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.opened();
+                anchor.show-at(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    @children
+    anchor := MenuAnchor {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        use-actions: true;
+        actions: root.actions;
+        menu-width: 240px;
+        picked-action(id) => { root.activated(id); }
+    }
+}

@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Document editor typography, one rule per block kind, measured on the shipping
+// page editor (font sizes, line heights, block rhythm). Blocks never pick their
+// own sizes: they ask EditorType with their kind.
+// kinds: paragraph | h1 | h2 | h3 | bullet | numbered | todo | quote | code
+import { Theme } from "theme.slint";
+// "Munrel Editor": Inter whose natural line is 1.7 em (line gap added) and whose
+// Bold / Italic keep Regular's advances (the host's inline marks). Body blocks
+// draw with it in both layers (TextInput and the StyledText under it), so a
+// block with bold text has the same line spacing as any other, and bold runs
+// take exactly the room the input's caret expects.
+import "../../../assets/fonts/MunrelEditor-Regular.ttf";
+import "../../../assets/fonts/MunrelEditor-Bold.ttf";
+import "../../../assets/fonts/MunrelEditor-Italic.ttf";
+
+export global EditorType {
+    // Page column: 788px max, 112px left (48 + 64 block gutter), 48px right, 56px top.
+    out property <length> column-width: 788px;
+    out property <length> column-left: 112px;
+    out property <length> column-right: 48px;
+    out property <length> column-top: 56px;
+    out property <length> column-bottom: 240px;
+    // Title (38px/700, 1.15) then the meta line (13px), 36px above the first block.
+    out property <length> meta-gap: 36px;
+    out property <length> meta-size: 13px;
+
+    // Lists indent 1.6em of 16px per level; todo box 16px with an 8px gap.
+    out property <length> list-indent: 25.6px;
+    out property <length> todo-gap: 8px;
+    // Quote: 3px bar, 14px gap. Code: 8px radius, 12px / 14px padding.
+    out property <length> quote-bar: 3px;
+    out property <length> quote-gap: 14px;
+    out property <length> code-radius: 8px;
+    out property <length> code-pad-v: 12px;
+    out property <length> code-pad-h: 14px;
+
+    // Body face (see the imports) and its natural line, in em: a StyledText
+    // always draws lines at this height, so every body kind uses it.
+    out property <string> body-font: "Munrel Editor";
+    out property <float> body-line: 1.7002;
+    out property <string> mono-font: "JetBrains Mono";
+    // Code lines use the mono face's natural line (1.32 em): the syntax-coloured
+    // StyledText under a code block's input can only draw at that height, so
+    // the input matches it and its caret lands on the coloured glyphs.
+    out property <float> mono-line: 1.32;
+
+    public pure function heading(kind: string) -> bool {
+        return kind == "h1" || kind == "h2" || kind == "h3" || kind == "h4";
+    }
+    public pure function list(kind: string) -> bool {
+        return kind == "bullet" || kind == "numbered" || kind == "todo";
+    }
+    public pure function size(kind: string) -> length {
+        return kind == "h1" ? 30px : kind == "h2" ? 22px : kind == "h3" ? 18px : kind == "h4" ? 16px : kind == "code" ? 13.5px : 16px;
+    }
+    public pure function weight(kind: string) -> int {
+        return kind == "h1" ? 700 : kind == "h2" || kind == "h3" || kind == "h4" ? 600 : 400;
+    }
+    // CSS line-height (a multiple of the font size). Paragraphs, lists, todos
+    // and quotes share the body face's natural line (1.7; paragraphs were 1.75).
+    public pure function line-height(kind: string) -> float {
+        return kind == "h1" ? 1.3 : kind == "h2" ? 1.35 : kind == "h3" ? 1.4 : kind == "h4" ? 1.5
+            : kind == "code" ? self.mono-line : self.body-line;
+    }
+    public pure function font(kind: string) -> string {
+        return kind == "code" ? self.mono-font : self.heading(kind) ? Theme.font : self.body-font;
+    }
+    // Slint's line-height-factor multiplies the face's own line (Inter 1.21 em,
+    // JetBrains Mono 1.32 em, Munrel Editor 1.7 em).
+    public pure function line-factor(kind: string) -> float {
+        return self.line-height(kind) / (kind == "code" ? self.mono-line : self.heading(kind) ? 1.21 : self.body-line);
+    }
+    public pure function color(kind: string) -> color {
+        return self.heading(kind) ? Theme.text-primary : Theme.text-secondary;
+    }
+    // Block rhythm (top / bottom margins); adjacent margins collapse to the larger one.
+    public pure function margin-top(kind: string) -> length {
+        return kind == "h1" ? 28px : kind == "h2" ? 26px : kind == "h3" || kind == "h4" ? 20px
+            : kind == "quote" || kind == "code" ? 14px : 2px;
+    }
+    public pure function margin-bottom(kind: string) -> length {
+        return kind == "h3" || kind == "h4" || self.list(kind) ? 2px : kind == "quote" || kind == "code" ? 14px : 4px;
+    }
+    // A paragraph next to a list item keeps the list's 2px rhythm, so an empty
+    // paragraph between two items adds exactly one line, as in Notion (4px
+    // under the paragraph made it 33px instead of the 29px item pitch).
+    public pure function gap(prev: string, kind: string) -> length {
+        return prev == "" ? 0px
+            : (prev == "paragraph" && self.list(kind)) || (self.list(prev) && kind == "paragraph") ? 2px
+            : max(self.margin-bottom(prev), self.margin-top(kind));
+    }
+}
+
+// Inline marks (installed by the host): an input shows its
+// block's text without the Markdown markers and maps offsets / edits back to
+// the source the document keeps. Offsets are UTF-8 bytes. `ready` stays false
+// in a window the host did not install it in (the input then shows the source).
+export global EditorMarks {
+    in-out property <bool> ready: false;
+    // The source without its markers.
+    pure callback shown(string /* source */) -> string;
+    // Shown offset of a source offset.
+    pure callback to-shown(string /* source */, int /* offset */) -> int;
+    // Source offset of a shown offset: before the markers there, or after them
+    // with `right` (the end of a selection).
+    pure callback to-source(string /* source */, int /* offset */, bool /* right */) -> int;
+    // The source once its shown text became `shown`, and the shown caret after
+    // what was typed.
+    pure callback apply(string /* source */, string /* shown */) -> string;
+    pure callback apply-caret(string /* source */, string /* shown */) -> int;
+    // The shown text with its styles.
+    pure callback rich(string /* source */) -> styled-text;
+    // Code blocks: the text coloured by syntax (keywords, strings, numbers,
+    // comments) for its fence language. `code-ready` stays false where the
+    // host did not install it (the code input then draws its own text).
+    in-out property <bool> code-ready: false;
+    pure callback code-rich(string /* source */, string /* language */) -> styled-text;
+}

@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// TextField atom: label, single-line input in a FieldBox, optional leading icon, error text.
+// Placeholder shows when empty; the box turns red when error is set.
+import { Theme } from "../tokens/theme.slint";
+import { Icon } from "icon.slint";
+import { FieldBox, FieldContent } from "field-box.slint";
+import { FieldColumn } from "field-column.slint";
+import { TextEntry } from "text-entry.slint";
+
+export component TextField inherits FieldColumn {
+    in property <string> placeholder;
+    in property <string> icon;
+    in property <string> error;
+    in property <bool> enabled: true;
+    // Rail search look: no border, 12.5px text, tighter padding.
+    in property <bool> dense: false;
+    in-out property <string> text;
+    out property <bool> has-focus: entry.has-focus;
+    callback accepted(string);
+    callback edited(string);
+
+    public function focus-input() {
+        entry.focus-input();
+    }
+
+    hint: root.error;
+    hint-is-error: true;
+
+    FieldBox {
+        focused: entry.has-focus;
+        invalid: root.error != "";
+        enabled: root.enabled;
+        borderless: root.dense;
+        FieldContent {
+            dense: root.dense;
+            if root.icon != "" : Icon {
+                d: root.icon;
+                size: root.dense ? 13px : Theme.icon-size;
+                color: Theme.text-tertiary;
+            }
+            entry := TextEntry {
+                text <=> root.text;
+                placeholder: root.placeholder;
+                enabled: root.enabled;
+                text-size: root.dense ? Theme.font-nav : Theme.font-body;
+                label: root.label != "" ? root.label : root.placeholder;
+                accepted(t) => { root.accepted(t); }
+                edited(t) => { root.edited(t); }
+            }
+        }
+    }
+}

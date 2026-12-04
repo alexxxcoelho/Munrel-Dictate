@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// ContextMenu family: the dark floating menu (right-click on a
+// rail row, footer selectors): near-black 95% plate, 8px corners, 32px rows of
+// 14px text, optional 10/600 uppercase captions, accent check, red danger rows.
+// (The lighter « Menu » / ActionMenu is the one of the toolbar buttons.)
+// Rule: renders MenuAction[]; reports activated(id). Callers give the width
+// (at least 192px: `max(192px, self.preferred-width)`).
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { MenuAction } from "../tokens/menu-action.slint";
+import { Icon } from "../atoms/icon.slint";
+import { ItemSurface } from "../atoms/item-surface.slint";
+import { RowLabel, Caption } from "../atoms/text.slint";
+import { RowLayout } from "../atoms/layout.slint";
+
+export component ContextMenuItem inherits ItemSurface {
+    in property <string> text;
+    in property <bool> danger;
+    in property <bool> checked;
+
+    height: 32px;
+    border-radius: 2px;
+    focusable: false;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checked;
+    accessible-checked: root.checked;
+
+    RowLayout {
+        inset: Theme.space-m;
+        spacing: Theme.space-s;
+        RowLabel {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: Theme.font-body;
+            color: root.danger ? #DC3545 : Theme.text-primary;
+            vertical-alignment: center;
+        }
+        if root.checked : Icon {
+            d: Icons.check;
+            size: 14px;
+            color: Theme.accent;
+        }
+    }
+}
+
+// Caption over a group (« GESTION DES MODÈLES », « CAPTURE »…).
+export component ContextMenuCaption inherits Rectangle {
+    in property <string> text;
+    height: 28px;
+    RowLayout {
+        inset: Theme.space-m;
+        Caption {
+            text: root.text.to-uppercase();
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// `section` draws a caption above the entry, `separator` a line; entries with
+// an empty label draw no row.
+export component ContextMenu inherits Rectangle {
+    in property <[MenuAction]> actions;
+    // false: the footer selectors (no outline).
+    in property <bool> outlined: true;
+    callback activated(string /* id */);
+
+    border-radius: 8px;
+    background: #141414F2;
+    border-width: root.outlined ? 1px : 0px;
+    border-color: Theme.border;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 10px;
+    drop-shadow-color: #00000066;
+    accessible-role: AccessibleRole.list;
+
+    VerticalLayout {
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        for entry in root.actions : VerticalLayout {
+            if entry.section != "" : ContextMenuCaption { text: entry.section; }
+            if entry.separator : VerticalLayout {
+                padding-top: Theme.space-xs;
+                padding-bottom: Theme.space-xs;
+                padding-left: Theme.space-s;
+                padding-right: Theme.space-s;
+                Rectangle { height: 1px; background: Theme.border; }
+            }
+            if entry.label != "" : HorizontalLayout {
+                padding-left: Theme.space-xs;
+                padding-right: Theme.space-xs;
+                ContextMenuItem {
+                    text: entry.label;
+                    danger: entry.danger;
+                    checked: entry.checked;
+                    enabled: entry.enabled;
+                    clicked => { root.activated(entry.id); }
+                }
+            }
+        }
+    }
+}

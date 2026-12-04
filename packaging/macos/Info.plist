@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Info.plist template for Munrel Dictate.
+  scripts/package-macos.sh substitutes __VERSION__ and __BUILD__ before copying
+  it into Munrel Dictate.app/Contents/Info.plist. Do not put other placeholders
+  here: the substitution is deliberately limited to those two literals.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Munrel Dictate</string>
+    <key>CFBundleExecutable</key>
+    <string>munrel-dictate</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>ch.munrel.dictate</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Munrel Dictate</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__BUILD__</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+    <!-- The app lives in the menu bar. It starts without a Dock icon and
+         switches to a regular app (Dock icon, Cmd-Tab) while one of its
+         windows is open; closing the last window removes the Dock icon again. -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- Shown verbatim by the system permission prompt. Must be non-empty or
+         macOS kills the process on first microphone access. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Munrel Dictate transcribes what you dictate. Audio is processed on this Mac and never uploaded.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 Munrel. Licensed under AGPL-3.0-only. Powered by Munrel.</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>

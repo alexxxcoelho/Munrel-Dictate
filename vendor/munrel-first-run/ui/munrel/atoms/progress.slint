@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Progress bar atom: determinate (0..1) or indeterminate sliding segment.
+// Tokens only; 4px track, accent fill.
+import { Theme } from "../tokens/theme.slint";
+
+export component Progress inherits Rectangle {
+    in property <float> progress;
+    in property <bool> indeterminate: false;
+
+    // 0..1 position of the sliding segment, cycling every 1.4s.
+    property <float> phase: Math.mod(animation-tick() / 1400ms, 1.0);
+    property <length> segment: root.width * 0.3;
+
+    height: 4px;
+    border-radius: self.height / 2;
+    background: Theme.bg-active;
+    clip: true;
+    accessible-role: AccessibleRole.progress-indicator;
+    accessible-value: root.indeterminate ? "" : round(root.progress * 100) + "%";
+
+    Rectangle {
+        x: root.indeterminate ? -root.segment + (root.width + root.segment) * root.phase : 0px;
+        width: root.indeterminate ? root.segment : root.width * Math.clamp(root.progress, 0, 1);
+        height: parent.height;
+        border-radius: root.border-radius;
+        background: Theme.accent;
+    }
+}

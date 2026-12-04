@@ -1,0 +1,36 @@
+[package]
+name = "munrel-first-run"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+description = "Shared windows and surfaces of the Munrel apps: sign-in, onboarding, the dictation notch and its stack, the audio player, the weekly dashboard and file import pages (Slint sources, translations) and their logic"
+
+# The windows are Slint sources under ui/: each app compiles them into its own
+# interface through a library path (`@munrel-first-run/...`, see `ui_dir`), so
+# the globals they share with the app's other windows stay one type. This crate
+# holds what is not drawing: the step list, the settings and account traits,
+# the shortcut capture, the permissions flow and the translations.
+
+[features]
+# `AccountPort` over the public account core (an app that signs in with it).
+account-core = ["dep:munrel-account-core", "dep:tokio"]
+# Accessibility is part of this build (direct distribution, not a store).
+direct-distribution = ["munrel-permissions/direct-distribution"]
+# The host glue of the onboarding (`host`): cache, writes, permissions poll,
+# microphone lists and test, account step. Needs the Slint runtime and the
+# audio crate; the build scripts (library path, catalogs) do without.
+host = ["dep:slint", "dep:munrel-live"]
+
+[dependencies]
+munrel-permissions = { path = "../munrel-permissions", default-features = false }
+# Grammar, validation and ledger only (no global hook).
+munrel-shortcuts = { path = "../munrel-shortcuts", default-features = false }
+munrel-account-core = { path = "../munrel-account-core", optional = true }
+tokio = { version = "1", features = ["rt"], optional = true }
+slint = { version = "=1.19.1", optional = true }
+munrel-live = { path = "../munrel-live", optional = true }
+
+[dev-dependencies]
+# The tests cover the host glue too (feature `host`).
+munrel-first-run = { path = ".", features = ["host"] }

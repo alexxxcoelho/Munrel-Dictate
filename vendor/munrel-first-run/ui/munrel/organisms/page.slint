@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Page organisms: the scrolling bodies every space page and every right panel
+// is made of. One rule: a space never builds its own Flickable + padded column;
+// it picks one of these and only lists its content.
+import { Theme } from "../tokens/theme.slint";
+import { EditorType } from "../tokens/editor.slint";
+
+// Scrolling page of the centre pane.
+//   layout "document": column centred at Theme.document-width, 48px top (pages, transcripts)
+//   layout "wide":     full width, 24px around (grids, dashboards, timelines)
+//   layout "flush":    no padding, 12px rhythm (a scrolling slot inside a page, e.g. live transcript)
+export component ScrollPage inherits Rectangle {
+    // "document" (readable centred column) | "wide" | "flush" | "editor" (the page editor
+    // column) | "editor-wide" (the editor across the whole width, gutters kept).
+    in property <string> layout: "document";
+    property <bool> editing: root.layout == "editor" || root.layout == "editor-wide";
+    property <length> side: root.layout == "document"
+        ? max(Theme.space-xl, (root.width - Theme.document-width) / 2)
+        : root.layout == "editor" ? max(0px, (root.width - EditorType.column-width) / 2)
+        : root.layout == "editor-wide" ? Theme.space-xxxl
+        : root.layout == "flush" ? 0px : Theme.space-xl;
+    // Wide page: the right margin matches the left gutter, the text stays centred.
+    property <length> right-extra: root.layout == "editor-wide" ? EditorType.column-left - EditorType.column-right : 0px;
+    // Narrow ↔ wide glides (the column eases to its new edges).
+    animate side, right-extra { duration: 250ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    property <length> edge: root.layout == "document" ? Theme.space-xxxl
+        : root.layout == "flush" ? 0px : Theme.space-xl;
+    // Scroll offset (0 at the top, -scroll-max at the bottom) and how far the
+    // page can scroll: lets an owner scroll it (auto-scroll while selecting).
+    in-out property <length> scroll-y <=> flick.content-y;
+    out property <length> scroll-max: max(0px, col.preferred-height - root.height);
+
+    accessible-role: AccessibleRole.groupbox;
+
+    flick := Flickable {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: col.preferred-height;
+        // Desktop: wheel / trackpad only. A held mouse button selects text or
+        // drags, it never pans the page.
+        mouse-drag-pan-enabled: false;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: root.side + (root.editing ? EditorType.column-left : 0px);
+            padding-right: root.side + (root.editing ? EditorType.column-right + root.right-extra : 0px);
+            padding-top: root.editing ? EditorType.column-top : root.edge;
+            padding-bottom: root.editing ? EditorType.column-bottom : root.edge;
+            // Editor blocks carry their own rhythm (EditorType.gap).
+            spacing: root.editing ? 0px : root.layout == "flush" ? Theme.space-m : Theme.space-l;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+// Scrolling body of a right panel (under its RightRailHeader): sections stack
+// with the panel's own rhythm; content rows run edge to edge.
+export component PanelBody inherits Rectangle {
+    accessible-role: AccessibleRole.groupbox;
+
+    Flickable {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: col.preferred-height;
+        // Desktop: wheel / trackpad only. A held mouse button selects text or
+        // drags, it never pans the page.
+        mouse-drag-pan-enabled: false;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-top: Theme.space-xs;
+            padding-bottom: Theme.space-m;
+            spacing: Theme.space-m;
+            alignment: start;
+            @children
+        }
+    }
+}

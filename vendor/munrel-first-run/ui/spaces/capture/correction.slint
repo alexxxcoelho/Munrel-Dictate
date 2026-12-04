@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Word correction and selection overlays of the record page.
+// CorrectionCard: « mot → mots », where to apply it, « always », Annuler / Appliquer ↵.
+// SelectionBar: « Envoyer à l’Assistant · Corriger · Copier » over a selection.
+// Rule: both only report; the page applies, positions and closes them.
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Icons } from "../../munrel/tokens/icons.slint";
+import { Label, Small, Hint } from "../../munrel/atoms/text.slint";
+import { SmallButton } from "../../munrel/atoms/small-button.slint";
+import { Radio } from "../../munrel/atoms/radio.slint";
+import { Checkbox } from "../../munrel/atoms/checkbox.slint";
+import { Floating } from "../../munrel/atoms/surface.slint";
+
+// The bar over a selection (.rec-sel-bar): bg-elevated, 4px inset, 6px corners.
+export component SelectionBar inherits Floating {
+    in property <bool> can-correct: true;
+    callback ask();
+    callback correct();
+    callback copy();
+    width: row.preferred-width;
+    height: 38px;
+    border-radius: Theme.radius-control;
+    background: Theme.bg-elevated;
+    border-color: Theme.border;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Actions sur la sélection");
+
+    row := HorizontalLayout {
+        padding: Theme.space-xs;
+        spacing: Theme.space-xs;
+        SmallButton { kind: "ghost"; icon: Icons.message-square-text; text: @tr("Envoyer à l’Assistant"); clicked => { root.ask(); } }
+        if root.can-correct : SmallButton { kind: "ghost"; icon: Icons.edit; text: @tr("Corriger"); clicked => { root.correct(); } }
+        SmallButton { kind: "ghost"; icon: Icons.clipboard; text: @tr("Copier"); clicked => { root.copy(); } }
+    }
+}
+
+// The confirmation of a correction (.rec-fix): 320px card, 12px inset.
+export component CorrectionCard inherits Floating {
+    in property <string> original;
+    in property <string> next;
+    // Occurrences of the original in the document, the edited one included.
+    in property <int> count: 1;
+    in-out property <string> scope: "here";
+    in-out property <bool> always;
+    callback apply(string /* "here" | "everywhere" */, bool /* always */);
+    callback cancel();
+    width: 320px;
+    height: body.preferred-height;
+    background: Theme.bg-elevated;
+    border-color: Theme.border;
+    drop-shadow-color: #00000099;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Corriger un mot");
+
+    // Enter applies from anywhere in the card, Escape cancels.
+    keys := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == "\n") {
+                root.apply(root.scope, root.always);
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.cancel();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    init => { keys.focus(); }
+
+    body := VerticalLayout {
+        padding: Theme.space-m;
+        spacing: 10px;
+
+        // « ~~maquette~~ → maquettes »
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-s;
+            height: 22px;
+            StyledText {
+                text: @markdown("~~\{root.original}~~");
+                default-color: Theme.text-disabled;
+                default-font-family: Theme.font;
+                default-font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+            Small { text: "→"; color: Theme.text-disabled; vertical-alignment: center; }
+            Label { text: root.next; font-size: Theme.font-body; color: Theme.text-primary; vertical-alignment: center; }
+        }
+
+        // Où l’appliquer: a bordered group of two radios.
+        Rectangle {
+            border-width: 1px;
+            border-color: Theme.border;
+            border-radius: Theme.radius-control;
+            height: scope.preferred-height;
+            scope := VerticalLayout {
+                padding: 10px;
+                spacing: 7px;
+                Radio {
+                    text: @tr("Seulement ici");
+                    checked: root.scope == "here";
+                    picked => { root.scope = "here"; }
+                }
+                Radio {
+                    text: root.count >= 2 ? @tr("Partout dans ce document · {}", root.count) : @tr("Partout dans ce document");
+                    enabled: root.count >= 2;
+                    checked: root.scope == "everywhere";
+                    picked => { root.scope = "everywhere"; }
+                }
+            }
+        }
+
+        // Toujours corriger: checkbox, 12/500 title and the dictionary hint.
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            alignment: start;
+            VerticalLayout {
+                alignment: start;
+                Checkbox { checked <=> root.always; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 0px;
+                Label {
+                    text: @tr("Toujours corriger dans les prochains enregistrements");
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+                Hint { text: @tr("Ajoute « {} » → « {} » à votre dictionnaire.", root.original, root.next); }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-s;
+            SmallButton { kind: "ghost"; text: @tr("Annuler"); clicked => { root.cancel(); } }
+            SmallButton {
+                kind: "primary";
+                // The ↵ cap of the real button (.rec-kbd) reads as a glyph here.
+                text: @tr("Appliquer ↵");
+                clicked => { root.apply(root.scope, root.always); }
+            }
+        }
+    }
+}

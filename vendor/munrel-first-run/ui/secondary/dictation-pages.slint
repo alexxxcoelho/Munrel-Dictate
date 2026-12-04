@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Pages of a dictation app's main window, shared by the apps:
+//   WeekDashboard — « Cette semaine »: four figures of the week (words
+//   dictated, dictations, words per minute, latency from the release of the
+//   key to the paste), computed by the history; the host adds its own cards
+//   under them (children). File import is the capture space's own
+//   (spaces/capture.slint: « Importer un fichier » and its progress).
+// Rule: holds no data; every text and figure comes from the host.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { BaseText, Typeface, Body } from "../munrel/atoms/text.slint";
+
+// One figure of the dashboard: « 4 812 » over « mots dictés ».
+export struct WeekFigure {
+    value: string,
+    label: string,
+}
+
+
+
+// The page's serif headline (38 px).
+export component PageTitle inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: Theme.font-display;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+// The big serif number of a figure.
+component FigureValue inherits BaseText {
+    font-family: Typeface.serif;
+    font-size: 44px;
+    font-weight: 500;
+}
+
+// A section heading above a card (« Options », « En cours »).
+export component SectionLabel inherits Body {
+    color: Theme.text-hint;
+}
+
+export component WeekDashboard inherits VerticalLayout {
+    in property <string> title: @tr("Cette semaine");
+    // « Lundi 30 novembre – dimanche 6 décembre · tout est sur ce Mac »
+    in property <string> subtitle;
+    in property <[WeekFigure]> figures;
+
+    alignment: start;
+    spacing: Theme.space-s;
+    PageTitle { text: root.title; }
+    Body { text: root.subtitle; color: Theme.text-tertiary; wrap: word-wrap; }
+    HorizontalLayout {
+        padding-top: Theme.space-xl;
+        padding-bottom: Theme.space-xl;
+        spacing: Theme.space-xxl + Theme.space-l;
+        alignment: start;
+        for figure in root.figures : VerticalLayout {
+            spacing: Theme.space-xxs;
+            FigureValue { text: figure.value; }
+            Body { text: figure.label; color: Theme.text-tertiary; }
+        }
+    }
+    @children
+}

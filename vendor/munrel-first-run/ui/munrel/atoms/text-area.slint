@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// TextArea atom: label, multi-line word-wrapped input in a FieldBox, optional hint below.
+// Box height is set by box-height (default 88px).
+import { Theme } from "../tokens/theme.slint";
+import { FieldBox, FieldContent } from "field-box.slint";
+import { FieldColumn } from "field-column.slint";
+import { TextEntry } from "text-entry.slint";
+
+export component TextArea inherits FieldColumn {
+    in property <string> placeholder;
+    in property <length> box-height: 88px;
+    in-out property <string> text;
+
+    FieldBox {
+        height: root.box-height;
+        focused: entry.has-focus;
+        FieldContent {
+            cross-axis-alignment: stretch;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            entry := TextEntry {
+                multiline: true;
+                text <=> root.text;
+                placeholder: root.placeholder;
+                label: root.label != "" ? root.label : root.placeholder;
+            }
+        }
+    }
+}

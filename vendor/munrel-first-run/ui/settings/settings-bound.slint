@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Settings rows bound to the SettingsStore: the kit rows (settings-kit.slint) whose value
+// is read from one store key and written back on change, so a section only names keys.
+// Rule: no persisted value lives in a row; the store is the only state. A row re-syncs
+// from the store whenever `SettingsStore.revision` changes (another row, a reset, Rust).
+//
+//   StoreToggleRow   { key: "echo.start_minimized"; }                    bool key
+//   StoreToggleRow   { key: "echo.audio_normalization"; on-value: "speech"; off-value: "off"; }
+//   StoreSelectRow   { key: "echo.bubble_type"; values: ["notch", …]; options: ["Encoche", …]; }
+//   StoreHotkeyRow   { key: "echo.hotkey"; }                              "Ctrl+Shift+Space"
+//   StoreNumberRow   { key: "echo.silence_trim_secs"; minimum: 0; maximum: 60; }
+//
+// Defaults: a section declares every key it shows in its `init` (SettingsStore.declare),
+// before its rows read them (Slint runs a parent's init before its children's).
+import { SettingsStore } from "settings-store.slint";
+import {
+    SettingsRow, SettingsToggleRow, SettingsSelectRow, SettingsShortcut, SettingsCaptureShortcut, SettingsInput,
+} from "settings-kit.slint";
+
+// Pure helpers over stored strings.
+export global SettingsValues {
+    // Index of `value` in `values` (first 24 entries), -1 when absent.
+    public pure function index-of(values: [string], value: string) -> int {
+        return values.length > 0 && values[0] == value ? 0
+            : values.length > 1 && values[1] == value ? 1
+            : values.length > 2 && values[2] == value ? 2
+            : values.length > 3 && values[3] == value ? 3
+            : values.length > 4 && values[4] == value ? 4
+            : values.length > 5 && values[5] == value ? 5
+            : values.length > 6 && values[6] == value ? 6
+            : values.length > 7 && values[7] == value ? 7
+            : values.length > 8 && values[8] == value ? 8
+            : values.length > 9 && values[9] == value ? 9
+            : values.length > 10 && values[10] == value ? 10
+            : values.length > 11 && values[11] == value ? 11
+            : values.length > 12 && values[12] == value ? 12
+            : values.length > 13 && values[13] == value ? 13
+            : values.length > 14 && values[14] == value ? 14
+            : values.length > 15 && values[15] == value ? 15
+            : values.length > 16 && values[16] == value ? 16
+            : values.length > 17 && values[17] == value ? 17
+            : values.length > 18 && values[18] == value ? 18
+            : values.length > 19 && values[19] == value ? 19
+            : values.length > 20 && values[20] == value ? 20
+            : values.length > 21 && values[21] == value ? 21
+            : values.length > 22 && values[22] == value ? 22
+            : values.length > 23 && values[23] == value ? 23
+            : -1;
+    }
+
+    // Hotkeys are stored like the real app (munrel_sdk::hotkey::canonical_hotkey):
+    // modifiers then the main key joined by "+", e.g. "Ctrl+Shift+Space", "RightCtrl".
+    public pure function hotkey-has(hotkey: string, modifier: string) -> bool {
+        return hotkey.replace-all(modifier + "+", "") != hotkey;
+    }
+    public pure function hotkey-main(hotkey: string) -> string {
+        return hotkey.replace-all("RightCtrl+", "").replace-all("RightShift+", "")
+            .replace-all("RightOption+", "").replace-all("RightCmd+", "")
+            .replace-all("Ctrl+", "").replace-all("Shift+", "")
+            .replace-all("Alt+", "").replace-all("Option+", "").replace-all("Cmd+", "");
+    }
+    public pure function hotkey-of(ctrl: bool, shift: bool, alt: bool, meta: bool, key: string) -> string {
+        return key == "" ? ""
+            : (ctrl ? "Ctrl+" : "") + (shift ? "Shift+" : "") + (alt ? "Alt+" : "")
+                + (meta ? "Cmd+" : "") + key;
+    }
+    public pure function is-true(value: string) -> bool {
+        return value == "true" || value == "1" || value == "on" || value == "yes";
+    }
+}
+
+// Switch row on a key. Boolean key by default ("true"/"false"); with `off-value` set to
+// something else, the switch is on whenever the key differs from it (audio_normalization).
+export component StoreToggleRow inherits SettingsToggleRow {
+    in property <string> key;
+    in property <string> on-value: "true";
+    in property <string> off-value: "false";
+    callback changed-value(bool);
+
+    property <string> stored: SettingsStore.get(root.key, SettingsStore.revision);
+    property <bool> stored-on: root.off-value == "false"
+        ? SettingsValues.is-true(root.stored) : root.stored != root.off-value;
+
+    init => { root.checked = root.stored-on; }
+    changed stored-on => { root.checked = root.stored-on; }
+    toggled(value) => {
+        SettingsStore.set(root.key, value ? root.on-value : root.off-value);
+        root.changed-value(value);
+    }
+}
+
+// Value-select row on a key: `values[i]` is stored for `options[i]`. A stored value that
+// is not listed shows `placeholder`.
+export component StoreSelectRow inherits SettingsSelectRow {
+    in property <string> key;
+    in property <[string]> values;
+    callback picked(string);
+
+    property <int> stored-index: SettingsValues.index-of(root.values,
+        SettingsStore.get(root.key, SettingsStore.revision));
+
+    init => { root.current-index = root.stored-index; }
+    changed stored-index => { root.current-index = root.stored-index; }
+    changed-index(i) => {
+        SettingsStore.set(root.key, root.values[i]);
+        root.picked(root.values[i]);
+    }
+}
+
+// Shortcut row on a key: click, press the keys; the host decides the capture
+// (munrel_first_run::hotkey: a right-hand modifier alone, else a modifier + a
+// key), the store then validates the chord; × clears ("").
+export component StoreHotkeyRow inherits SettingsRow {
+    in property <string> key;
+    in property <bool> enabled: true;
+    in property <string> placeholder: @tr("Aucun");
+    callback changed-value(string);
+
+    property <string> stored: SettingsStore.get(root.key, SettingsStore.revision);
+    property <bool> capturing;
+    // Why the last keys were refused (shown while it keeps listening).
+    property <string> notice;
+    changed capturing => {
+        SettingsStore.capture-keys(root.capturing);
+        root.notice = "";
+    }
+
+    VerticalLayout {
+        alignment: center;
+        SettingsCaptureShortcut {
+            label: root.label;
+            enabled: root.enabled;
+            placeholder: root.placeholder;
+            clearable: true;
+            keys: SettingsStore.hotkey-caps(root.stored);
+            capturing <=> root.capturing;
+            hint: root.notice != "" ? root.notice : @tr("Touche de droite seule, ou modificateur + touche…");
+            start => {
+                root.notice = "";
+                SettingsStore.hotkey-start();
+            }
+            key(text, down) => {
+                let answer = SettingsStore.hotkey-key(text, down);
+                if (answer.state == "cancel") {
+                    root.capturing = false;
+                } else if (answer.state == "chord") {
+                    root.capturing = false;
+                    SettingsStore.set(root.key, answer.value);
+                    root.changed-value(answer.value);
+                } else if (answer.state == "refused") {
+                    root.notice = answer.value;
+                }
+            }
+            cleared => {
+                SettingsStore.set(root.key, "");
+                root.changed-value("");
+            }
+        }
+    }
+}
+
+// Number input row on a key (React Input type=number): a typed number inside
+// [minimum, maximum] is stored as typed; anything else is not written.
+export component StoreNumberRow inherits SettingsRow {
+    in property <string> key;
+    in property <float> minimum: 0;
+    in property <float> maximum: 1000000;
+    in property <length> box-width: 96px;
+
+    property <string> stored: SettingsStore.get(root.key, SettingsStore.revision);
+
+    init => { input.text = root.stored; }
+    changed stored => {
+        if (input.text.to-float() != root.stored.to-float() || !input.text.is-float()) {
+            input.text = root.stored;
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        input := SettingsInput {
+            label: root.label;
+            box-width: root.box-width;
+            edited(text) => {
+                if (text.is-float() && text.to-float() >= root.minimum && text.to-float() <= root.maximum) {
+                    SettingsStore.set(root.key, text);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements for Munrel Dictate (macOS).
+
+  The app is NOT sandboxed: com.apple.security.app-sandbox is deliberately
+  absent. A sandboxed process cannot install a global keyboard hook or send a
+  synthetic paste keystroke to another application, which is the whole point of
+  a dictation tool. The trade-off is stated in docs/PRIVACY.md: the app has the
+  same access as the user who launched it, and it uses it for exactly two
+  things, both visible in the source.
+
+  Keep this list minimal. Every entitlement here is a capability an attacker
+  inherits if the app is compromised.
+-->
+<plist version="1.0">
+<dict>
+    <!-- Microphone capture. Required; the app is useless without it. -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+
+    <!--
+      Outbound HTTPS. Required because the app can call the Munrel gateway:
+      account creation/login, catalogue metadata and model downloads, and the
+      opt-in telemetry endpoint (PostHog EU). None of these runs without an
+      explicit user action — see docs/PRIVACY.md §2. Without this entitlement a
+      hardened-runtime build fails every one of those paths with a TLS error
+      that looks like a network outage.
+      There is no inbound (server) entitlement: the local UI/backend channel is
+      loopback/Unix-socket only, and the app never listens on a public
+      interface.
+    -->
+    <key>com.apple.security.network.client</key>
+    <true/>
+
+    <!--
+      The bundled llama-server child process and the .dylib files shipped in
+      Contents/Resources/scribe-runtime are signed with the same Developer ID as
+      the app, so library validation normally passes. If a future runtime ships
+      third-party dylibs signed by another team, add:
+          <key>com.apple.security.cs.disable-library-validation</key><true/>
+      and update NOTICE + the release checklist. Do not add it "just in case":
+      it weakens the hardened runtime for every user.
+    -->
+</dict>
+</plist>

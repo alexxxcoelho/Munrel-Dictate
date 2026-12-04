@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// One visible row of a hierarchy. The host sends the already-flattened list of
+// visible nodes (children of collapsed nodes left out) and handles toggles.
+// `kind`: "" (item), "section" (collapsible caption), "action" (+ row), "empty" (hint).
+export struct TreeNode {
+    id: string,
+    kind: string,
+    label: string,
+    icon: string,
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    badge: string,
+    meta: string,
+    // A conversation's state dot (Work rail): "running" (grey), "input" (orange: it
+    // waits for the user), "done" (blue: finished, not read yet), "" = none.
+    dot: string,
+}

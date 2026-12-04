@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// IconButton atom: a square icon-only button with the shell's hover plate.
+// 26px with a 15px icon in bars; smaller (18–20px, 12–14px icon) inside tabs and
+// rows. Icon is text-tertiary, text-primary when hovered or `active`.
+// Built on ItemSurface (hover plate, press, keyboard).
+import { Theme } from "../tokens/theme.slint";
+import { Icon } from "icon.slint";
+import { ItemSurface } from "item-surface.slint";
+
+export component IconButton inherits ItemSurface {
+    in property <string> icon;
+    in property <length> size: Theme.item-height;
+    in property <length> icon-size: Theme.icon-size;
+    in property <bool> active;
+    // Overrides the ink (a warning state); transparent = the usual tertiary / primary.
+    in property <color> tint: transparent;
+    in property <string> label;
+    // `hovered` and `clicked()` come from ItemSurface.
+
+    width: root.size;
+    height: root.size;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: root.size >= Theme.item-height ? Theme.radius-control : Theme.radius-small;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Icon {
+        d: root.icon;
+        size: root.icon-size;
+        color: root.tint != transparent ? root.tint : root.active || root.hovered ? Theme.text-primary : Theme.text-tertiary;
+    }
+}

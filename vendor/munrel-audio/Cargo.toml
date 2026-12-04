@@ -1,0 +1,52 @@
+[package]
+name    = "munrel-audio"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Munrel audio core: lock-free capture buffers, stateful resampling, device enumeration, streaming WAV writer — no Tauri dependency"
+
+[dependencies]
+# Lock-free SPSC ring buffer for the audio-callback → writer-thread channel.
+ringbuf = "0.6"
+# Anti-aliased windowed-sinc resampling (StatefulResampler).
+rubato = "5.0"
+# Device enumeration (input devices, loopback caveat detection). 0.18 also
+# carries the iOS RemoteIO initialization-order fix.
+cpal = "0.18.2"
+# WAV read/write (StreamingAudioWriter).
+hound = "3.5"
+serde = { version = "1.0", features = ["derive"] }
+# Restore-point persistence in `endpoint_volume` (the microphone level must be
+# recoverable after a crash, so it is written to disk, not held in memory).
+serde_json = "1.0"
+tracing = "0.1"
+# Temp-file naming in StreamingAudioWriter.
+chrono = "0.4"
+uuid = { version = "1.0", features = ["v4"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Output-device enumeration goes through CoreAudio directly: cpal's output
+# listing misses aggregate/loopback subtleties on macOS.
+coreaudio-sys = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# Capture-endpoint volume (`endpoint_volume`): cpal exposes only a device
+# NAME, never the WASAPI endpoint, so reading or setting the microphone input
+# level means talking to Core Audio directly. Pure Rust, no native linking,
+# so it adds nothing to the Windows link step.
+# Keep this major version in step with the other crates that depend on `windows`:
+# two majors in one dependency tree are compiled twice.
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+[dev-dependencies]
+serde_json = "1.0"

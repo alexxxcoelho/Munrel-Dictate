@@ -1,0 +1,35 @@
+[package]
+name = "munrel-history"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+publish = false
+description = "Dictation and recording history shared by the Munrel apps: list, record with its versions, word fixes, exports, audio playback, weekly dashboard"
+
+[dependencies]
+munrel-paths = { path = "../munrel-paths" }
+munrel-store = { path = "../munrel-store" }
+# Same line as munrel-store (one libsqlite3-sys; unifies to SQLCipher when a
+# consumer enables it, plain DBs stay plain).
+rusqlite = { version = "0.43", features = ["bundled", "fallible_uint"] }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+uuid = { workspace = true }
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+# transcriptVersions identity (sha256 of the archived text).
+sha2 = { workspace = true }
+hex = { workspace = true }
+# Decodes the recorded tracks (FLAC from the recorder, WAV, MP3, M4A…) for
+# playback and the waveform: pure Rust, any OS.
+munrel-core = { path = "../munrel-core" }
+
+# Playback on Windows and Linux: the default output device (rodio over cpal,
+# same line as the cues of munrel-live). macOS plays with `afplay`.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+
+[dev-dependencies]
+# Writes FLAC exactly as the recorder does (playback regression test).
+flacenc = { workspace = true }
+tempfile = "3"

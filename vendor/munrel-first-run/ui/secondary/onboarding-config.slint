@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// OnboardingConfig: the real-config bridge of the onboarding window (and of the
+// host's other windows that need it), filled by the host app
+// (munrel_first_run::config). Keys are stored settings keys (namespace.field). Every change is written
+// at once; nothing waits for « Continuer ».
+//
+// Read:  OnboardingConfig.get("echo.language_ui", OnboardingConfig.revision)
+//        ("" = not stored yet: the caller applies the schema default)
+// Write: OnboardingConfig.set("echo.auto_paste", "true")
+// Act:   OnboardingConfig.action(id, arg): "mic.request", "permissions.refresh",
+//        "accessibility.open", "accessibility.check", "keychain.check", "finish",
+//        "tutorial.seen" (step id), "tutorial.finish", "tutorial.skip".
+// Without the backend (demo) nothing is installed: get
+// returns "", set and action do nothing, `live` stays false and the windows
+// keep their demo behaviour.
+export global OnboardingConfig {
+    // Bumped by Rust when the real values arrived or changed.
+    in-out property <int> revision;
+    // Installed with the backend: the permission rows show the real TCC
+    // state (munrel-platform) instead of granting on click (demo).
+    in-out property <bool> live;
+    // macOS: the ⌘ modifier (Slint's `control`) is labelled « Cmd ».
+    in-out property <bool> mac;
+    // The permissions step lists the Keychain (an app that stores a key there
+    // before any sign-in).
+    in-out property <bool> keychain-row: true;
+    // The product the window introduces: "munrel" (the work assistant) or
+    // "dictate" (the dictation app). Picks the step texts written for it
+    // (munrel_first_run::steps::Product); nothing else changes.
+    in-out property <string> product: "munrel";
+    // The account step: an account is signed in (filled by the host), and its
+    // address. Without one the step blocks « Continuer ».
+    in-out property <bool> signed-in;
+    in-out property <string> signed-in-email;
+    // The account is required: the account step offers no « Passer » and the
+    // onboarding cannot end (« × » included) without a signed-in account.
+    // Otherwise the step can be skipped.
+    in-out property <bool> account-required;
+    // Stored recording hotkey split on « + » (echo.hotkey).
+    in-out property <[string]> hotkey: ["Ctrl", "Space"];
+    // The shortcut field is listening (set by the field, cleared by Rust when
+    // a chord is stored or Escape cancels).
+    in-out property <bool> hotkey-capturing;
+    // Last write / check problem ("" = none), shown as a notice.
+    in-out property <string> status;
+    pure callback get(string /* key */, int /* revision */) -> string;
+    callback set(string /* key */, string /* value */);
+    // Shortcut capture (munrel_first_run::hotkey::HotkeyField): a click on the
+    // field, then every key down / up while it listens.
+    callback hotkey-start();
+    callback hotkey-key(string /* Slint key text */, bool /* down */);
+    callback action(string /* id */, string /* arg */);
+}

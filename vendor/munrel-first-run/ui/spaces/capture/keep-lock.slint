@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// « À garder » cadenas of a record page: a locked recording escapes every retention
+// rule.
+import { Icons } from "../../munrel/tokens/icons.slint";
+import { IconButton } from "../../munrel/atoms/icon-button.slint";
+import { RetentionData } from "../../settings/retention-data.slint";
+
+export component KeepLockButton inherits IconButton {
+    in property <string> item-id;
+    // The record type (dictation, meeting…), stored with the mark.
+    in property <string> item-type;
+    property <bool> locked: RetentionData.is-locked(root.item-id, RetentionData.revision);
+
+    icon: root.locked ? Icons.lock : Icons.unlock;
+    active: root.locked;
+    label: root.locked ? @tr("À garder : jamais supprimé automatiquement") : @tr("Garder cet enregistrement");
+    clicked => { RetentionData.action("lock", root.item-id + "|" + (root.locked ? "0" : "1") + "|" + root.item-type); }
+}

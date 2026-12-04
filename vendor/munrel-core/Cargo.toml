@@ -1,0 +1,16 @@
+[package]
+name = "munrel-core"
+version = "0.3.0"
+edition = "2021"
+
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+[lib]
+name = "munrel_core"
+path = "src/lib.rs"
+
+[dependencies]
+tracing.workspace = true
+
+# Audio
+hound.workspace = true
+symphonia.workspace = true

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Capture building blocks used by the record page, the live canvas and the
+// transcript rail: Dot, RecordColumn, ShareChip, SpeakerChip, RecordToast, Clocks.
+// Rule: a capture surface never draws a dot, a pill or its reading column by hand.
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Caption, Small } from "../../munrel/atoms/text.slint";
+import { VCenter } from "../../munrel/atoms/layout.slint";
+import { Floating } from "../../munrel/atoms/surface.slint";
+import { CaptureColors } from "model.slint";
+
+// A round colour dot (type, speaker, recording): 7px by default.
+export component Dot inherits Rectangle {
+    in property <color> tone;
+    in property <length> size: 7px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.tone;
+}
+
+// The record reading column: at most 900px, centred,
+// inset by 4% of the pane clamped to 18–36px.
+// `avail` is the pane width, passed down by the page (never the layout's own
+// width, which would loop through its padding).
+export component RecordColumn inherits Rectangle {
+    in property <length> avail;
+    in property <length> spacing;
+    // Positioned, not padded: padding from the pane width would feed the
+    // pane's own minimum width back (binding loop).
+    property <length> column: min(root.width, 900px);
+    property <length> inset: max(18px, min(36px, root.column * 0.04));
+    min-width: 0px;
+    horizontal-stretch: 1;
+    height: body.preferred-height;
+    body := HorizontalLayout {
+        x: (root.width - root.column) / 2 + root.inset;
+        width: root.column - 2 * root.inset;
+        spacing: root.spacing;
+        @children
+    }
+}
+
+// « ● Sam · 50 % » under the version bar.
+export component ShareChip inherits HorizontalLayout {
+    in property <string> name;
+    in property <int> pct;
+    in property <int> slot;
+    horizontal-stretch: 0;
+    spacing: Theme.gap-inline;
+    VCenter { Dot { tone: CaptureColors.slot-color(root.slot); } }
+    Caption { text: @tr("{} · {} %", root.name, root.pct); font-weight: 400; vertical-alignment: center; }
+}
+
+// « Intervenant 1 » chip of a live transcript turn: 10/500 on bg-tertiary, pill.
+export component SpeakerChip inherits Rectangle {
+    in property <string> text;
+    horizontal-stretch: 0;
+    height: 18px;
+    width: label.preferred-width + 10px;
+    border-radius: self.height / 2;
+    background: Theme.bg-tertiary;
+    label := Caption {
+        text: root.text;
+        color: Theme.text-secondary;
+        font-size: 10px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+// The record page toast: a 12px pill on bg-elevated,
+// centred at the bottom of the page. Sized to its text; the page places it.
+export component RecordToast inherits Floating {
+    in property <string> text;
+    width: label.preferred-width + 28px;
+    height: 30px;
+    border-radius: self.height / 2;
+    background: Theme.bg-elevated;
+    border-color: Theme.border;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    label := Small { text: root.text; color: Theme.text-primary; horizontal-alignment: center; }
+}
+
+// « 0:42 » from seconds.
+export global Clocks {
+    public pure function format(seconds: int) -> string {
+        return Math.floor(seconds / 60) + ":" + (Math.mod(seconds, 60) < 10 ? "0" : "") + Math.mod(seconds, 60);
+    }
+}

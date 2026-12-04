@@ -1,0 +1,405 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Onboarding window (1020×560):
+// HeroSplit with one photo per step, the step title, the step body
+// (OnboardingSteps), the block reason and Retour / Passer / Continuer.
+// Rule: composition + step state only; the last step opens the main window.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { HeroSplit } from "../secondary/hero.slint";
+import { HeroInk, HeroStepTitle, HeroNotice, HeroGhostButton, HeroSkipButton, HeroPrimaryButton } from "../secondary/hero.slint";
+import { OnboardingSteps, HeroOption } from "../secondary/hero.slint";
+import { OnboardingConfig } from "../secondary/onboarding-config.slint";
+import { ModelsData, ModelChoice } from "../settings/models-data.slint";
+import { PickerLayerHost } from "../munrel/organisms/picker-layer-host.slint";
+
+struct OnboardingStep {
+    title: string,
+    // Typewriter text (description key), split to fit the hero column.
+    tagline: [string],
+    // How many chips of the previous steps fit on row one.
+    first-row: int,
+    skippable: bool
+}
+
+export component OnboardingWindow inherits Window {
+    default-font-family: HeroInk.font;
+    callback navigate(string);
+    // The round « – » (OnboardingPage's .ob-ctrl-min): minimises the native window (host).
+    callback minimize-window();
+    // The round « × » while a required step is missing: closes the window
+    // (host: as its native close — Dictate stays in the menu bar, the desktop
+    // quits). Once nothing is missing, « × » finishes the onboarding instead.
+    callback close-window();
+    // Position in `flow` (0 = first step of this app's list).
+    in-out property <int> current-step: 0;
+    // The app's steps, in order: indices into `steps` below (the known steps,
+    // munrel_first_run::steps::StepId::kind). Default: every step, in table order.
+    in property <[int]> flow: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    // The texts of the product the window introduces (OnboardingConfig.product).
+    property <bool> dictate: OnboardingConfig.product == "dictate";
+    // The known step on screen (`steps` index), for the host's polling.
+    out property <int> current-kind: root.kind;
+    in-out property <bool> mic-granted: false;
+    in-out property <bool> accessibility-granted: false;
+    in-out property <bool> notifications-granted: false;
+
+    // Answers kept across steps: each one opens on the real stored value
+    // (OnboardingConfig, filled by the host app) and is written back the
+    // moment it changes. A control the user touched keeps its own value.
+    property <[string]> ui-codes: ["en", "fr", "es", "de", "it"];
+    property <[string]> stt-codes: ["auto", "en", "fr", "es", "de"];
+    property <int> ui-language: root.code-index(root.ui-codes,
+        OnboardingConfig.get("echo.language_ui", OnboardingConfig.revision), OnboardingConfig.live ? 0 : 1);
+    property <int> stt-language: root.code-index(root.stt-codes,
+        OnboardingConfig.get("echo.default_language", OnboardingConfig.revision), 0);
+    // The host's real devices once wired (ModelsData), the demo rows otherwise.
+    property <int> input: ModelsData.audio-live ? ModelsData.input-current : 0;
+    property <int> output: ModelsData.audio-live ? ModelsData.output-current : 0;
+    property <[string]> hotkey: OnboardingConfig.hotkey;
+    // Real secret-store check by the host app, or the demo click.
+    in-out property <bool> keychain-granted: false;
+    // Real STT catalogue once the host answered (ModelsData), demo cards otherwise.
+    // Live: the host's list, even empty (catalogue still loading: nothing to
+    // pick, the step waits); demo cards otherwise.
+    property <[ModelChoice]> models: ModelsData.live ? ModelsData.choices : [
+        { id: "cohere", name: "Cohere Transcribe", meta: "1.5 GB", recommended: true, installed: false },
+        { id: "cohere-q8", name: "Cohere Transcribe Q8", meta: "2.9 GB", recommended: false, installed: false },
+        { id: "voxtral-mini", name: "Voxtral Mini", meta: "2.5 GB", recommended: false, installed: false },
+        { id: "whisper-v3-turbo", name: "Whisper V3 Large Turbo", meta: "547.4 MB", recommended: false, installed: true },
+        { id: "whisper-v3", name: "Whisper V3 Large", meta: "2.9 GB", recommended: false, installed: false },
+        { id: "parakeet", name: "Parakeet", meta: "639.6 MB", recommended: false, installed: false },
+        { id: "whisper-base", name: "Whisper Base", meta: "141.1 MB", recommended: false, installed: false }
+    ];
+    // Opens on the installed model; the catalogue's recommended row carries the badge.
+    property <int> model: ModelsData.live ? ModelsData.choice-default : 3;
+    property <[HeroOption]> cleanup: [
+        { name: "Français", meta: "FR", recommended: false, installed: true },
+        { name: "English", meta: "EN", recommended: false, installed: false },
+        { name: "Español", meta: "ES", recommended: false, installed: false }
+    ];
+    property <[bool]> cleanup-on: [true, false, false];
+    // Settings defaults when nothing is stored: "" ≠ "false".
+    property <bool> context-enabled: OnboardingConfig.get("echo.transcription_context_enabled", OnboardingConfig.revision) != "false";
+    property <bool> auto-copy: OnboardingConfig.get("echo.auto_copy_to_clipboard", OnboardingConfig.revision) != "false";
+    property <bool> auto-paste: OnboardingConfig.get("echo.auto_paste", OnboardingConfig.revision) == "true";
+    property <bool> tts-enabled: OnboardingConfig.get("echo.tts_automatic_feedback_enabled", OnboardingConfig.revision) == "true";
+    property <bool> analytics-yes: OnboardingConfig.get("echo.analytics_opted_out", OnboardingConfig.revision) != "true";
+
+    property <[string]> ui-languages: ["English", "Français", "Español", "Deutsch", "Italiano"];
+    property <[string]> stt-languages: [@tr("Détecter automatiquement"), "English", "Français", "Español", "Deutsch"];
+    property <[string]> inputs: ModelsData.audio-live ? ModelsData.input-names : [@tr("Par défaut"), "Microphone MacBook Pro"];
+    property <[string]> outputs: ModelsData.audio-live ? ModelsData.output-names : [@tr("Par défaut"), "Haut-parleurs MacBook Pro"];
+
+    property <[OnboardingStep]> steps: [
+        { title: @tr("Bienvenue sur Munrel"), tagline: [@tr("Transcription vocale"), @tr("qui respecte votre vie"), @tr("privee")], first-row: 0, skippable: false },
+        { title: @tr("Langue"), tagline: [@tr("Commençons par"), @tr("votre langue.")], first-row: 1, skippable: false },
+        { title: @tr("Votre raccourci"), tagline: [@tr("Maintenez votre"), @tr("raccourci, parlez, puis"), @tr("relâchez. Vos mots"), @tr("deviennent du texte.")], first-row: 2, skippable: false },
+        { title: @tr("Autorisations"), tagline: [@tr("Donnez à Munrel les"), @tr("accès nécessaires pour"), @tr("capter votre voix et"), @tr("insérer votre texte.")], first-row: 3, skippable: false },
+        { title: @tr("Accessibilité"), tagline: [@tr("Encore une permission :"), @tr("l’Accessibilité permet à"), @tr("Munrel de dicter dans"), @tr("toute app et de piloter"), @tr("le clavier pour vous.")], first-row: 3, skippable: false },
+        { title: @tr("Vérifiez votre micro"), tagline: [@tr("Dites quelques mots et"), @tr("vérifiez que le niveau"), @tr("sonore réagit.")], first-row: 3, skippable: false },
+        { title: @tr("Votre modèle de transcription"), tagline: [@tr("Choisissez le modèle"), @tr("qui transforme votre"), @tr("voix en texte.")], first-row: 3, skippable: false },
+        { title: @tr("Choisissez les langues de nettoyage"), tagline: [@tr("Téléchargez des langues"), @tr("pour le nettoyage local"), @tr("des transcriptions. Cette"), @tr("étape est facultative :"), @tr("vous pouvez aussi le"), @tr("faire plus tard dans les"), @tr("Réglages.")], first-row: 3, skippable: false },
+        { title: @tr("Contexte de transcription"), tagline: [@tr("Ajoutez seulement le"), @tr("contexte et les"), @tr("automatismes voulus.")], first-row: 2, skippable: false },
+        { title: @tr("Lecture"), tagline: [@tr("Réglages de synthèse"), @tr("vocale native pour"), @tr("Munrel et Reader")], first-row: 2, skippable: false },
+        { title: @tr("IA"), tagline: [@tr("Choisis le modèle qui"), @tr("répond et règle les"), @tr("décisions intelligentes.")], first-row: 2, skippable: true },
+        { title: @tr("Statistiques"), tagline: [@tr("Acceptez-vous de"), @tr("contribuer à"), @tr("l'amélioration de Munrel"), @tr("en partageant des"), @tr("statistiques d'usage"), @tr("anonymes ? Nous ne"), @tr("collectons jamais"), @tr("l'audio, les"), @tr("transcriptions ni le"), @tr("contenu personnel.")], first-row: 2, skippable: false },
+        { title: @tr("C’est prêt"), tagline: [@tr("Gardez votre raccourci"), @tr("sous la main."), @tr("Commencez par la voix,"), @tr("la suite viendra.")], first-row: 3, skippable: false },
+        { title: @tr("Votre compte Munrel"), tagline: [@tr("Connectez-vous pour"), @tr("retrouver vos réglages"), @tr("et votre historique.")], first-row: 3, skippable: false }
+    ];
+    // The same table, written for the dictation app (product "dictate"):
+    // what is said of the product changes, the steps do not.
+    property <[OnboardingStep]> dictate-steps: [
+        { title: @tr("Bienvenue dans Munrel Dictate"), tagline: [@tr("Dictez dans toutes"), @tr("vos apps. Tout se passe"), @tr("sur cet ordinateur.")], first-row: 0, skippable: false },
+        { title: @tr("Langue"), tagline: [@tr("Commençons par"), @tr("votre langue.")], first-row: 1, skippable: false },
+        { title: @tr("Votre raccourci"), tagline: [@tr("Maintenez votre"), @tr("raccourci, parlez, puis"), @tr("relâchez. Vos mots"), @tr("deviennent du texte.")], first-row: 2, skippable: false },
+        { title: @tr("Autorisations"), tagline: [@tr("Le micro capte"), @tr("votre voix, rien"), @tr("ne quitte cet"), @tr("ordinateur.")], first-row: 2, skippable: false },
+        { title: @tr("Accessibilité"), tagline: [@tr("Encore une permission :"), @tr("l’Accessibilité permet"), @tr("de coller le texte dans"), @tr("l’app où vous écrivez.")], first-row: 2, skippable: false },
+        { title: @tr("Vérifiez votre micro"), tagline: [@tr("Dites quelques mots et"), @tr("vérifiez que le niveau"), @tr("sonore réagit.")], first-row: 2, skippable: false },
+        { title: @tr("Votre modèle de transcription"), tagline: [@tr("Le modèle qui"), @tr("transforme votre voix"), @tr("en texte tourne sur"), @tr("cet ordinateur.")], first-row: 2, skippable: false },
+        { title: @tr("Choisissez les langues de nettoyage"), tagline: [@tr("Téléchargez des langues"), @tr("pour le nettoyage local"), @tr("des transcriptions. Cette"), @tr("étape est facultative :"), @tr("vous pouvez aussi le"), @tr("faire plus tard dans les"), @tr("Réglages.")], first-row: 2, skippable: false },
+        { title: @tr("Contexte de transcription"), tagline: [@tr("Ajoutez seulement le"), @tr("contexte et les"), @tr("automatismes voulus.")], first-row: 2, skippable: false },
+        { title: @tr("Lecture"), tagline: [@tr("Réglages de synthèse"), @tr("vocale native.")], first-row: 2, skippable: false },
+        { title: @tr("IA"), tagline: [@tr("Choisis le modèle qui"), @tr("répond et règle les"), @tr("décisions intelligentes.")], first-row: 2, skippable: true },
+        { title: @tr("Statistiques"), tagline: [@tr("Des statistiques"), @tr("d’usage anonymes ?"), @tr("Jamais l’audio ni"), @tr("le texte dicté.")], first-row: 2, skippable: false },
+        { title: @tr("C’est prêt"), tagline: [@tr("Gardez votre raccourci"), @tr("sous la main. Dictez"), @tr("partout, même"), @tr("hors ligne.")], first-row: 2, skippable: false },
+        { title: @tr("Créez votre compte gratuit"), tagline: [@tr("Votre voix est transcrite"), OnboardingConfig.mac ? @tr("sur ce Mac.") : @tr("sur ce PC."), @tr("Rien de ce que vous dites"), @tr("ou écrivez n’en sort.")], first-row: 2, skippable: false }
+    ];
+    property <[OnboardingStep]> table: root.dictate ? root.dictate-steps : root.steps;
+    // The photos behind the steps, one per step in order (cycling). Each app
+    // pushes its own, mixed at each launch (munrel_first_run::host::shuffled);
+    // these are the demo's.
+    in property <[image]> backdrops: [
+        @image-url("../../assets/onboarding/video-1.jpg"),
+        @image-url("../../assets/onboarding/night-3.jpg"),
+        @image-url("../../assets/onboarding/mist-1.jpg"),
+        @image-url("../../assets/onboarding/stone-1.jpg"),
+        @image-url("../../assets/onboarding/night-1.jpg"),
+        @image-url("../../assets/onboarding/mist-2.jpg"),
+        @image-url("../../assets/onboarding/stone-4.jpg"),
+        @image-url("../../assets/onboarding/night-2.jpg"),
+        @image-url("../../assets/onboarding/mist-4.jpg"),
+        @image-url("../../assets/onboarding/stone-2.jpg"),
+        @image-url("../../assets/onboarding/night-4.jpg"),
+        @image-url("../../assets/onboarding/mist-3.jpg"),
+        @image-url("../../assets/onboarding/video-2.jpg"),
+        @image-url("../../assets/onboarding/login-lake.jpg")
+    ];
+
+    // Chip of each known step (`steps` order), shown once the step is behind.
+    property <[string]> labels: [
+        @tr("Bienvenue"), @tr("Langue"), @tr("Votre raccourci"), @tr("Autorisations"), @tr("Accessibilité"),
+        @tr("Vérifiez votre micro"), @tr("Votre modèle de transcription"), @tr("Langue de nettoyage"),
+        @tr("Personnalisation"), @tr("Synthèse vocale"), @tr("IA et workflows"), @tr("Statistiques"), @tr("C’est prêt"), @tr("Compte")
+    ];
+    property <int> step: Math.max(0, Math.min(root.current-step, root.flow.length - 1));
+    property <int> kind: root.flow[root.step];
+    property <bool> last: root.step == root.flow.length - 1;
+    // Chips of the (at most 4) steps before this one, in this app's order.
+    property <[string]> notes: root.step >= 4 ? [root.label-at(root.step - 4), root.label-at(root.step - 3), root.label-at(root.step - 2), root.label-at(root.step - 1)]
+        : root.step == 3 ? [root.label-at(0), root.label-at(1), root.label-at(2)]
+        : root.step == 2 ? [root.label-at(0), root.label-at(1)]
+        : root.step == 1 ? [root.label-at(0)]
+        : [];
+    property <bool> model-ready: root.models[root.model].installed;
+    property <bool> account-missing: root.kind == 13 && OnboardingConfig.account-required && !OnboardingConfig.signed-in;
+    property <bool> completion-blocked: !root.mic-granted || !root.model-ready
+        || (OnboardingConfig.account-required && !OnboardingConfig.signed-in);
+    // The account step says nothing here: its form is the explanation.
+    property <string> block-reason: root.account-missing
+        ? ""
+        : (root.kind == 3 && !root.mic-granted && root.dictate)
+        ? @tr("L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel Dictate, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel Dictate.")
+        : (root.kind == 3 && !root.mic-granted)
+        ? @tr("L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel.")
+        : (root.kind == 6 && root.models.length == 0)
+        ? @tr("Choisissez un modèle pour continuer.")
+        : (root.kind == 6 && !root.model-ready)
+        ? @tr("Téléchargez {} pour continuer.", root.models[root.model].name)
+        : (root.last && OnboardingConfig.account-required && !OnboardingConfig.signed-in)
+        ? @tr("Connectez-vous à l’étape Compte pour terminer.")
+        : (root.last && !root.mic-granted)
+        ? @tr("L’accès au Microphone est requis pour terminer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel.")
+        : (root.last && !root.model-ready)
+        ? @tr("Téléchargez {} pour terminer.", root.models[root.model].name)
+        : "";
+
+    // The OS draws this title over the photo (macOS overlay title bar,
+    // traffic lights top-left).
+    title: root.dictate ? @tr("Welcome to Munrel Dictate") : @tr("Welcome to Munrel");
+    width: 1020px;
+    height: 560px;
+    background: Theme.bg-base;
+
+    pure function label-at(position: int) -> string {
+        return root.labels[root.flow[position]];
+    }
+    function go(index: int) {
+        root.current-step = Math.max(0, Math.min(index, root.flow.length - 1));
+    }
+    // Index of a stored language code in its select ("" or unknown → fallback).
+    pure function code-index(codes: [string], code: string, fallback: int) -> int {
+        if (code == "") {
+            return fallback;
+        }
+        if (codes[0] == code) { return 0; }
+        if (codes[1] == code) { return 1; }
+        if (codes[2] == code) { return 2; }
+        if (codes[3] == code) { return 3; }
+        if (codes[4] == code) { return 4; }
+        return fallback;
+    }
+    // The host remembers the step on screen (an onboarding reopened after a
+    // quit resumes there).
+    changed kind => {
+        OnboardingConfig.action("step.shown", root.kind);
+    }
+    function finish() {
+        if (!root.completion-blocked) {
+            // echo.onboarding_completed = true (read by the launch gate), then main.
+            OnboardingConfig.action("finish", "");
+            root.navigate("main");
+        }
+    }
+
+    HeroSplit {
+        backdrop: root.backdrops[Math.mod(root.step, Math.max(1, root.backdrops.length))];
+        eyebrow: root.dictate ? @tr("Dictée locale, gratuite et open source") : @tr("Votre assistant de travail personnel");
+        headline-a: root.dictate ? @tr("Parlez. C’est écrit.") : @tr("Vos idées.");
+        headline-b: root.dictate ? @tr("Partout où vous écrivez.") : @tr("Mises en œuvre.");
+        tagline: root.table[root.kind].tagline;
+        tagline-key: root.step;
+        show-notes: true;
+        notes: root.notes;
+        notes-first-row: root.table[root.kind].first-row;
+        show-minimize: true;
+        // « × » finishes only where finishing is the next move: never with a
+        // required step missing, and in Dictate only on the last step (before
+        // it, « × » closes the window and the onboarding resumes later).
+        close => {
+            if (root.completion-blocked || (root.dictate && !root.last)) {
+                root.close-window();
+            } else {
+                root.finish();
+            }
+        }
+        minimize => { root.minimize-window(); }
+
+        VerticalLayout {
+            // .ob-step-title: padding 38 52 0.
+            VerticalLayout {
+                padding-top: 38px;
+                padding-left: 52px;
+                padding-right: 52px;
+                // One line, always: a wrapped title is laid out one line tall in
+                // Slint and its second line slid under the step. A long title
+                // shrinks to fit instead (measured at full size by the probe).
+                Rectangle {
+                    height: 38px;
+                    title-probe := HeroStepTitle {
+                        visible: false;
+                        wrap: no-wrap;
+                        text: root.table[root.kind].title;
+                    }
+                    HeroStepTitle {
+                        width: parent.width;
+                        height: parent.height;
+                        wrap: no-wrap;
+                        vertical-alignment: center;
+                        text: title-probe.text;
+                        font-size: title-probe.preferred-width > parent.width
+                            ? 30px * (parent.width / title-probe.preferred-width) : 30px;
+                    }
+                }
+            }
+            // .ob-step: padding 16 52 18, scrolls when a step is taller.
+            Rectangle {
+                vertical-stretch: 1;
+                Flickable {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: self.width;
+                    content-height: body.preferred-height + 34px;
+                    mouse-drag-pan-enabled: false;
+                    body := OnboardingSteps {
+                        x: 52px;
+                        y: 16px;
+                        width: parent.width - 104px;
+                        height: self.preferred-height;
+                        step: root.kind;
+                        ui-languages: root.ui-languages;
+                        stt-languages: root.stt-languages;
+                        ui-language: root.ui-language;
+                        stt-language: root.stt-language;
+                        inputs: root.inputs;
+                        outputs: root.outputs;
+                        input: root.input;
+                        output: root.output;
+                        hotkey <=> root.hotkey;
+                        mic-granted <=> root.mic-granted;
+                        keychain-granted <=> root.keychain-granted;
+                        accessibility-granted <=> root.accessibility-granted;
+                        models <=> root.models;
+                        model <=> root.model;
+                        cleanup <=> root.cleanup;
+                        cleanup-on <=> root.cleanup-on;
+                        context-enabled <=> root.context-enabled;
+                        auto-copy <=> root.auto-copy;
+                        auto-paste <=> root.auto-paste;
+                        tts-enabled <=> root.tts-enabled;
+                        analytics-yes <=> root.analytics-yes;
+                        select-picked(id, i) => { root.select-picked(id, i); }
+                        advance => { root.go(root.step + 1); }
+                    }
+                }
+            }
+            if root.block-reason != "" : VerticalLayout {
+                padding-left: 52px;
+                padding-right: 52px;
+                HeroNotice { text: root.block-reason; }
+            }
+            // A real write or check that failed (read-only data, no backend…).
+            if OnboardingConfig.status != "" : VerticalLayout {
+                padding-left: 52px;
+                padding-right: 52px;
+                padding-top: root.block-reason != "" ? 8px : 0px;
+                HeroNotice { text: OnboardingConfig.status; }
+            }
+            // .ob-footer: padding 14 52 24, gap 12.
+            HorizontalLayout {
+                padding-top: 14px;
+                padding-left: 52px;
+                padding-right: 52px;
+                padding-bottom: 24px;
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    HeroGhostButton {
+                        icon: Icons.arrow-left;
+                        text: @tr("Retour");
+                        hidden: root.step == 0;
+                        clicked => { root.go(root.step - 1); }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.table[root.kind].skippable || (root.kind == 13 && !OnboardingConfig.account-required) : VerticalLayout {
+                    alignment: center;
+                    HeroSkipButton {
+                        text: @tr("Passer");
+                        clicked => { root.go(root.step + 1); }
+                    }
+                }
+                // Dictate's account step, signed out: the form's own button,
+                // and signing in moves on. Signed in (back from a later step):
+                // « Continuer » again.
+                if !(root.dictate && root.kind == 13 && !OnboardingConfig.signed-in) : HeroPrimaryButton {
+                    text: !root.last ? @tr("Continuer") : root.dictate ? @tr("Commencer à dicter") : @tr("Commencer avec Munrel");
+                    trailing-icon: Icons.arrow-right;
+                    // No account yet on a required account step: nothing to continue to
+                    // (no notice either: the form is the explanation).
+                    enabled: root.block-reason == "" && !root.account-missing;
+                    clicked => {
+                        if (root.last) {
+                            root.finish();
+                        } else {
+                            root.go(root.step + 1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    function select-picked(id: string, i: int) {
+        if (id == "ui-language") {
+            root.ui-language = i;
+            // → echo.language_ui.
+            OnboardingConfig.set("echo.language_ui", root.ui-codes[i]);
+        } else if (id == "stt-language") {
+            root.stt-language = i;
+            // → echo.default_language.
+            OnboardingConfig.set("echo.default_language", root.stt-codes[i]);
+        } else if (id == "input") {
+            root.input = i;
+            // → echo.default_audio_device ("" = the system default).
+            if (ModelsData.audio-live) {
+                OnboardingConfig.set("echo.default_audio_device", ModelsData.input-ids[i]);
+            }
+        } else {
+            root.output = i;
+            // → echo.default_audio_output_device.
+            if (ModelsData.audio-live) {
+                OnboardingConfig.set("echo.default_audio_output_device", ModelsData.output-ids[i]);
+            }
+        }
+    }
+
+    // The steps' selects unfold here, over everything (never a PopupWindow).
+    PickerLayerHost {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

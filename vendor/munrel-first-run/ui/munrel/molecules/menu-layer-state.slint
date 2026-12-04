@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// MenuLayerState: the one open menu of a window, drawn in-window by the window's
+// MenuLayerHost (organisms/menu-layer-host.slint) instead of a PopupWindow, which
+// swallows every input of the window. Globals are per window instance.
+// Rule: only MenuAnchor writes the request; only MenuLayerHost writes the pick.
+import { MenuAction } from "../tokens/menu-action.slint";
+
+export global MenuLayerState {
+    // Set by MenuLayerHost; without a host, anchors fall back to a PopupWindow.
+    in-out property <bool> mounted;
+    in-out property <bool> open;
+    // Owner of the open menu (MenuAnchor ids start at 1) and the last id handed out.
+    in-out property <int> owner;
+    in-out property <int> last-owner;
+    // What to draw: `options` (checked current-index) or `actions` (MenuAction rows).
+    in-out property <bool> use-actions;
+    in-out property <[string]> options;
+    in-out property <int> current-index: -1;
+    in-out property <[MenuAction]> actions;
+    // "menu" (light Menu / ActionMenu) | "context" (dark ContextMenu).
+    in-out property <string> look: "menu";
+    // Anchor rectangle in window coordinates (zero size: a pointer position).
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-width;
+    in-out property <length> anchor-height;
+    in-out property <length> gap;
+    in-out property <length> menu-width: 240px;
+    // Right edges aligned instead of left edges.
+    in-out property <bool> align-end;
+    // The pick: picked-serial grows by one on each pick.
+    in-out property <int> picked-serial;
+    in-out property <int> picked-owner;
+    in-out property <int> picked-index: -1;
+    in-out property <string> picked-id;
+}

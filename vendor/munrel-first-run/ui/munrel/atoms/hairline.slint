@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Hairline atom: the 1px window hairline (#FFFFFF12) drawn on one edge of its
+// parent. Every bar and rail edge uses it; nobody draws a 1px Rectangle by hand.
+// Place it as a plain (non-layout) child: as a Rectangle it covers its parent and draws the edge.
+import { Theme } from "../tokens/theme.slint";
+
+export component Hairline inherits Rectangle {
+    // "top" | "bottom" | "left" | "right"
+    in property <string> edge: "bottom";
+    // "window" (#FFFFFF12, top/status bars and rails) | "divider" (#2E2E2E, centre bars)
+    // | "border" (#404040, --border-primary: the record version bar, the record player)
+    in property <string> tone: "window";
+
+    Rectangle {
+        x: root.edge == "right" ? root.width - 1px : 0px;
+        y: root.edge == "bottom" ? root.height - 1px : 0px;
+        width: root.edge == "left" || root.edge == "right" ? 1px : root.width;
+        height: root.edge == "top" || root.edge == "bottom" ? 1px : root.height;
+        background: root.tone == "divider" ? Theme.divider : root.tone == "border" ? Theme.border : Theme.hairline;
+    }
+}

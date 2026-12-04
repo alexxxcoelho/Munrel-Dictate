@@ -1,0 +1,445 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// VoiceNote: an audio player:
+// a pill with the play / pause control (its triangle morphs into the two bars), the
+// waveform (played part lit, swept continuously), the remaining time that cycles the
+// speed, and a glow of accent lights orbiting the outline while it plays.
+// Rule: holds no audio; it owns `playing`, `position`, `rate` and reports toggled /
+// seeked / rate-changed so the host drives the real player.
+import { Theme } from "../tokens/theme.slint";
+import { Motion } from "../tokens/motion.slint";
+import { Small } from "../atoms/text.slint";
+import { FocusHalo } from "../atoms/focus-halo.slint";
+
+// Constants (size "md").
+export global VoiceNoteLook {
+    out property <length> height: 52px;
+    out property <length> gap: 10px;
+    out property <length> bar: 3px;
+    out property <length> bar-gap: 3px;
+    out property <length> pad: 14px;
+    // CONTROL_RATIO 0.76, ICON_RATIO 0.72, PEAK_RATIO 0.68, MIN_AMPLITUDE 0.14.
+    out property <length> control: 40px;
+    out property <length> icon: 29px;
+    out property <float> peak-ratio: 0.68;
+    out property <float> min-amplitude: 0.14;
+    // GLOW 0.5 s (0.22, 1, 0.36, 1) to PLAYING_GLOW 0.62; ICON spring 0.34 s / 0.2.
+    out property <float> playing-glow: 0.62;
+    out property <duration> icon-duration: 340ms;
+    out property <float> icon-bounce: 0.2;
+    // SPIN_UP (s): the lights reach full speed, and coast down, with this time constant.
+    out property <float> spin-up: 0.45;
+    out property <float> pulse-speed: 0.6;
+    // START_AT: the lap clock starts mid flow, lights already apart.
+    out property <float> start-at: 6.2;
+    out property <float> seek-step: 5;
+}
+
+// One light of the glow: a disc of `size` × the pill height, centred on the outline.
+// The blur of the field is the soft edge of a radial gradient here.
+component GlowLight inherits Rectangle {
+    in property <length> cx;
+    in property <length> cy;
+    in property <length> diameter;
+    in property <float> alpha;
+    in property <color> tint;
+    x: root.cx - root.diameter / 2;
+    y: root.cy - root.diameter / 2;
+    width: root.diameter;
+    height: root.diameter;
+    border-radius: root.diameter / 2;
+    background: @radial-gradient(circle, root.tint.with-alpha(root.alpha) 0%, root.tint.with-alpha(root.alpha * 0.45) 35%, transparent 70%);
+}
+
+export component VoiceNote inherits Rectangle {
+    // Waveform peaks (0..1); empty = flat bars until they arrive.
+    in property <[float]> peaks;
+    // Total length (s).
+    in property <float> seconds;
+    in property <bool> seekable: true;
+    // The audio is not ready: control and track dimmed, nothing reacts.
+    in property <bool> blocked;
+    in property <[float]> speeds: [1, 1.5, 2];
+    in property <color> accent: Theme.accent;
+    in property <string> label: @tr("Message vocal");
+    in-out property <bool> playing;
+    // Elapsed (s); the host advances it while playing (any cadence: the sweep between
+    // two updates is drawn here).
+    in-out property <float> position;
+    in-out property <float> rate: 1;
+    // How many bars fit the track at 3px bars, 3px gaps (ask the host for that many peaks).
+    out property <int> fitting-bars: max(8, Math.floor((track.width + VoiceNoteLook.bar-gap) / (VoiceNoteLook.bar + VoiceNoteLook.bar-gap)));
+    callback toggled(bool /* playing */);
+    callback seeked(float /* seconds */);
+    callback rate-changed(float);
+
+    property <int> count: root.peaks.length > 0 ? root.peaks.length : root.fitting-bars;
+    // Continuous position: the last value plus the time since it changed, while playing.
+    property <duration> position-at;
+    changed position => { root.position-at = animation-tick(); }
+    property <float> shown: root.seconds <= 0 ? 0
+        : root.playing
+            ? min(root.seconds, root.position + min(0.5, (animation-tick() - root.position-at) / 1s) * root.rate)
+            : root.position;
+    property <float> progress: root.seconds > 0 ? clamp(root.shown / root.seconds, 0, 1) : 0;
+    property <int> remaining: Math.max(0, Math.round(root.seconds) - Math.floor(root.shown));
+
+    function seek-to(ratio: float) {
+        root.position = clamp(ratio, 0, 1) * root.seconds;
+        root.seeked(root.position);
+    }
+    function toggle() {
+        if (root.blocked) {
+            return;
+        }
+        if (!root.playing && root.position >= root.seconds) {
+            root.position = 0;
+        }
+        root.playing = !root.playing;
+        root.toggled(root.playing);
+    }
+    function cycle-speed() {
+        root.rate = root.speeds[Math.mod(root.index-of-rate() + 1, root.speeds.length)];
+        root.rate-changed(root.rate);
+    }
+    pure function index-of-rate() -> int {
+        return root.rate == root.speeds[0] ? 0 : root.rate == root.speeds[1] ? 1 : root.rate == root.speeds[2] ? 2
+            : root.rate == root.speeds[3] ? 3 : root.rate == root.speeds[4] ? 4 : 0;
+    }
+    pure function clock-label(s: int) -> string {
+        return Math.floor(s / 60) + ":" + (Math.mod(s, 60) < 10 ? "0" : "") + Math.mod(s, 60);
+    }
+
+    // ── Play / pause morph: two quads (the triangle split down the middle ↔ the bars).
+    property <[float]> play-shape: [7.7, 5.8, 13, 8.9, 13, 15.1, 7.7, 18.2, 13, 8.9, 18.3, 12, 18.3, 12, 13, 15.1];
+    property <[float]> pause-shape: [8.2, 6.8, 10.9, 6.8, 10.9, 17.2, 8.2, 17.2, 13.1, 6.8, 15.8, 6.8, 15.8, 17.2, 13.1, 17.2];
+    property <duration> morph-start;
+    property <bool> morphing;
+    changed playing => {
+        root.morph-start = animation-tick();
+        root.morphing = true;
+        root.glow-toggle();
+    }
+    // 0 = play triangle, 1 = pause bars (the spring may overshoot: clamped).
+    property <float> m: root.morphing
+        ? clamp(root.playing
+            ? Motion.spring(Motion.progress(animation-tick(), root.morph-start, VoiceNoteLook.icon-duration), VoiceNoteLook.icon-bounce)
+            : 1 - Motion.spring(Motion.progress(animation-tick(), root.morph-start, VoiceNoteLook.icon-duration), VoiceNoteLook.icon-bounce), 0, 1)
+        : root.playing ? 1 : 0;
+    Timer {
+        interval: VoiceNoteLook.icon-duration;
+        running: root.morphing;
+        triggered => { root.morphing = false; }
+    }
+    pure function v(i: int) -> float {
+        return root.play-shape[i] + (root.pause-shape[i] - root.play-shape[i]) * root.m;
+    }
+    pure function quad(o: int) -> string {
+        return "M" + root.v(o) + " " + root.v(o + 1) + " L" + root.v(o + 2) + " " + root.v(o + 3)
+            + " L" + root.v(o + 4) + " " + root.v(o + 5) + " L" + root.v(o + 6) + " " + root.v(o + 7) + " Z";
+    }
+
+    // ── Glow clock: advances only while playing, spinning up and coasting down with
+    // SPIN_UP (closed forms of the rate easing), so pausing leaves the lights put.
+    property <int> glow-mode;          // 0 still, 1 playing, 2 coasting
+    property <duration> glow-start;
+    property <float> glow-base: VoiceNoteLook.start-at;
+    property <float> glow-rate;
+    function glow-toggle() {
+        root.glow-base = root.lap-clock;
+        if (root.playing) {
+            root.glow-mode = 1;
+        } else {
+            root.glow-rate = 1 - Math.pow(2.718281828, -root.glow-dt / VoiceNoteLook.spin-up);
+            root.glow-mode = 2;
+        }
+        root.glow-start = animation-tick();
+    }
+    property <float> glow-dt: root.glow-mode == 0 ? 0 : (animation-tick() - root.glow-start) / 1s;
+    property <float> lap-clock: root.glow-mode == 1
+        ? root.glow-base + root.glow-dt - VoiceNoteLook.spin-up * (1 - Math.pow(2.718281828, -root.glow-dt / VoiceNoteLook.spin-up))
+        : root.glow-mode == 2
+            ? root.glow-base + VoiceNoteLook.spin-up * root.glow-rate * (1 - Math.pow(2.718281828, -root.glow-dt / VoiceNoteLook.spin-up))
+            : root.glow-base;
+    // Coasting ends after ~5 time constants.
+    Timer {
+        interval: 2500ms;
+        running: root.glow-mode == 2;
+        triggered => {
+            root.glow-base = root.lap-clock;
+            root.glow-mode = 0;
+        }
+    }
+    // Walks the pill outline: top edge, right cap, bottom edge, left cap.
+    property <length> straight: max(0px, root.width - root.height);
+    property <length> perimeter: 2 * root.straight + 3.14159265 * root.height;
+    pure function on-pill-x(d: length) -> length {
+        return root.pill-x(Math.mod(d / 1px, root.perimeter / 1px) * 1px);
+    }
+    pure function on-pill-y(d: length) -> length {
+        return root.pill-y(Math.mod(d / 1px, root.perimeter / 1px) * 1px);
+    }
+    pure function pill-x(d: length) -> length {
+        return d < root.straight ? root.height / 2 + d
+            : d < root.straight + 3.14159265 * root.height / 2
+                ? root.width - root.height / 2 + root.height / 2 * Math.cos((-90 + (d - root.straight) / (root.height / 2) * 57.29578) * 1deg)
+            : d < 2 * root.straight + 3.14159265 * root.height / 2
+                ? root.width - root.height / 2 - (d - root.straight - 3.14159265 * root.height / 2)
+            : root.height / 2 + root.height / 2 * Math.cos((90 + (d - 2 * root.straight - 3.14159265 * root.height / 2) / (root.height / 2) * 57.29578) * 1deg);
+    }
+    pure function pill-y(d: length) -> length {
+        return d < root.straight ? 0px
+            : d < root.straight + 3.14159265 * root.height / 2
+                ? root.height / 2 + root.height / 2 * Math.sin((-90 + (d - root.straight) / (root.height / 2) * 57.29578) * 1deg)
+            : d < 2 * root.straight + 3.14159265 * root.height / 2 ? root.height
+            : root.height / 2 + root.height / 2 * Math.sin((90 + (d - 2 * root.straight - 3.14159265 * root.height / 2) / (root.height / 2) * 57.29578) * 1deg);
+    }
+    // BLOBS: size × height, alpha, lap (s), offset (0..1), pulse.
+    property <[{size: float, alpha: float, lap: float, offset: float, pulse: float}]> blobs: [
+        { size: 2, alpha: 0.5, lap: 11, offset: 0.04, pulse: 0.12 },
+        { size: 1.5, alpha: 0.4, lap: 17, offset: 0.19, pulse: 0.14 },
+        { size: 2.3, alpha: 0.45, lap: 23, offset: 0.47, pulse: 0.1 },
+        { size: 1.2, alpha: 0.35, lap: 13, offset: 0.71, pulse: 0.16 },
+    ];
+
+    height: VoiceNoteLook.height;
+    min-width: 200px;
+    border-radius: self.height / 2;
+    background: Theme.bg-base;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.label;
+
+    // The glow, clipped to the pill.
+    Rectangle {
+        border-radius: root.border-radius;
+        clip: true;
+        Rectangle {
+            opacity: root.playing ? VoiceNoteLook.playing-glow : 0;
+            animate opacity { duration: 500ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            // The two low washes (radial gradients at 8 % / 115 % and 40 % / 130 %).
+            GlowLight {
+                cx: root.width * 0.08;
+                cy: root.height * 1.15;
+                diameter: root.height * 3.2;
+                alpha: 0.55;
+                tint: root.accent;
+            }
+            GlowLight {
+                cx: root.width * 0.4;
+                cy: root.height * 1.3;
+                diameter: root.height * 2.6;
+                alpha: 0.45;
+                tint: root.accent;
+            }
+            for b in root.blobs : GlowLight {
+                property <float> t: root.lap-clock;
+                property <float> pulse-scale: 1 + Math.sin((t * VoiceNoteLook.pulse-speed + b.offset * 6.2831853) * 57.29578deg) * b.pulse;
+                cx: root.on-pill-x((b.offset + t / b.lap) * root.perimeter);
+                cy: root.on-pill-y((b.offset + t / b.lap) * root.perimeter);
+                diameter: b.size * root.height * self.pulse-scale;
+                alpha: b.alpha;
+                tint: root.accent;
+            }
+        }
+    }
+
+    // The 40px control sits in the 52px pill with the same inset on every side:
+    // without the top / bottom padding the layout pins it to the top edge.
+    HorizontalLayout {
+        padding-left: (root.height - VoiceNoteLook.control) / 2;
+        padding-top: (root.height - VoiceNoteLook.control) / 2;
+        padding-bottom: (root.height - VoiceNoteLook.control) / 2;
+        padding-right: VoiceNoteLook.pad;
+        spacing: VoiceNoteLook.gap;
+
+        // Play / pause: a 40px disc, pressed to 90 % (TAP spring 0.25 s / 0.3).
+        control := Rectangle {
+            width: VoiceNoteLook.control;
+            height: VoiceNoteLook.control;
+            opacity: root.blocked ? 0.4 : 1;
+            accessible-role: AccessibleRole.button;
+            accessible-label: root.playing ? @tr("Mettre en pause") : @tr("Lire le message vocal");
+            accessible-enabled: !root.blocked;
+            accessible-action-default => { root.toggle(); }
+
+            disc := Rectangle {
+                property <length> disc-size: VoiceNoteLook.control * (tap.pressed && !root.blocked ? 0.9 : 1);
+                animate disc-size { duration: 250ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                x: (parent.width - self.disc-size) / 2;
+                y: (parent.height - self.disc-size) / 2;
+                width: self.disc-size;
+                height: self.disc-size;
+                border-radius: self.disc-size / 2;
+                background: Theme.bg-well;
+                Path {
+                    x: (parent.width - VoiceNoteLook.icon * disc.disc-size / VoiceNoteLook.control) / 2;
+                    y: (parent.height - VoiceNoteLook.icon * disc.disc-size / VoiceNoteLook.control) / 2;
+                    width: VoiceNoteLook.icon * disc.disc-size / VoiceNoteLook.control;
+                    height: self.width;
+                    viewbox-x: 0;
+                    viewbox-y: 0;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: root.quad(0) + " " + root.quad(8);
+                    fill: Theme.text-primary;
+                    stroke: Theme.text-primary;
+                    stroke-width: 1.2px * self.width / 24px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                }
+            }
+            FocusHalo {
+                shown: keys.has-focus;
+                target-width: parent.width;
+                target-height: parent.height;
+                target-radius: parent.height / 2;
+            }
+            keys := FocusScope {
+                enabled: !root.blocked;
+                key-pressed(event) => {
+                    if (event.text == " " || event.text == "\n") {
+                        root.toggle();
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+            tap := TouchArea {
+                enabled: !root.blocked;
+                mouse-cursor: root.blocked ? MouseCursor.default : MouseCursor.pointer;
+                clicked => {
+                    keys.focus();
+                    root.toggle();
+                }
+            }
+        }
+
+        // The waveform: dim bars, and the same bars lit up to the progress.
+        track := Rectangle {
+            horizontal-stretch: 1;
+            opacity: root.blocked ? 0.4 : 1;
+            animate opacity { duration: 150ms; }
+            accessible-role: AccessibleRole.slider;
+            accessible-label: @tr("Position");
+            accessible-value-minimum: 0;
+            accessible-value-maximum: Math.round(root.seconds);
+            accessible-value: Math.floor(root.shown);
+            accessible-value-step: VoiceNoteLook.seek-step;
+
+            property <length> bar-w: max(VoiceNoteLook.bar, (self.width - VoiceNoteLook.bar-gap * (root.count - 1)) / max(1, root.count));
+            property <length> pitch: root.count > 1 ? (self.width - self.bar-w) / (root.count - 1) : 0px;
+
+            for i in root.count : Rectangle {
+                property <float> a: max(VoiceNoteLook.min-amplitude, i < root.peaks.length ? root.peaks[i] : 0);
+                x: i * track.pitch;
+                height: track.height * self.a * VoiceNoteLook.peak-ratio;
+                y: (track.height - self.height) / 2;
+                width: track.bar-w;
+                border-radius: self.width / 2;
+                background: Theme.text-primary.with-alpha(0.4);
+            }
+            // Played part: clip from the left edge to the progress.
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: track.width * root.progress;
+                height: track.height;
+                clip: true;
+                for i in root.count : Rectangle {
+                    property <float> a: max(VoiceNoteLook.min-amplitude, i < root.peaks.length ? root.peaks[i] : 0);
+                    x: i * track.pitch;
+                    height: track.height * self.a * VoiceNoteLook.peak-ratio;
+                    y: (track.height - self.height) / 2;
+                    width: track.bar-w;
+                    border-radius: self.width / 2;
+                    background: Theme.text-primary;
+                }
+            }
+            FocusHalo {
+                shown: seek-keys.has-focus;
+                target-width: parent.width;
+                target-height: parent.height;
+                target-radius: Theme.radius-small;
+            }
+            seek-keys := FocusScope {
+                enabled: root.seekable && !root.blocked;
+                key-pressed(event) => {
+                    if (root.seconds <= 0) {
+                        return reject;
+                    }
+                    if (event.text == Key.LeftArrow) {
+                        root.seek-to((root.shown - VoiceNoteLook.seek-step) / root.seconds);
+                        return accept;
+                    }
+                    if (event.text == Key.RightArrow) {
+                        root.seek-to((root.shown + VoiceNoteLook.seek-step) / root.seconds);
+                        return accept;
+                    }
+                    if (event.text == Key.Home) {
+                        root.seek-to(0);
+                        return accept;
+                    }
+                    if (event.text == Key.End) {
+                        root.seek-to(1);
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+            // Press and drag to scrub.
+            TouchArea {
+                enabled: root.seekable && !root.blocked;
+                mouse-cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default;
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                        seek-keys.focus();
+                        root.seek-to(self.mouse-x / track.width);
+                    }
+                }
+                moved => {
+                    if (self.pressed) {
+                        root.seek-to(self.mouse-x / track.width);
+                    }
+                }
+            }
+        }
+
+        // Remaining time; a press cycles the speed, shown beside it when not 1×.
+        time := Rectangle {
+            horizontal-stretch: 0;
+            min-width: time-run.preferred-width;
+            border-radius: self.height / 2;
+            accessible-role: AccessibleRole.button;
+            accessible-label: @tr("Vitesse de lecture {}×, appuyer pour changer", root.rate);
+            accessible-action-default => { root.cycle-speed(); }
+            time-run := HorizontalLayout {
+                spacing: Theme.space-xs;
+                alignment: center;
+                Small {
+                    text: root.clock-label(root.remaining);
+                    color: Theme.text-hint;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if root.rate != 1 : VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: chip.preferred-height + 2px;
+                        width: chip.preferred-width + 2 * Theme.space-xs;
+                        border-radius: self.height / 2;
+                        background: Theme.text-primary.with-alpha(0.15);
+                        chip := Small {
+                            text: root.rate + "×";
+                            font-size: 10px;
+                            color: Theme.text-primary.with-alpha(0.8);
+                        }
+                    }
+                }
+            }
+            TouchArea {
+                enabled: root.speeds.length > 1;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.cycle-speed(); }
+            }
+        }
+    }
+}
