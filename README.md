@@ -11,17 +11,20 @@ app you are already using — no subscription, and your voice never leaves your 
 
 - **Offline by default.** Audio is captured, transcribed and cleaned up on your
   own machine. The app makes no network request unless you ask for one.
-- **Local models.** At first launch the app installs a speech model from the
-  Munrel catalogue (NVIDIA's multilingual Parakeet TDT 0.6B v3 is recommended).
-  Once installed it works on a plane, in a train, behind a corporate proxy,
-  with Wi-Fi off.
+- **Local models.** NVIDIA's multilingual Parakeet TDT 0.6B v3 ships inside
+  the app, so you can dictate from the first second. For the best accuracy we
+  recommend **Cohere Transcribe**, one click away in the Munrel catalogue:
+  it is clearly better. Once a model is on your Mac it works on a plane, in a
+  train, behind a corporate proxy, with Wi-Fi off.
 - **A free account, nothing more.** You create (or sign in to) a free Munrel
   account at first launch; it also unlocks the model catalogue. Your
   dictations stay on your computer: dictating needs no network.
 - **Open source, AGPL.** You can read what happens to your voice, build it
   yourself, and fork it. No telemetry is on by default.
-- **Small and narrow.** It dictates. It does not try to be an assistant,
-  a workflow engine or a second brain.
+- **Dictation that comes out clean.** Raw transcription is never what you
+  meant to write. Scribe, our own cleanup model, is included and runs on your
+  Mac: it turns what you said into what you wanted to read
+  ([below](#scribe-cleanup)).
 
 ## Install
 
@@ -60,12 +63,26 @@ in `THIRD_PARTY_LICENSES.md`.
 
 ## Scribe cleanup
 
-Dictation is never just transcription: what you say and what you want to read
-are two different registers. One switch, **Nettoyage Scribe**, runs a local
-cleanup pass on every dictation: filler words and false starts removed, a
-self-correction applied (« Thursday, no sorry Friday » keeps Friday), numbers
-in digits, punctuation and casing fixed, and a spoken enumeration (« first…
-then… finally ») turned into a bulleted list. Your wording and your tone stay.
+You have certainly dictated before, and you know the result: it is never
+quite what you said, the « uh »s are all there, you changed your mind halfway
+through a sentence and both versions are in, and the whole thing is a mess to
+reread. What you say and what you want to read are two different registers.
+
+**Scribe** fixes that. It is a small cleanup model we trained ourselves, on
+pairs of raw dictation and the text the speaker actually meant. It comes with
+the app, runs on your Mac, and one switch, **Nettoyage Scribe**, applies it to
+every dictation:
+
+- filler words, hesitations and false starts removed;
+- self-corrections applied: « Thursday, no sorry Friday » keeps Friday;
+- punctuation and casing put back;
+- numbers written in digits;
+- a spoken enumeration (« first… then… finally ») turned into a list.
+
+Your wording and your tone stay: Scribe cleans up, it does not rewrite. It
+works in French and English. The weights are on Hugging Face:
+[MunrelScribe-Nano-fr](https://huggingface.co/flowcorp-ch/MunrelScribe-Nano-fr)
+and [MunrelScribe-Nano-en](https://huggingface.co/flowcorp-ch/MunrelScribe-Nano-en).
 
 The small Scribe model follows a fixed control line, not free instructions: it
 does not translate, summarise or change the register on request. A guard
