@@ -28,7 +28,16 @@ jobs:
     name: SPDX headers
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
       - name: Every source file carries the dual-licence header
         run: ./scripts/check-spdx-headers.sh
       - name: Licence tooling tests (policy expressions, SPDX scope, notices in the packages)
@@ -38,7 +47,16 @@ jobs:
     name: fmt, clippy, test
     runs-on: macos-15  # Apple silicon; macos-14 was retired
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -62,7 +80,16 @@ jobs:
     name: Windows build and test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -86,7 +113,16 @@ jobs:
     name: Licence policy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Dependencies stay AGPL-compatible
@@ -96,7 +132,16 @@ jobs:
     name: Manifest and packaging files
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
       - name: Recommended model and VAD manifests are valid and pinned
         run: |
           python3 - <<'PY'
@@ -130,7 +175,16 @@ jobs:
     name: Shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
       - name: bash -n on every script
         run: |
@@ -152,9 +206,16 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - name: Checkout (SHA-256 repository; actions/checkout only speaks SHA-1)
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          git checkout -q --detach "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
 
       - name: gitleaks
         uses: gitleaks/gitleaks-action@v2
