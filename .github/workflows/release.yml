@@ -58,7 +58,7 @@ jobs:
   # ---------------------------------------------------------------------------
   macos:
     name: macOS ${{ matrix.arch }}
-    runs-on: macos-14
+    runs-on: macos-15  # Apple silicon; macos-14 was retired
     outputs:
       signed: ${{ steps.signing.outputs.signed }}
     strategy:
