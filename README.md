@@ -90,44 +90,28 @@ compares its output with what you said and keeps the recognised text whenever
 something was lost or added. Both versions stay in the history. Details in
 `docs/ARCHITECTURE.md`.
 
-## Honest comparison
+## About Munrel
 
-The alternatives below are good products with different trade-offs. This table
-only states what their public documentation says as of **2026-12** — check the
-vendor's own site before deciding, and read "based on public information" as
-"verify it yourself".
+Munrel Dictate is a small showcase: one piece of **Munrel**, our complete
+productivity workspace, made into a free app of its own. Munrel is, all in one
+place:
 
-| | Munrel Dictate | Wispr Flow | Superwhisper | macOS Dictation |
-|---|---|---|---|---|
-| Processing location | Local only (installed model) | Cloud-first; vendor states audio is processed on its servers | Local models on-device; cloud options exist | Local on recent OS versions; accuracy depends on device and language |
-| Account required | Yes, free; dictations stay local | Yes, the product is account-based | No for local use | No |
-| Source available | Yes, AGPL-3.0-only | No | No | No |
-| Bring your own model | Yes (local Whisper-family models) | No | Yes (local models) | No |
-| Cleanup / rewriting | Yes, one local cleanup (on / off) | Yes, AI rewriting as a core feature | Yes, modes with rewriting | No |
-| Works fully offline | Yes | No, per its cloud-based design | Yes with local models | Partly; some features need the network |
-| Platforms | macOS (Windows to come) | macOS, Windows, iOS | macOS | Apple platforms |
-| Licence model | Free and open source; paid commercial licence only for closed-source distribution | Subscription | Free tier + paid licence | Included with the OS |
+- **A document editor in the spirit of Notion**, without the AI add-on
+  subscription: bring your own key, bring your own API, use the models you
+  choose.
+- **A capture tool** at least as powerful as the dedicated ones: your screen,
+  your meetings, your voice.
+- **A workflow engine you can drive by voice**: describe what you want done,
+  out loud, and Munrel builds and runs it.
+- **A shared workspace** for your team.
+- **One place for all your AI work**: your chats with different AI agents, and
+  coding harnesses such as Claude Code, Codex or Pi, side by side.
+- **Remember** (coming soon): a personal memory that keeps what you saw, said
+  and did, so you never forget anything again.
 
-Where the table says "per its public documentation", that is the vendor's own
-description, not a measurement we ran. We have not benchmarked word error rates
-against any of them and we publish no accuracy numbers.
-
-## What Munrel Dictate does NOT do
-
-This is the important half of the pitch.
-
-- **No workflows.** It does not chain tools, watch folders or run your day.
-- **No memory.** It does not remember facts about you or build a profile.
-- **No assistant.** It does not answer questions, search the web, or act on
-  your behalf.
-- **No meeting recorder, no speaker diarisation, no summarisation of calls.**
-- **No cloud sync of your transcripts.** Your history stays in a database on
-  your machine.
-- **No mobile app.** macOS only for now; Windows is to come.
-
-If you want the assistant, the workflows and the memory, that is **Munrel**, a
-different product: https://munrel.com — see [Passer à Munrel](#passer-à-munrel)
-below.
+Dictation with Scribe cleanup is built in. If you only want your voice to
+become clean text, you are already in the right app; if you want the rest,
+start at [munrel.com](https://munrel.com).
 
 ## Privacy in one paragraph
 
@@ -159,14 +143,6 @@ is `docs/PRIVACY.md`.
 Attribution: **Powered by Munrel** appears in the About page. Under section 7(b)
 of the AGPL, that attribution must stay visible in any modified version you
 distribute — see `NOTICE`.
-
-## Passer à Munrel
-
-Munrel Dictate is the dictation tool. **Munrel** is the desktop assistant that
-adds workflows, memory and an assistant on top of the same local-first
-foundations — [munrel.com](https://munrel.com). If you want more than dictation,
-start there. If you only want your voice to become text, you are already in the
-right app.
 
 ## Contributing
 
