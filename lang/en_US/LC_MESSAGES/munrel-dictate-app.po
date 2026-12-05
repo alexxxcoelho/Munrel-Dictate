@@ -1,0 +1,824 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_US\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "/chemin/vers/modele.gguf"
+msgstr "/path/to/model.gguf"
+
+msgid "1 an"
+msgstr "1 year"
+
+msgid "Accepter et télécharger"
+msgstr "Accept and download"
+
+msgid "Actualiser"
+msgstr "Refresh"
+
+msgid "Afficher ou masquer la liste"
+msgstr "Show or hide the list"
+
+msgid "Ajouter"
+msgstr "Add"
+
+msgid "Ajouté au dictionnaire · appliqué dès la prochaine dictée"
+msgstr "Added to the dictionary · applied from the next dictation"
+
+msgid "Annulation…"
+msgstr "Cancelling…"
+
+msgid "Annuler"
+msgstr "Cancel"
+
+msgid "Application"
+msgstr "Application"
+
+msgid "Arrêter"
+msgstr "Stop"
+
+msgid "Au plus une fois par jour. Une mise à jour ne s’installe qu’avec votre accord."
+msgstr "At most once a day. An update is only installed with your consent."
+
+msgid "Aucun compte connecté"
+msgstr "No account signed in"
+
+msgid "Aucune dictée pour l’instant."
+msgstr "No dictation yet."
+
+msgid "Aucune entrée pour l’instant."
+msgstr "No entries yet."
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Audio exporté dans Téléchargements · {}"
+msgstr "Audio exported to Downloads · {}"
+
+msgid "Audio introuvable"
+msgstr "Audio not found"
+
+msgid "Avancé"
+msgstr "Advanced"
+
+msgid "Catalogue Munrel"
+msgstr "Munrel catalogue"
+
+msgid "Catalogue jamais chargé."
+msgstr "Catalogue never loaded."
+
+msgid "Ce mot est déjà dans le dictionnaire."
+msgstr "This word is already in the dictionary."
+
+msgid "Cette dictée n’existe plus."
+msgstr "This dictation no longer exists."
+
+msgid "Cette semaine"
+msgstr "This week"
+
+msgid "Code source (AGPL-3.0)"
+msgstr "Source code (AGPL-3.0)"
+
+msgid "Collage automatique"
+msgstr "Automatic paste"
+
+msgid "Compte"
+msgstr "Account"
+
+msgid "Compte Munrel"
+msgstr "Munrel account"
+
+msgid "Compte gratuit · empreintes SHA-256 vérifiées"
+msgstr "Free account · SHA-256 checksums verified"
+
+msgid "Confidentialité"
+msgstr "Privacy"
+
+msgid "Connectez-vous pour télécharger les modèles du catalogue."
+msgstr "Sign in to download the catalogue models."
+
+msgid "Copie automatique"
+msgstr "Automatic copy"
+
+msgid "Copier"
+msgstr "Copy"
+
+msgid "Copié"
+msgstr "Copied"
+
+msgid "Copié : {}"
+msgstr "Copied: {}"
+
+msgid "Correction non enregistrée : {}"
+msgstr "Correction not saved: {}"
+
+msgid "Couper le son des autres apps pendant la dictée"
+msgstr "Mute other apps while dictating"
+
+msgid "Demande l’autorisation Accessibilité de macOS."
+msgstr "Requires the macOS Accessibility permission."
+
+msgid "Dernière dictée"
+msgstr "Last dictation"
+
+msgid "Dicter"
+msgstr "Dictate"
+
+msgid "Dictionnaire"
+msgstr "Dictionary"
+
+msgid "Dictionnaire non enregistré : {}"
+msgstr "Dictionary not saved: {}"
+
+msgid "Dictionnaire non modifié : {}"
+msgstr "Dictionary not changed: {}"
+
+msgid "Dictée"
+msgstr "Dictation"
+
+msgid "Dictées"
+msgstr "Dictations"
+
+msgid "Dictées (nettoyage Scribe, langue, durée approximative, succès), clics sur « Passer à Munrel », mises à jour installées. Jamais le texte ni l’audio."
+msgstr "Dictations (Scribe cleanup, language, approximate length, success), clicks on “Upgrade to Munrel”, installed updates. Never the text or the audio."
+
+msgid "Dictées conservées"
+msgstr "Dictations kept"
+
+msgid "Dictées · {}"
+msgstr "Dictations · {}"
+
+msgid "Distribué sous {}. Le téléchargement démarre après votre accord."
+msgstr "Distributed under {}. The download starts once you agree."
+
+msgid "Données"
+msgstr "Data"
+
+msgid "Dossier des données"
+msgstr "Data folder"
+
+msgid "Durée de conservation"
+msgstr "Keep for"
+
+msgid "Décodage du fichier · {} %"
+msgstr "Decoding the file · {} %"
+
+msgid "Déconnecté."
+msgstr "Signed out."
+
+msgid "Déconnexion…"
+msgstr "Signing out…"
+
+msgid "Découvrir"
+msgstr "Discover"
+
+msgid "Démarrage incomplet."
+msgstr "Startup incomplete."
+
+msgid "Désactivé : un appui démarre, un second termine."
+msgstr "Off: one press starts, a second one ends."
+
+msgid "Détails"
+msgstr "Details"
+
+msgid "Détection auto"
+msgstr "Auto-detect"
+
+msgid "Détection automatique"
+msgstr "Automatic detection"
+
+msgid "Effacement incomplet : {}"
+msgstr "Erase incomplete: {}"
+
+msgid "Effacer {} dictées ? C’est définitif."
+msgstr "Erase {} dictations? This cannot be undone."
+
+msgid "En pause"
+msgstr "Paused"
+
+msgid "Export audio impossible : {}"
+msgstr "Audio export failed: {}"
+
+msgid "Export impossible : {}"
+msgstr "Export failed: {}"
+
+msgid "Exporter"
+msgstr "Export"
+
+msgid "Exporter l’historique"
+msgstr "Export the history"
+
+msgid "Exporté : {}"
+msgstr "Exported: {}"
+
+msgid "Exporté dans Téléchargements · {}"
+msgstr "Exported to Downloads · {}"
+
+msgid "Facultatif et séparé du compte : la dictée n’en dépend pas."
+msgstr "Optional and separate from the account: dictation does not depend on it."
+
+msgid "Fermer"
+msgstr "Close"
+
+msgid "Fichier local"
+msgstr "Local file"
+
+msgid "Fichier local ou lien Hugging Face. Formats compatibles seulement, vérifiés avant chargement. Non testé par Munrel."
+msgstr "Local file or Hugging Face link. Compatible formats only, checked before loading. Not tested by Munrel."
+
+msgid "Fichiers"
+msgstr "Files"
+
+msgid "Fichiers · {}"
+msgstr "Files · {}"
+
+msgid "Général"
+msgstr "General"
+
+msgid "Historique"
+msgstr "History"
+
+msgid "Historique effacé."
+msgstr "History erased."
+
+msgid "Historique introuvable."
+msgstr "History not found."
+
+msgid "Import annulé"
+msgstr "Import cancelled"
+
+msgid "Import impossible : {}"
+msgstr "Import failed: {}"
+
+msgid "Importer"
+msgstr "Import"
+
+msgid "Importer des fichiers"
+msgstr "Import files"
+
+msgid "Importer des fichiers audio ou vidéo"
+msgstr "Import audio or video files"
+
+msgid "Importer un fichier…"
+msgstr "Import a file…"
+
+msgid "Importer un modèle hors catalogue"
+msgstr "Import a model outside the catalogue"
+
+msgid "Indisponible dans Munrel Dictate."
+msgstr "Not available in Munrel Dictate."
+
+msgid "Indisponible dans cette version."
+msgstr "Not available in this version."
+
+msgid "Installation…"
+msgstr "Installing…"
+
+msgid "Installer"
+msgstr "Install"
+
+msgid "Installez un modèle Scribe dans Modèles pour l’activer."
+msgstr "Install a Scribe model in Models to turn it on."
+
+msgid "Installez un modèle Scribe dans Réglages › Modèles."
+msgstr "Install a Scribe model in Settings › Models."
+
+msgid "J’écoute…"
+msgstr "Listening…"
+
+msgid "La dictée, l’historique et les modèles restent sur cet ordinateur."
+msgstr "Dictation, history and models stay on this computer."
+
+msgid "La mise à jour a échoué."
+msgstr "The update failed."
+
+msgid "La mise à jour n'a pas pu être installée."
+msgstr "The update could not be installed."
+
+msgid "La mise à jour n'est pas signée par Munrel : elle a été refusée."
+msgstr "The update is not signed by Munrel: it was refused."
+
+msgid "Lancer au démarrage du système"
+msgstr "Launch at login"
+
+msgid "Langue"
+msgstr "Language"
+
+msgid "Langue de l’interface"
+msgstr "Interface language"
+
+msgid "Le consentement n’a pas pu être envoyé : {}"
+msgstr "The consent could not be sent: {}"
+
+msgid "Le même compte ouvre Munrel et son catalogue de modèles."
+msgstr "The same account opens Munrel and its model catalogue."
+
+msgid "Lecture impossible : {}"
+msgstr "Playback failed: {}"
+
+msgid "Les autres modèles se gèrent dans Modèles."
+msgstr "Other models are managed in Models."
+
+msgid "Les {} dernières"
+msgstr "The last {}"
+
+msgid "Licence commerciale"
+msgstr "Commercial licence"
+
+msgid "Licence de {}"
+msgstr "Licence of {}"
+
+msgid "Licence des modèles"
+msgstr "Model licence"
+
+msgid "Licences"
+msgstr "Licences"
+
+msgid "Licences tierces"
+msgstr "Third-party licences"
+
+msgid "Lien Hugging Face"
+msgstr "Hugging Face link"
+
+msgid "Lire la licence"
+msgstr "Read the licence"
+
+msgid "Maintenir"
+msgstr "Hold"
+
+msgid "Maintenir pour parler"
+msgstr "Hold to talk"
+
+msgid "Masquer"
+msgstr "Hide"
+
+msgid "Micro"
+msgstr "Microphone"
+
+msgid "Mise à jour du catalogue…"
+msgstr "Updating the catalogue…"
+
+msgid "Mise à jour…"
+msgstr "Updating…"
+
+msgid "Mises à jour automatiques indisponibles dans cette version"
+msgstr "Automatic updates are not available in this version"
+
+msgid "Modèle actif pour la prochaine dictée."
+msgstr "Model active for the next dictation."
+
+msgid "Modèle importé et actif."
+msgstr "Model imported and active."
+
+msgid "Modèle vocal"
+msgstr "Speech model"
+
+msgid "Modèles"
+msgstr "Models"
+
+msgid "Modèles indisponibles."
+msgstr "Models unavailable."
+
+msgid "Mot entendu"
+msgstr "Word heard"
+
+msgid "Mots et remplacements"
+msgstr "Words and replacements"
+
+msgid "Mots et remplacements · {} entrées"
+msgstr "Words and replacements · {} entries"
+
+msgid "Munrel"
+msgstr "Munrel"
+
+msgid "Munrel Dictate"
+msgstr "Munrel Dictate"
+
+msgid "Munrel Dictate est à jour"
+msgstr "Munrel Dictate is up to date"
+
+msgid "Munrelle"
+msgstr "Munrell"
+
+msgid "Ne plus afficher"
+msgstr "Don't show again"
+
+msgid "Nettoyage"
+msgstr "Cleanup"
+
+msgid "Nettoyage Scribe"
+msgstr "Scribe clean-up"
+
+msgid "Nettoyage Scribe, sur cet ordinateur"
+msgstr "Scribe clean-up, on this computer"
+
+msgid "Nettoyer"
+msgstr "Clean up"
+
+msgid "Niveau"
+msgstr "Level"
+
+msgid "Notre modèle local réécrit la transcription, sur cet ordinateur."
+msgstr "Our local model rewrites the transcript, on this computer."
+
+msgid "Ouverture du micro…"
+msgstr "Opening the microphone…"
+
+msgid "Ouvrir"
+msgstr "Open"
+
+msgid "Ouvrir Munrel Dictate"
+msgstr "Open Munrel Dictate"
+
+msgid "Ouvrir le réglage"
+msgstr "Open the setting"
+
+msgid "Passer à Munrel"
+msgstr "Upgrade to Munrel"
+
+msgid "Plus"
+msgstr "More"
+
+msgid "Politique de confidentialité"
+msgstr "Privacy policy"
+
+msgid "Précédent"
+msgstr "Previous"
+
+msgid "Préparation de {}…"
+msgstr "Preparing {}…"
+
+msgid "Prêt · hors ligne"
+msgstr "Ready · offline"
+
+msgid "Quitter"
+msgstr "Quit"
+
+msgid "Raccourci enregistré."
+msgstr "Shortcut saved."
+
+msgid "Raccourci refusé : {}"
+msgstr "Shortcut refused: {}"
+
+msgid "Raccourcis clavier"
+msgstr "Keyboard shortcuts"
+
+msgid "Recevoir les nouvelles de Munrel"
+msgstr "Receive news from Munrel"
+
+msgid "Recherche d'une mise à jour…"
+msgstr "Checking for updates…"
+
+msgid "Rechercher"
+msgstr "Search"
+
+msgid "Reconnaissance"
+msgstr "Recognition"
+
+msgid "Remplacement"
+msgstr "Replacement"
+
+msgid "Restaurer le presse-papier après le collage"
+msgstr "Restore the clipboard after pasting"
+
+msgid "Revoir la configuration"
+msgstr "Review the setup"
+
+msgid "Rouvre les étapes du premier lancement."
+msgstr "Opens the first-launch steps again."
+
+msgid "Réglages"
+msgstr "Settings"
+
+msgid "Réglages…"
+msgstr "Settings…"
+
+msgid "Saisissez le mot entendu."
+msgstr "Type the word heard."
+
+msgid "Scribe n’a pas démarré : {}"
+msgstr "Scribe did not start: {}"
+
+msgid "Scribe n’est pas inclus dans cette version."
+msgstr "Scribe is not included in this version."
+
+msgid "Se connecter"
+msgstr "Sign in"
+
+msgid "Se déconnecter"
+msgstr "Sign out"
+
+msgid "Serveur de mise à jour injoignable. Réessayez plus tard."
+msgstr "The update server could not be reached. Try again later."
+
+msgid "Sons de début et de fin"
+msgstr "Start and end sounds"
+
+msgid "Sortie"
+msgstr "Output"
+
+msgid "Statistiques anonymes"
+msgstr "Anonymous statistics"
+
+msgid "Suivant"
+msgstr "Next"
+
+msgid "Suppression impossible : {}"
+msgstr "Could not delete: {}"
+
+msgid "Supprime toutes les dictées et leur audio de cet ordinateur."
+msgstr "Deletes every dictation and its audio from this computer."
+
+msgid "Supprimer"
+msgstr "Delete"
+
+msgid "Supprimer cette dictée et son audio ? Ils ne pourront pas être récupérés."
+msgstr "Delete this dictation and its audio? They cannot be recovered."
+
+msgid "Sur ce Mac"
+msgstr "On this Mac"
+
+msgid "Tester"
+msgstr "Test"
+
+msgid "Texte"
+msgstr "Text"
+
+msgid "Texte brut"
+msgstr "Raw text"
+
+msgid "Texte non collé ({}). Le texte est dans le presse-papiers."
+msgstr "Text not pasted ({}). The text is on the clipboard."
+
+msgid "Texte non collé : Munrel Dictate n’a pas l’autorisation Accessibilité. Le texte est dans le presse-papiers."
+msgstr "Text not pasted: Munrel Dictate does not have the Accessibility permission. The text is on the clipboard."
+
+msgid "Toujours"
+msgstr "Forever"
+
+msgid "Tout effacer"
+msgstr "Erase everything"
+
+msgid "Tout effacer…"
+msgstr "Erase everything…"
+
+msgid "Toutes"
+msgstr "All"
+
+msgid "Traduction, résumés, instructions libres, workflows, mémoire et assistant : c'est dans Munrel. La dictée reste ici, gratuite et locale."
+msgstr "Translation, summaries, free-form instructions, workflows, memory and an assistant: that's Munrel. Dictation stays here, free and local."
+
+msgid "Transcription du fichier · {} %"
+msgstr "Transcribing the file · {} %"
+
+msgid "Transcription…"
+msgstr "Transcribing…"
+
+msgid "Transcrits sur cet ordinateur. L’original n’est ni copié ni modifié."
+msgstr "Transcribed on this computer. The original is neither copied nor modified."
+
+msgid "Téléchargement de la version {} ({} %)"
+msgstr "Downloading version {} ({}%)"
+
+msgid "Téléchargement de la version {}…"
+msgstr "Downloading version {}…"
+
+msgid "Téléchargement lancé."
+msgstr "Download started."
+
+msgid "Téléchargement…"
+msgstr "Downloading…"
+
+msgid "Télécharger"
+msgstr "Download"
+
+msgid "Un import est déjà en cours."
+msgstr "An import is already running."
+
+msgid "Utiliser"
+msgstr "Use"
+
+msgid "Utilisé"
+msgstr "In use"
+
+msgid "Validation…"
+msgstr "Checking…"
+
+msgid "Version non enregistrée : {}"
+msgstr "Version not saved: {}"
+
+msgid "Version {} disponible"
+msgstr "Version {} is available"
+
+msgid "Version {} installée : redémarrage…"
+msgstr "Version {} installed: restarting…"
+
+msgid "Vérifier les mises à jour au lancement"
+msgstr "Check for updates at launch"
+
+msgid "Workflows, assistant, mémoire"
+msgstr "Workflows, assistant, memory"
+
+msgid "embarqué"
+msgstr "built in"
+
+msgid "tout est sur cet ordinateur"
+msgstr "everything stays on this computer"
+
+msgid "{} / {} Go"
+msgstr "{} / {} GB"
+
+msgid "{} Go"
+msgstr "{} GB"
+
+msgid "{} dictées · un fichier Markdown dans Téléchargements"
+msgstr "{} dictations · one Markdown file in Downloads"
+
+msgid "{} jours"
+msgstr "{} days"
+
+msgid "{} langues"
+msgstr "{} languages"
+
+msgid "{} modèle(s) approuvé(s) · catalogue du {}"
+msgstr "{} approved model(s) · catalogue of {}"
+
+msgid "{} modèle(s) approuvé(s)."
+msgstr "{} approved model(s)."
+
+msgid "{} sur ce Mac"
+msgstr "{} on this Mac"
+
+msgid "{} sur ce PC"
+msgstr "{} on this PC"
+
+msgid "À propos"
+msgstr "About"
+
+msgid "Écouter"
+msgstr "Listen"
+
+msgid "Égaliser le niveau du micro"
+msgstr "Even out the microphone level"
+
+msgid "Connectez-vous à l’étape Compte pour télécharger un modèle."
+msgstr "Sign in on the Account step to download a model."
+
+msgid "Chargement du catalogue…"
+msgstr "Loading the catalog…"
+
+msgid "Aucun modèle de dictée disponible pour cet ordinateur."
+msgstr "No dictation model is available for this computer."
+
+msgid "Ma semaine"
+msgstr "My week"
+
+msgid "Réunions"
+msgstr "Meetings"
+
+msgid "Afficher {} de plus"
+msgstr "Show {} more"
+
+msgid "Aucune dictée pour l’instant"
+msgstr "No dictations yet"
+
+msgid "Supprimer ces {} dictées et leur audio ? Elles ne pourront pas être récupérées."
+msgstr "Delete these {} dictations and their audio? They cannot be recovered."
+
+msgid "Installé"
+msgstr "Installed"
+
+msgid "Vitesse"
+msgstr "Speed"
+
+msgid "Précision"
+msgstr "Accuracy"
+
+msgid "Automatique ({})"
+msgstr "Automatic ({})"
+
+msgid "Automatique"
+msgstr "Automatic"
+
+msgid " (intégré)"
+msgstr " (integrated)"
+
+msgid " · {} Go partagés"
+msgstr " · {} GB shared"
+
+msgid " · {} Go"
+msgstr " · {} GB"
+
+msgid "CPU seulement"
+msgstr "CPU only"
+
+msgid "Non connecté"
+msgstr "Not signed in"
+
+msgid "Gérer le compte"
+msgstr "Manage account"
+
+msgid "Envoyer les statistiques d’usage"
+msgstr "Send usage statistics"
+
+msgid "Indicateur d’enregistrement"
+msgstr "Recording indicator"
+
+msgid "Encoche"
+msgstr "Notch"
+
+msgid "Aucun"
+msgstr "None"
+
+msgid "Français"
+msgstr "French"
+
+msgid "Anglais"
+msgstr "English"
+
+msgid "Allemand"
+msgstr "German"
+
+msgid "Espagnol"
+msgstr "Spanish"
+
+msgid "Italien"
+msgstr "Italian"
+
+msgid "Le moteur Scribe n’est pas inclus dans cette version de l’app."
+msgstr "The Scribe engine is not included in this version of the app."
+
+msgid "Service des modèles indisponible : les langues ne peuvent pas être chargées."
+msgstr "Model service unavailable: languages can’t be loaded."
+
+msgid "Catalogue des langues Scribe indisponible : {}"
+msgstr "Scribe language catalog unavailable: {}"
+
+msgid "Le service des modèles démarre, réessayez dans un instant."
+msgstr "The model service is starting, try again in a moment."
+
+msgid "Téléchargement de {} lancé."
+msgstr "Download of {} started."
+
+msgid "{} est déjà installé."
+msgstr "{} is already installed."
+
+msgid "{} est déjà en cours de téléchargement."
+msgstr "{} is already downloading."
+
+msgid "{} est déjà sur le disque."
+msgstr "{} is already on disk."
+
+msgid "{} n’a pas pu être installé : {}"
+msgstr "{} couldn’t be installed: {}"
+
+msgid "{} supprimé"
+msgstr "{} removed"
+
+msgid "{} n’a pas pu être supprimé : {}"
+msgstr "{} couldn’t be removed: {}"
+
+msgid "Aucune langue de nettoyage disponible : le catalogue Scribe n’est pas chargé."
+msgstr "No cleanup language available: the Scribe catalog isn’t loaded."
+
+msgid "Bulle"
+msgstr "Bubble"
+
+msgid "Télécharger des modèles dans Réglages…"
+msgstr "Download models in Settings…"
+
+msgid "Gestion des modèles"
+msgstr "Model management"
+
+msgid "Actif"
+msgstr "On"
+
+msgid "Inactif"
+msgstr "Off"
+
+msgid "Aucun modèle prêt"
+msgstr "No model ready"
+
+msgid "Choisir un modèle"
+msgstr "Choose a model"
+
+msgid "Sans nettoyage"
+msgstr "No clean"
+
+msgid "Appliquer la correction Scribe"
+msgstr "Apply the Scribe correction"
+
+msgid "Prêt"
+msgstr "Ready"
+
+msgid "transcrit en {}"
+msgstr "transcribed in {}"
+
+msgid "collé en {}"
+msgstr "pasted in {}"
+
+msgid "aujourd’hui {}"
+msgstr "today {}"
+
+msgid "Modèle"
+msgstr "Model"

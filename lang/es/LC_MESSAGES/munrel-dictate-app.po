@@ -1,0 +1,278 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Au plus une fois par jour. Une mise à jour ne s’installe qu’avec votre accord."
+msgstr "Como máximo una vez al día. Una actualización solo se instala con su consentimiento."
+
+msgid "Dictées (nettoyage Scribe, langue, durée approximative, succès), clics sur « Passer à Munrel », mises à jour installées. Jamais le texte ni l’audio."
+msgstr "Dictados (limpieza de Scribe, idioma, duración aproximada, éxito), clics en «Pasar a Munrel», actualizaciones instaladas. Nunca el texto ni el audio."
+
+msgid "Découvrir"
+msgstr "Descubrir"
+
+msgid "Installer"
+msgstr "Instalar"
+
+msgid "La mise à jour a échoué."
+msgstr "La actualización ha fallado."
+
+msgid "La mise à jour n'a pas pu être installée."
+msgstr "No se ha podido instalar la actualización."
+
+msgid "La mise à jour n'est pas signée par Munrel : elle a été refusée."
+msgstr "La actualización no está firmada por Munrel: se ha rechazado."
+
+msgid "Mises à jour automatiques indisponibles dans cette version"
+msgstr "Las actualizaciones automáticas no están disponibles en esta versión"
+
+msgid "Munrel Dictate est à jour"
+msgstr "Munrel Dictate está actualizado"
+
+msgid "Ne plus afficher"
+msgstr "No volver a mostrar"
+
+msgid "Passer à Munrel"
+msgstr "Pasar a Munrel"
+
+msgid "Recherche d'une mise à jour…"
+msgstr "Buscando actualizaciones…"
+
+msgid "Serveur de mise à jour injoignable. Réessayez plus tard."
+msgstr "No se puede contactar con el servidor de actualizaciones. Inténtelo más tarde."
+
+msgid "Traduction, résumés, instructions libres, workflows, mémoire et assistant : c'est dans Munrel. La dictée reste ici, gratuite et locale."
+msgstr "Traducción, resúmenes, instrucciones libres, flujos de trabajo, memoria y asistente: eso es Munrel. El dictado se queda aquí, gratuito y local."
+
+msgid "Téléchargement de la version {} ({} %)"
+msgstr "Descargando la versión {} ({} %)"
+
+msgid "Téléchargement de la version {}…"
+msgstr "Descargando la versión {}…"
+
+msgid "Version {} disponible"
+msgstr "Versión {} disponible"
+
+msgid "Version {} installée : redémarrage…"
+msgstr "Versión {} instalada: reiniciando…"
+
+msgid "Vérifier les mises à jour au lancement"
+msgstr "Buscar actualizaciones al iniciar"
+
+msgid "Workflows, assistant, mémoire"
+msgstr "Flujos de trabajo, asistente, memoria"
+
+msgid "Connectez-vous à l’étape Compte pour télécharger un modèle."
+msgstr "Inicia sesión en el paso Cuenta para descargar un modelo."
+
+msgid "Chargement du catalogue…"
+msgstr "Cargando el catálogo…"
+
+msgid "Aucun modèle de dictée disponible pour cet ordinateur."
+msgstr "No hay ningún modelo de dictado disponible para este ordenador."
+
+msgid "Ma semaine"
+msgstr "Mi semana"
+
+msgid "Réunions"
+msgstr "Reuniones"
+
+msgid "Afficher {} de plus"
+msgstr "Mostrar {} más"
+
+msgid "Aucune dictée pour l’instant"
+msgstr "Aún no hay dictados"
+
+msgid "Plus"
+msgstr "Más"
+
+msgid "Supprimer ces {} dictées et leur audio ? Elles ne pourront pas être récupérées."
+msgstr "¿Eliminar estos {} dictados y su audio? No se podrán recuperar."
+
+msgid "{} langues"
+msgstr "{} idiomas"
+
+msgid "Installé"
+msgstr "Instalado"
+
+msgid "Vitesse"
+msgstr "Velocidad"
+
+msgid "Précision"
+msgstr "Precisión"
+
+msgid "Connectez-vous pour télécharger les modèles du catalogue."
+msgstr "Inicia sesión para descargar modelos del catálogo."
+
+msgid "Automatique ({})"
+msgstr "Automático ({})"
+
+msgid "Automatique"
+msgstr "Automático"
+
+msgid " (intégré)"
+msgstr " (integrada)"
+
+msgid " · {} Go partagés"
+msgstr " · {} GB compartidos"
+
+msgid " · {} Go"
+msgstr " · {} GB"
+
+msgid "CPU seulement"
+msgstr "Solo CPU"
+
+msgid "Compte"
+msgstr "Cuenta"
+
+msgid "Non connecté"
+msgstr "Sin sesión"
+
+msgid "Gérer le compte"
+msgstr "Gestionar la cuenta"
+
+msgid "Envoyer les statistiques d’usage"
+msgstr "Enviar estadísticas de uso"
+
+msgid "Copie automatique"
+msgstr "Copiar automaticamente"
+
+msgid "Collage automatique"
+msgstr "Pegar automaticamente"
+
+msgid "Indicateur d’enregistrement"
+msgstr "Indicador de grabación"
+
+msgid "Encoche"
+msgstr "Muesca"
+
+msgid "Aucun"
+msgstr "Ninguno"
+
+msgid "Français"
+msgstr "Francés"
+
+msgid "Anglais"
+msgstr "Inglés"
+
+msgid "Allemand"
+msgstr "Alemán"
+
+msgid "Espagnol"
+msgstr "Español"
+
+msgid "Italien"
+msgstr "Italiano"
+
+msgid "Le moteur Scribe n’est pas inclus dans cette version de l’app."
+msgstr "El motor Scribe no está incluido en esta versión de la app."
+
+msgid "Service des modèles indisponible : les langues ne peuvent pas être chargées."
+msgstr "Servicio de modelos no disponible: no se pueden cargar los idiomas."
+
+msgid "Catalogue des langues Scribe indisponible : {}"
+msgstr "Catálogo de idiomas de Scribe no disponible: {}"
+
+msgid "Le service des modèles démarre, réessayez dans un instant."
+msgstr "El servicio de modelos se está iniciando; inténtalo de nuevo en un momento."
+
+msgid "Téléchargement de {} lancé."
+msgstr "Descarga de {} iniciada."
+
+msgid "{} est déjà installé."
+msgstr "{} ya está instalado."
+
+msgid "{} est déjà en cours de téléchargement."
+msgstr "{} ya se está descargando."
+
+msgid "{} est déjà sur le disque."
+msgstr "{} ya está en el disco."
+
+msgid "{} n’a pas pu être installé : {}"
+msgstr "No se pudo instalar {}: {}"
+
+msgid "{} supprimé"
+msgstr "{} eliminado"
+
+msgid "{} n’a pas pu être supprimé : {}"
+msgstr "No se pudo eliminar {}: {}"
+
+msgid "Aucune langue de nettoyage disponible : le catalogue Scribe n’est pas chargé."
+msgstr "No hay ningún idioma de limpieza disponible: el catálogo de Scribe no está cargado."
+
+msgid "Bulle"
+msgstr "Burbuja"
+
+msgid "Télécharger des modèles dans Réglages…"
+msgstr "Descargar modelos en Ajustes…"
+
+msgid "Gestion des modèles"
+msgstr "Gestión de modelos"
+
+msgid "Actif"
+msgstr "Encendido"
+
+msgid "Inactif"
+msgstr "Apagado"
+
+msgid "Aucun modèle prêt"
+msgstr "Ningún modelo listo"
+
+msgid "Choisir un modèle"
+msgstr "Elige un modelo"
+
+msgid "Arrêter"
+msgstr "Detener"
+
+msgid "Dicter"
+msgstr "Dictar"
+
+msgid "Nettoyer"
+msgstr "Limpiar"
+
+msgid "Sans nettoyage"
+msgstr "Sin limpieza"
+
+msgid "Appliquer la correction Scribe"
+msgstr "Aplicar la corrección Scribe"
+
+msgid "Nettoyage Scribe, sur cet ordinateur"
+msgstr "Limpieza Scribe, en este ordenador"
+
+msgid "Détection auto"
+msgstr "Detección automática"
+
+msgid "Historique"
+msgstr "Historial"
+
+msgid "Importer un fichier…"
+msgstr "Importar un archivo…"
+
+msgid "J’écoute…"
+msgstr "Escuchando…"
+
+msgid "Ouverture du micro…"
+msgstr "Abriendo el micrófono…"
+
+msgid "Prêt"
+msgstr "Listo"
+
+msgid "Quitter"
+msgstr "Salir"
+
+msgid "Réglages…"
+msgstr "Ajustes…"
+
+msgid "transcrit en {}"
+msgstr "transcrito en {}"
+
+msgid "collé en {}"
+msgstr "pegado en {}"
+
+msgid "aujourd’hui {}"
+msgstr "hoy {}"
+
+msgid "Modèle"
+msgstr "Modelo"
