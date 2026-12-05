@@ -143,7 +143,8 @@ jobs:
 
       - name: Generate third-party notices
         run: |
-          cargo install cargo-about --locked
+          # cargo-about 0.9+: the binary needs the `cli` feature (without it, nothing is installed).
+          cargo install cargo-about --locked --features cli
           ./scripts/third-party-licenses.sh
 
       - name: Import signing certificate
@@ -286,7 +287,8 @@ jobs:
       - name: Generate third-party notices
         shell: bash
         run: |
-          cargo install cargo-about --locked
+          # cargo-about 0.9+: the binary needs the `cli` feature (without it, nothing is installed).
+          cargo install cargo-about --locked --features cli
           ./scripts/third-party-licenses.sh
 
       - name: Package installer

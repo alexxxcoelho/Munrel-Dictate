@@ -7,7 +7,7 @@
 # be run casually. It is NOT run by the application, and never at build time of
 # a local `cargo build`.
 #
-#   cargo install cargo-about
+#   cargo install cargo-about --locked --features cli
 #   ./scripts/third-party-licenses.sh                    # writes the file
 #   ./scripts/third-party-licenses.sh --dry-run          # print the plan
 #   ./scripts/third-party-licenses.sh --output /tmp/x    # different target
@@ -36,7 +36,7 @@ Usage: third-party-licenses.sh [--output PATH] [--dry-run]
   --dry-run      Run the policy check only, print what would be generated.
   -h, --help     Show this help.
 
-Requires: cargo, python3, and cargo-about (`cargo install cargo-about`).
+Requires: cargo, python3, and cargo-about (`cargo install cargo-about --locked --features cli`).
 EOF
 }
 
@@ -63,7 +63,7 @@ log "checking licence policy"
 ./scripts/check-license-policy.sh --quiet
 
 if ! cargo about --version >/dev/null 2>&1; then
-    die "cargo-about is not installed. Install it with: cargo install cargo-about --locked"
+    die "cargo-about is not installed. Install it with: cargo install cargo-about --locked --features cli"
 fi
 
 # Same rule as the policy check: --locked only when the workspace has a lockfile.
