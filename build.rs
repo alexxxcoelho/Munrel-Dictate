@@ -168,13 +168,13 @@ fn stage_scribe_runtime(target_os: &str) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_file() {
-            if let Err(error) = copy_fresh(&path, &destination.join(entry.file_name())) {
-                println!(
-                    "cargo:warning=Scribe runtime: {} not copied ({error})",
-                    path.display()
-                );
-            }
+        if path.is_file()
+            && let Err(error) = copy_fresh(&path, &destination.join(entry.file_name()))
+        {
+            println!(
+                "cargo:warning=Scribe runtime: {} not copied ({error})",
+                path.display()
+            );
         }
     }
 }

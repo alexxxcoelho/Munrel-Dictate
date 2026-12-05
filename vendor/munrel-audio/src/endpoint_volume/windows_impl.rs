@@ -76,10 +76,10 @@ fn snapshot(
         let endpoint_id = device
             .GetId()
             .map_err(|e| AudioError::new(format!("cannot read endpoint id: {e}")))
-            .and_then(|id| {
+            .map(|id| {
                 let s = PCWSTR(id.0).to_string().unwrap_or_default();
                 windows::Win32::System::Com::CoTaskMemFree(Some(id.0 as *const _));
-                Ok(s)
+                s
             })?;
         let scalar = volume
             .GetMasterVolumeLevelScalar()

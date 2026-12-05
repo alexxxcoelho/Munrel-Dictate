@@ -166,6 +166,11 @@ server="$(find "$EXTRACTED" -type f -name "$BINARY" | head -n 1)"
 [ -n "$server" ] || die "the official archive has no ${BINARY}"
 bundle_root="$(dirname "$server")"
 licence="$(find "$EXTRACTED" -type f -name LICENSE | head -n 1)"
+# The Windows archives carry no LICENSE: the notice of the pinned tag, kept in
+# the repository (packaging/licenses, from llama.cpp at RELEASE_TAG), ships instead.
+if [ -z "$licence" ] && [ -f "${REPO_ROOT}/packaging/licenses/llama.cpp-LICENSE.txt" ]; then
+    licence="${REPO_ROOT}/packaging/licenses/llama.cpp-LICENSE.txt"
+fi
 [ -n "$licence" ] || die "the official archive has no LICENSE (llama.cpp is MIT; its notice must ship)"
 
 # --- stage ------------------------------------------------------------------

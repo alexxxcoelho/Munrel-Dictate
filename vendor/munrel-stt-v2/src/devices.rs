@@ -81,7 +81,7 @@ pub fn available_devices() -> Vec<ComputeDevice> {
             } else {
                 device.description.clone()
             },
-            total_mb: (device.memory_total > 0).then(|| device.memory_total / 1_048_576),
+            total_mb: (device.memory_total > 0).then_some(device.memory_total / 1_048_576),
             integrated: device.device_type == transcribe_cpp::DeviceType::Igpu,
         })
         .collect()

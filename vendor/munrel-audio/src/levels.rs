@@ -292,7 +292,7 @@ mod tests {
     fn under_gate_counts_only_signal_bearing_frames() {
         let frame = (SR as usize * FRAME_MS as usize) / 1000; // 320
         let mut s = Vec::new();
-        s.extend(std::iter::repeat(0.0).take(frame * 5)); // pure silence
+        s.extend(std::iter::repeat_n(0.0, frame * 5)); // pure silence
         s.extend(sine(0.001, frame as f32 * 5.0 / SR as f32)); // below gate
         s.extend(sine(0.2, frame as f32 * 5.0 / SR as f32)); // well above
 

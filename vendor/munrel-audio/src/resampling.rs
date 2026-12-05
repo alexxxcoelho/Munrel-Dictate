@@ -95,7 +95,7 @@ impl StatefulResampler {
         if self.stage.is_empty() {
             return Vec::new();
         }
-        let remainder: Vec<f32> = self.stage.drain(..).collect();
+        let remainder: Vec<f32> = std::mem::take(&mut self.stage);
         let input = InterleavedSlice::new(&remainder, 1, remainder.len())
             .expect("remainder holds its own length in mono frames");
         let indexing = Indexing::new().partial_len(remainder.len());

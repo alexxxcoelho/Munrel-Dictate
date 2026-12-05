@@ -481,7 +481,7 @@ fn seam_probe_says_the_sentence_goes_on<E>(
         {
             run += 1;
         }
-        if run > 0 && best.map_or(true, |(best_run, _)| run > best_run) {
+        if run > 0 && best.is_none_or(|(best_run, _)| run > best_run) {
             best = Some((run, start));
         }
     }
@@ -614,7 +614,7 @@ fn repeated_head_len(previous: &[TimedWord], decoded: &[TimedWord]) -> Option<us
                 run += 1;
             }
             let at_seam = head_start == 0 && tail_start + run == tail.len();
-            if run > 0 && best.map_or(true, |(best_run, _, _)| run > best_run) {
+            if run > 0 && best.is_none_or(|(best_run, _, _)| run > best_run) {
                 best = Some((run, head_start + run - 1, at_seam));
             }
         }

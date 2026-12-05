@@ -182,7 +182,7 @@ pub fn cut_at_word(text: &str, max: usize) -> String {
         .char_indices()
         .filter(|(_, c)| *c == ' ')
         .map(|(i, _)| i)
-        .last();
+        .next_back();
     let space_chars = space.map(|i| window[..i].chars().count());
     let cut = match (space, space_chars) {
         (Some(i), Some(chars)) if chars >= max / 2 => &window[..i],

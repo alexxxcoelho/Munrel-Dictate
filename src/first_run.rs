@@ -284,8 +284,8 @@ impl AccountPort for DictateAccount {
             provider,
             consent,
             crate::app::open_https,
-            || cancelled(),
-            || on_waiting(),
+            cancelled,
+            on_waiting,
         ));
         match result {
             Ok(session) => self.finish(backend, &cloud, session),

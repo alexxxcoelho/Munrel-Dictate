@@ -129,12 +129,12 @@ pub fn spread_untimed_words(text: &str, window: DecodeWindow) -> Vec<TimedWord> 
     tokens
         .into_iter()
         .zip(weights)
-        .filter_map(|(token, weight)| {
+        .map(|(token, weight)| {
             let start =
                 window.audio.start + duration.saturating_mul(consumed_weight) / total_weight;
             consumed_weight += weight;
             let end = window.audio.start + duration.saturating_mul(consumed_weight) / total_weight;
-            Some(TimedWord::estimated(token, start, end))
+            TimedWord::estimated(token, start, end)
         })
         .collect()
 }

@@ -117,7 +117,7 @@ pub fn choose_device(devices: &[LlamaDevice], adapters: &[AdapterMemory]) -> Opt
     for device in devices {
         scored.push((device, dedicated_for(&device.name, adapters)?));
     }
-    scored.sort_by(|a, b| b.1.cmp(&a.1));
+    scored.sort_by_key(|scored| std::cmp::Reverse(scored.1));
     let (best, best_bytes) = scored[0];
     let second_bytes = scored[1].1;
     (best_bytes > second_bytes).then(|| best.id.clone())

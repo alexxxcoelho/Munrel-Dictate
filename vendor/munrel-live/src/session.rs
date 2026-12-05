@@ -463,7 +463,7 @@ fn capture_thread(
             events(LiveEvent::Spectrum(capture.get_fft_spectrum()));
         }
         ticks = ticks.wrapping_add(1);
-        if ticks % DELTA_EVERY_TICKS == 0 {
+        if ticks.is_multiple_of(DELTA_EVERY_TICKS) {
             send_delta(&capture, &mut cursor, &audio);
         }
     }

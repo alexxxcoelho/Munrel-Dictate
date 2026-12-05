@@ -741,10 +741,10 @@ async fn download_to(url: &str, destination: &Path) -> Result<(), String> {
     if !response.status().is_success() {
         return Err(format!("le serveur a répondu {}", response.status()));
     }
-    if let Some(length) = response.content_length() {
-        if length > advanced::MAX_IMPORT_BYTES {
-            return Err("Ce fichier dépasse la taille maximale acceptée.".into());
-        }
+    if let Some(length) = response.content_length()
+        && length > advanced::MAX_IMPORT_BYTES
+    {
+        return Err("Ce fichier dépasse la taille maximale acceptée.".into());
     }
     let partial = destination.with_extension("partial");
     let mut file = tokio::fs::File::create(&partial)

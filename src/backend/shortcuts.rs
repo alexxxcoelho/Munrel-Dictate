@@ -139,10 +139,10 @@ fn sentence(error: ShortcutError) -> String {
 
 /// Arm the pause key for the duration of a take.
 pub fn arm_pause(armed: bool) {
-    if let Some(engine) = ENGINE.get() {
-        if let Err(error) = engine.set_pause_armed(armed) {
-            tracing::debug!(%error, "pause shortcut not armed");
-        }
+    if let Some(engine) = ENGINE.get()
+        && let Err(error) = engine.set_pause_armed(armed)
+    {
+        tracing::debug!(%error, "pause shortcut not armed");
     }
 }
 

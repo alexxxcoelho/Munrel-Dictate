@@ -253,7 +253,7 @@ pub fn install() -> Result<(), slint::PlatformError> {
 
 /// Général › « Indicateur d'enregistrement »: « Aucun » never paints it.
 fn indicator_on() -> bool {
-    backend::get().map_or(true, |b| b.settings().indicator != "none")
+    backend::get().is_none_or(|b| b.settings().indicator != "none")
 }
 
 /// The surface's place: `bubble` floats (moved by hand), else the notch

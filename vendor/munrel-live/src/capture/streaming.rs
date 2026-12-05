@@ -836,7 +836,7 @@ impl StreamingAudioCapture {
             // Reuse the config captured alongside the device in `new` — avoids a
             // second `default_input_config()` CoreAudio round-trip. Fall back to
             // querying the resolved device only if it is somehow absent.
-            match self.mic_input_config.clone() {
+            match self.mic_input_config {
                 Some(cfg) => cfg,
                 None => device.default_input_config().map_err(|e| {
                     LiveError::audio(format!("Failed to get microphone config: {}", e))
@@ -852,7 +852,7 @@ impl StreamingAudioCapture {
             supported_config.sample_format()
         );
 
-        let config: StreamConfig = supported_config.clone().into();
+        let config: StreamConfig = supported_config.into();
         let channels = config.channels as usize;
 
         match supported_config.sample_format() {
@@ -1159,10 +1159,7 @@ impl StreamingAudioCapture {
         let final_samples = match self.source_type {
             AudioSourceType::Microphone => mic_samples,
             AudioSourceType::System => sys_samples,
-            AudioSourceType::Mixed => {
-                let mixed = Self::mix_audio_static(&mic_samples, &sys_samples);
-                mixed
-            }
+            AudioSourceType::Mixed => Self::mix_audio_static(&mic_samples, &sys_samples),
         };
         let paths = writers
             .iter()
@@ -1250,10 +1247,7 @@ impl StreamingAudioCapture {
         let final_samples = match self.source_type {
             AudioSourceType::Microphone => mic_samples,
             AudioSourceType::System => sys_samples,
-            AudioSourceType::Mixed => {
-                let mixed = Self::mix_audio_static(&mic_samples, &sys_samples);
-                mixed
-            }
+            AudioSourceType::Mixed => Self::mix_audio_static(&mic_samples, &sys_samples),
         };
 
         tracing::trace!(

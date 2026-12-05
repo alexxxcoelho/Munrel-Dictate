@@ -87,18 +87,6 @@ pub fn clean_text(text: &str, language: &str) -> Result<String, String> {
     Ok(munrel_live::scribe::clean(&cleanup, text, language).0)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_reason_reads_in_the_log() {
-        assert!(reason(&ScribeUnavailable::NoRuntime).contains("llama-server"));
-        assert!(reason(&ScribeUnavailable::NoModel).contains("model"));
-        assert_eq!(reason(&ScribeUnavailable::Start("boom".into())), "boom");
-    }
-}
-
 // ---------------------------------------------------------------- catalogue
 
 // The Scribe languages come from the same request as Munrel's
@@ -183,10 +171,10 @@ async fn fetch_and_publish() {
                 .into_iter()
                 .filter(|row| catalog::from_catalog_row(row, service.roots()).is_some())
                 .collect();
-            if let Ok(bytes) = serde_json::to_vec(&rows) {
-                if let Err(error) = crate::core::settings::write_private(&cache_path(), &bytes) {
-                    tracing::warn!(%error, "scribe-catalog.json not written");
-                }
+            if let Ok(bytes) = serde_json::to_vec(&rows)
+                && let Err(error) = crate::core::settings::write_private(&cache_path(), &bytes)
+            {
+                tracing::warn!(%error, "scribe-catalog.json not written");
             }
             catalog::publish_catalog(&service, &rows).await;
             *lock(&ROWS) = rows;
@@ -253,5 +241,17 @@ pub async fn remove_language(id: &str) -> String {
             tracing::warn!(%id, %error, "Scribe language not removed");
             crate::tr!("{} n’a pas pu être supprimé : {}", name, error)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_reason_reads_in_the_log() {
+        assert!(reason(&ScribeUnavailable::NoRuntime).contains("llama-server"));
+        assert!(reason(&ScribeUnavailable::NoModel).contains("model"));
+        assert_eq!(reason(&ScribeUnavailable::Start("boom".into())), "boom");
     }
 }

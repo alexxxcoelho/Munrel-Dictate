@@ -121,7 +121,6 @@ pub fn restore_in_background() {
     with_window(|w| {
         if let Err(error) = w.show() {
             tracing::warn!(%error, "main window not restored");
-            return;
         }
         #[cfg(target_os = "macos")]
         send_to_back(w.window());
@@ -745,10 +744,10 @@ fn wire(w: &MainWindow) {
 /// The record's waveform as `bars` peaks (0..1), off the UI thread.
 fn waveform_peaks(record: &str, bars: usize) -> Option<Vec<f32>> {
     use munrel_history::audio;
-    if let Some((id, envelope)) = ENVELOPE.lock().ok()?.as_ref() {
-        if id == record {
-            return Some(audio::resample_peaks(envelope, bars));
-        }
+    if let Some((id, envelope)) = ENVELOPE.lock().ok()?.as_ref()
+        && id == record
+    {
+        return Some(audio::resample_peaks(envelope, bars));
     }
     let part = open_record().filter(|r| r.id == record)?.audio?;
     let envelope = audio::envelope(record, &part).ok()?;
@@ -920,10 +919,10 @@ fn fix_word(
                         ));
                     }
                 }
-                if let Some(db) = history::open() {
-                    if let Ok(Some(fresh)) = db.record(&record) {
-                        *OPEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(fresh);
-                    }
+                if let Some(db) = history::open()
+                    && let Ok(Some(fresh)) = db.record(&record)
+                {
+                    *OPEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(fresh);
                 }
                 if reread {
                     backend::ui(move || load_record(record));

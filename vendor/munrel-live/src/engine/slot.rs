@@ -222,6 +222,41 @@ fn poisoned() -> LiveError {
     LiveError::stt("STT engine lock poisoned")
 }
 
+/// `BatchTranscoder` over the slot, for `munrel_stt_v2::VadBatchSession`.
+/// It reports the loaded engine's own descriptor, so each family is planned
+/// with its own limits.
+pub struct SlotTranscoder {
+    pub slot: EngineSlot,
+}
+
+impl BatchTranscoder for SlotTranscoder {
+    type Error = LiveError;
+
+    fn descriptor(&self) -> &'static TranscoderDescriptor {
+        // The slot is loaded before a session is built over it. If it ever
+        // is not, Cohere's descriptor is the safe fallback: it is the strictest
+        // measured one (silence gate required, bounded decode length).
+        self.slot
+            .with(|engine| engine.descriptor())
+            .unwrap_or(&COHERE_TRANSCRIBE)
+    }
+
+    fn transcribe_window(
+        &mut self,
+        mono_pcm_16khz: &[f32],
+        window: DecodeWindow,
+    ) -> Result<Vec<TimedWord>, Self::Error> {
+        self.slot
+            .with(|engine| engine.transcribe_window(mono_pcm_16khz, window))?
+    }
+
+    fn set_text_context(&mut self, previous_text: &str) {
+        let _ = self
+            .slot
+            .with(|engine| engine.set_text_context(previous_text));
+    }
+}
+
 #[cfg(test)]
 mod idle_tests {
     use super::*;
@@ -260,40 +295,5 @@ mod idle_tests {
         slot.set_idle_ttl(Some(Duration::ZERO));
         assert_eq!(slot.idle_ttl(), Some(Duration::ZERO));
         assert!(!slot.unload_if_idle(&|| false), "nothing loaded");
-    }
-}
-
-/// `BatchTranscoder` over the slot, for `munrel_stt_v2::VadBatchSession`.
-/// It reports the loaded engine's own descriptor, so each family is planned
-/// with its own limits.
-pub struct SlotTranscoder {
-    pub slot: EngineSlot,
-}
-
-impl BatchTranscoder for SlotTranscoder {
-    type Error = LiveError;
-
-    fn descriptor(&self) -> &'static TranscoderDescriptor {
-        // The slot is loaded before a session is built over it. If it ever
-        // is not, Cohere's descriptor is the safe fallback: it is the strictest
-        // measured one (silence gate required, bounded decode length).
-        self.slot
-            .with(|engine| engine.descriptor())
-            .unwrap_or(&COHERE_TRANSCRIBE)
-    }
-
-    fn transcribe_window(
-        &mut self,
-        mono_pcm_16khz: &[f32],
-        window: DecodeWindow,
-    ) -> Result<Vec<TimedWord>, Self::Error> {
-        self.slot
-            .with(|engine| engine.transcribe_window(mono_pcm_16khz, window))?
-    }
-
-    fn set_text_context(&mut self, previous_text: &str) {
-        let _ = self
-            .slot
-            .with(|engine| engine.set_text_context(previous_text));
     }
 }

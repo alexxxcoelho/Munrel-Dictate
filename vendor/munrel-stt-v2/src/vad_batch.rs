@@ -216,6 +216,10 @@ impl<E: fmt::Display> fmt::Display for VadBatchError<E> {
 
 impl<E> std::error::Error for VadBatchError<E> where E: std::error::Error + 'static {}
 
+/// A planned chunk: its span, the commit point, how it was cut, and the
+/// overlap the next chunk repeats (`planned_boundary`).
+type PlannedBoundary = (SampleSpan, SampleIndex, CutKind, SampleIndex);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SessionState {
     Active,
@@ -611,8 +615,7 @@ where
     fn planned_boundary(
         &self,
         available: SampleIndex,
-    ) -> Result<Option<(SampleSpan, SampleIndex, CutKind, SampleIndex)>, VadBatchError<T::Error>>
-    {
+    ) -> Result<Option<PlannedBoundary>, VadBatchError<T::Error>> {
         if available.saturating_sub(self.cursor) <= self.budgets.plant_after() {
             return Ok(None);
         }

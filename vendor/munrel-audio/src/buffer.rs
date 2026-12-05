@@ -63,7 +63,7 @@ impl ChunkProducer {
         if data.len() > available {
             let count = self.overflow_count.fetch_add(1, Ordering::Relaxed);
             // Rate-limit overflow warnings to avoid log spam
-            if count % 500 == 0 {
+            if count.is_multiple_of(500) {
                 tracing::warn!(
                     "AudioChunkBuffer overflow #{}: tried to push {} samples, only {} available",
                     count + 1,

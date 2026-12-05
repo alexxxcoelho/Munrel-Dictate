@@ -234,7 +234,9 @@ pub fn wav_bytes(samples: &[i16], rate: u32) -> Vec<u8> {
 fn pcm16(bytes: &[u8]) -> Result<Vec<i16>> {
     let (_, (data_start, data_end)) = wav_chunks(bytes)?;
     Ok(bytes[data_start..data_end]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]))
         .collect())
 }
@@ -315,7 +317,9 @@ pub fn envelope(record_id: &str, part: &AudioPart) -> Result<Vec<f32>> {
         .map_or(1, |s| u16::from_le_bytes([s[0], s[1]]))
         .max(1) as usize;
     let samples: Vec<i16> = bytes[data_start..data_end]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| i16::from_le_bytes([b[0], b[1]]))
         .collect();
     Ok(envelope_of(&samples, channels, ENVELOPE_BUCKETS))

@@ -111,7 +111,7 @@ impl Catalogs {
         let text = match self.lookup(singular) {
             Some(forms) => forms[usize::from(n != 1).min(forms.len() - 1)].as_str(),
             // French source: 0 and 1 are singular.
-            None if n > 1 || n < -1 => plural,
+            None if !(-1..=1).contains(&n) => plural,
             None => singular,
         };
         format(text, args, Some(n))

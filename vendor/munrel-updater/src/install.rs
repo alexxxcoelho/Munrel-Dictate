@@ -18,7 +18,7 @@
 //! Outside a bundle (a binary started from `target/`) nothing is staged: there
 //! is nothing to replace, and overwriting a development build would be wrong.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 use crate::{UpdateError, VerifiedPackage};

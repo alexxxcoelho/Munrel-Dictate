@@ -560,7 +560,7 @@ pub fn verify_with_terms(
                     || (w == "no" && i > 0))
                     .then_some(i + 1)
             })
-            .last()
+            .next_back()
             .unwrap_or(0);
         let kept = without_filler_phrases(&toks[start..]);
         let p = bag(&kept.join(" "));

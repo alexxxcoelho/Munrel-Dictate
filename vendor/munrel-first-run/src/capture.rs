@@ -112,13 +112,13 @@ macro_rules! capture_record {
             // « today 09:30 » in the interface language (the history crate
             // writes French; the app depends on `munrel-history`).
             when: ::munrel_history::when_label_with(&record.created_at, |time| {
-                crate::tr!("aujourd’hui {}", time)
+                $crate::tr!("aujourd’hui {}", time)
             })
             .into(),
             timings: strings(&$crate::capture::timing_facts(
                 record.transcription_ms,
                 record.delivery_ms,
-                |took| crate::tr!("transcrit en {}", took),
+                |took| $crate::tr!("transcrit en {}", took),
                 |took| crate::tr!("collé en {}", took),
             )),
             has_audio: record.audio.is_some(),

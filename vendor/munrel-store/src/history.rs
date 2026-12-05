@@ -741,13 +741,13 @@ impl HistoryStore {
         let ids: Vec<String> = self
             .scan_candidates(q, with_text)?
             .into_iter()
-            .filter(|c| only.as_ref().map_or(true, |s| s.contains(c.id.as_str())))
+            .filter(|c| only.as_ref().is_none_or(|s| s.contains(c.id.as_str())))
             .filter(|c| !excluded.contains(c.id.as_str()))
             .filter(|c| q.types.is_empty() || q.types.iter().any(|t| t == c.record_type))
             .filter(|c| {
                 needle
                     .as_ref()
-                    .map_or(true, |n| c.haystack.to_lowercase().contains(n.as_str()))
+                    .is_none_or(|n| c.haystack.to_lowercase().contains(n.as_str()))
             })
             .map(|c| c.id)
             .collect();
@@ -881,8 +881,7 @@ pub fn read_tracks(conn: &Connection, id: &str) -> rusqlite::Result<Vec<AudioTra
             label: r.get(8)?,
         })
     })?;
-    let tracks = rows.collect::<rusqlite::Result<Vec<_>>>();
-    tracks
+    rows.collect::<rusqlite::Result<Vec<_>>>()
 }
 
 const COLUMNS: &str = "id, created_at, mode, mode_name, status, text, raw_text, \

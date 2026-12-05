@@ -54,16 +54,11 @@ impl Debouncer {
         let prev = self.last_trigger_ms.load(Ordering::Relaxed);
 
         if now.saturating_sub(prev) >= self.interval_ms {
-            // Try to claim this trigger
-            match self.last_trigger_ms.compare_exchange(
-                prev,
-                now,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            ) {
-                Ok(_) => true,
-                Err(_) => false, // Another thread beat us — suppress
-            }
+            // Try to claim this trigger (an error: another thread beat us —
+            // suppress)
+            self.last_trigger_ms
+                .compare_exchange(prev, now, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
         } else {
             false
         }

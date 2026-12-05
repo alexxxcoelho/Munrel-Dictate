@@ -62,6 +62,7 @@ fn ms_to_samples(milliseconds: i64) -> SampleIndex {
 ///   2. no span is empty (a zero-length row is widened by one sample);
 ///   3. starts never move backwards (a regressing row is pinned to its
 ///      predecessor's start).
+///
 /// Rows are never reordered: the decoder's sequence is the lexical truth and
 /// timestamps are alignment hints, the same rule the whisper path applies.
 pub(super) fn map_word_rows(

@@ -27,11 +27,10 @@ pub fn card_visible() -> bool {
             refused: settings.upsell_off,
             since_launch: backend.started_at.elapsed(),
         });
-    if let Some(at) = decision.record_shown_at {
-        if let Err(error) = backend.update_settings(|settings| settings.upsell_shown_at = Some(at))
-        {
-            tracing::warn!(%error, "upsell: card appearance not saved");
-        }
+    if let Some(at) = decision.record_shown_at
+        && let Err(error) = backend.update_settings(|settings| settings.upsell_shown_at = Some(at))
+    {
+        tracing::warn!(%error, "upsell: card appearance not saved");
     }
     decision.visible
 }

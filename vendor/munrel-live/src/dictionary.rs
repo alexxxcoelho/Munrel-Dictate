@@ -47,7 +47,7 @@ pub fn filter_from(path: &Path) -> Option<TextFilter> {
     let mut rules: Vec<Rule> = serde_json::from_str(&content)
         .map_err(|e| tracing::warn!(error = %e, "word replacements unreadable"))
         .ok()?;
-    rules.retain(|r| r.is_enabled && r.scope.as_deref().map_or(true, |s| s == "global"));
+    rules.retain(|r| r.is_enabled && r.scope.as_deref().is_none_or(|s| s == "global"));
     rules.sort_by_key(|r| r.display_order);
     let compiled: Vec<(Regex, String)> = rules
         .iter()
