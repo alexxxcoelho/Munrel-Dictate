@@ -48,9 +48,12 @@ impl Manifest {
         let (url, signature) = match (&self.url, &self.signature, &self.platforms) {
             (Some(url), Some(sig), _) => (url.clone(), sig.clone()),
             (_, _, Some(platforms)) => {
-                let entry = platforms.get(platform).ok_or_else(|| {
-                    UpdateError::Manifest(format!("aucune archive pour {platform}"))
-                })?;
+                // Une release peut ne servir qu'une plateforme (un correctif
+                // Windows seul) : pas d'entrée pour la nôtre = pas de mise à
+                // jour pour nous, pas une erreur.
+                let Some(entry) = platforms.get(platform) else {
+                    return Ok(None);
+                };
                 (entry.url.clone(), entry.signature.clone())
             }
             _ => {
@@ -129,7 +132,11 @@ mod tests {
                 .url,
             "https://c/a.zip"
         );
-        assert!(m.newer_than(&v("1.0.0"), "darwin-aarch64").is_err());
+        // A release for another platform only: nothing to install here.
+        assert!(m
+            .newer_than(&v("1.0.0"), "darwin-aarch64")
+            .unwrap()
+            .is_none());
     }
 
     #[test]

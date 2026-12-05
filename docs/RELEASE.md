@@ -202,15 +202,34 @@ so a release marked *pre-release* is never offered. Check after publishing:
 
 ## 9. Publish
 
-- [ ] Tag `v<version>` and push it (CI triggers `release.yml`).
-- [ ] The release is published, not a draft. A draft means macOS was built
-      without its signing secrets (the run's summary says so): add the
-      secrets, delete the draft and run the workflow again.
-- [ ] The GitHub Release has exactly these assets, plus `SHA256SUMS`:
-      `Munrel-Dictate-<version>-arm64.dmg`,
-      `Munrel-Dictate-<version>-arm64.app.tar.gz`, `latest.json` (§7b), and
-      `Munrel-Dictate-<version>-setup.exe` only when Windows was signed (the
-      run's summary says when Windows was left out).
+- [ ] Run `scripts/release-public.sh` (or the maintainer's release menu that
+      calls it). It commits the export to `main` and starts `release.yml`
+      there (`workflow_dispatch`); the workflow creates the `v<version>` tag
+      with the release, at the commit built. Choose:
+      - `--platforms both|macos|windows`: what the release must carry;
+      - `--runner github`: the workflow builds them. One job per stage
+        (build, notices, package, publish): a failed stage is fixed and
+        rerun alone (« Re-run failed jobs »);
+      - `--runner local`: this machine builds its own platform with
+        `scripts/release-build.sh` / `.ps1` (the scripts the workflow runs),
+        uploads it to the draft release, and the workflow only publishes
+        (`latest.json` is signed there: the key stays on GitHub). For both
+        platforms, run the same command on the Mac and on the PC; the
+        release stays a draft until the second one has uploaded.
+- [ ] A failed or draft release is rerun under the **same** version. A
+      published one is only changed with `--update`: the platforms built
+      replace their files in it, the others stay, `latest.json` is
+      re-signed. Installed apps of that version are not offered the
+      rebuild: to reach them, release a new version.
+- [ ] The release is published, not a draft. A draft means a platform is
+      still missing (the run says which), or macOS was built without its
+      signing secrets.
+- [ ] The GitHub Release carries, per platform it ships, plus `latest.json`
+      (§7b) and `SHA256SUMS`: `Munrel-Dictate-<version>-arm64.dmg` and
+      `Munrel-Dictate-<version>-arm64.app.tar.gz` (macOS),
+      `Munrel-Dictate-<version>-setup.exe` (Windows). A version for one
+      platform only has a `latest.json` for that platform: the others' apps
+      see no update (not an error).
 - [ ] `SHA256SUMS` verifies against the downloaded files:
       `shasum -a 256 -c SHA256SUMS`.
 - [ ] Release notes: what changed, what broke, and anything privacy-relevant.
@@ -237,5 +256,7 @@ If a release is broken:
    previous version.
 2. If the download itself is compromised, remove its assets from the release
    (keep the tag and the notes).
-3. Publish `v<next patch>` with the fix. A rollback is a new release, never a
-   rewritten one.
+3. Publish `v<next patch>` with the fix: installed apps only move to a new
+   version. Replacing a platform's files in a published release (`--update`)
+   is for a build that never reached users correctly (a broken installer,
+   say), not a rollback.

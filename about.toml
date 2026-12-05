@@ -20,6 +20,10 @@
 # option this project uses (combinable with AGPL-3.0-only under GPLv3
 # section 13). No clarification is needed.
 
+# The shipped platforms, whatever machine generates the file (the release
+# workflow does it once, on Linux): their dependencies, and only theirs.
+targets = ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
+
 accepted = [
     "MIT",
     "Apache-2.0",
