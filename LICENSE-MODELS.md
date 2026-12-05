@@ -2,7 +2,7 @@
 
 This licence covers **only the Scribe model weights** distributed by Munrel —
 the small text models that clean up a raw transcript (files currently named
-`BudgieScribe-*`, served as `.gguf`). It does **not** cover:
+`MunrelScribe-*`, served as `.gguf`). It does **not** cover:
 
 - the application code: `AGPL-3.0-only` with an optional commercial licence,
   see `LICENSE` and `COMMERCIAL.md`;
@@ -31,7 +31,8 @@ its attribution is **required**:
 
 | Model | Author | Licence | Required attribution |
 |---|---|---|---|
-| Parakeet TDT 0.6B v3 (recommended, installed at first launch) | NVIDIA | CC-BY-4.0 | "Parakeet TDT 0.6B v3 by NVIDIA, licensed under CC BY 4.0 — https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" |
+| Cohere Transcribe (recommended, catalogue) | Cohere | Apache-2.0 | the Apache-2.0 notice of `CohereLabs/cohere-transcribe-03-2026` — https://huggingface.co/CohereLabs/cohere-transcribe-03-2026 |
+| Parakeet TDT 0.6B v3 (catalogue) | NVIDIA | CC-BY-4.0 | "Parakeet TDT 0.6B v3 by NVIDIA, licensed under CC BY 4.0 — https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3" |
 | Canary models (catalogue) | NVIDIA | CC-BY-4.0 | "Canary by NVIDIA, licensed under CC BY 4.0", with a link to the model page |
 | Whisper models (catalogue) | OpenAI | MIT | the MIT copyright notice of `openai/whisper` |
 

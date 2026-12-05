@@ -25,7 +25,9 @@ obligation.
 Speech-recognition models keep their upstream licence; their attribution is
 required and reproduced here:
 
-- **Parakeet TDT 0.6B v3** (recommended model, installed from the catalogue) — by NVIDIA, licensed under **CC BY 4.0**.
+- **Cohere Transcribe** (recommended model, installed from the catalogue) — by Cohere, licensed under
+  **Apache-2.0**. https://huggingface.co/CohereLabs/cohere-transcribe-03-2026
+- **Parakeet TDT 0.6B v3** (optional download) — by NVIDIA, licensed under **CC BY 4.0**.
   https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
 - **Canary** models (optional download) — by NVIDIA, licensed under
   **CC BY 4.0**. https://huggingface.co/nvidia

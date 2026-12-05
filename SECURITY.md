@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 0.1.x (current) | Yes, until 0.2.0 ships |
-| anything older | No |
+| The latest release | Yes |
+| Anything older | No: update first (the app updates itself) |
 
 Security fixes land on `main` and in the newest release. There are no
 long-term-support branches.
@@ -16,8 +16,7 @@ long-term-support branches.
 
 Email hello@munrel.com with:
 
-- the version and platform (v0.1.0 is released for macOS on Apple silicon
-  only),
+- the version and platform (macOS or Windows),
 - what an attacker gains,
 - the steps to reproduce, ideally minimal,
 - whether the issue is already public anywhere.

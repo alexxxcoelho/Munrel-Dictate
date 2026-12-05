@@ -5,25 +5,23 @@ app you are already using — no subscription, and your voice never leaves your 
 
 [![Licence: AGPL-3.0-only](https://img.shields.io/badge/licence-AGPL--3.0--only-blue.svg)](LICENSE)
 [![CI](https://github.com/alexxxcoelho/Munrel-Dictate/actions/workflows/ci.yml/badge.svg)](https://github.com/alexxxcoelho/Munrel-Dictate/actions/workflows/ci.yml)
-[![Platforms](https://img.shields.io/badge/platforms-macOS-lightgrey.svg)](#install)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-lightgrey.svg)](#install)
 
 ## Why
 
 - **Offline by default.** Audio is captured, transcribed and cleaned up on your
   own machine. The app makes no network request unless you ask for one.
-- **Local models.** NVIDIA's multilingual Parakeet TDT 0.6B v3 ships inside
-  the app, so you can dictate from the first second. For the best accuracy we
-  recommend **Cohere Transcribe**, one click away in the Munrel catalogue:
-  it is clearly better. Once a model is on your Mac it works on a plane, in a
-  train, behind a corporate proxy, with Wi-Fi off.
-- **A free account, nothing more.** You create (or sign in to) a free Munrel
-  account at first launch; it also unlocks the model catalogue. Your
-  dictations stay on your computer: dictating needs no network.
+- **Local models.** At first launch you pick a speech model from the Munrel
+  catalogue, which offers the leading open models: **Cohere Transcribe** (our
+  recommendation: it is clearly the most accurate), NVIDIA Parakeet and Canary,
+  OpenAI Whisper, Mistral Voxtral, IBM Granite Speech, Qwen3-ASR and Moonshine.
+  Once a model is downloaded it works on a plane, in a train, behind a
+  corporate proxy, with Wi-Fi off.
 - **Open source, AGPL.** You can read what happens to your voice, build it
   yourself, and fork it. No telemetry is on by default.
 - **Dictation that comes out clean.** Raw transcription is never what you
-  meant to write. Scribe, our own cleanup model, is included and runs on your
-  Mac: it turns what you said into what you wanted to read
+  meant to write. Scribe, our own cleanup model, is included and runs
+  locally: it turns what you said into what you wanted to read
   ([below](#scribe-cleanup)).
 
 ## Install
@@ -39,10 +37,16 @@ can be revoked in System Settings.
 
 Requires a Mac with Apple silicon (M1 or later).
 
-**Windows**
+**Windows — installer**
 
-Not released yet: v0.1.0 ships for macOS only. The code builds on Windows
-(see below), and a signed installer will follow in a later release.
+Download `Munrel-Dictate-<version>-setup.exe` from the
+[releases page](https://github.com/alexxxcoelho/Munrel-Dictate/releases) and run
+it. It installs for your user only, without administrator rights, under
+`%LOCALAPPDATA%\Programs\Munrel Dictate`. Windows asks for microphone access on
+first use. Uninstalling keeps your history unless you tick « also delete my
+history ».
+
+Requires 64-bit Windows (x64).
 
 **Build from source**
 
@@ -69,8 +73,8 @@ through a sentence and both versions are in, and the whole thing is a mess to
 reread. What you say and what you want to read are two different registers.
 
 **Scribe** fixes that. It is a small cleanup model we trained ourselves, on
-pairs of raw dictation and the text the speaker actually meant. It comes with
-the app, runs on your Mac, and one switch, **Nettoyage Scribe**, applies it to
+pairs of raw dictation and the text the speaker actually meant. It is included
+and runs locally, and one switch, **Nettoyage Scribe**, applies it to
 every dictation:
 
 - filler words, hesitations and false starts removed;
@@ -82,7 +86,9 @@ every dictation:
 Your wording and your tone stay: Scribe cleans up, it does not rewrite. It
 works in French and English. The weights are on Hugging Face:
 [MunrelScribe-Nano-fr](https://huggingface.co/flowcorp-ch/MunrelScribe-Nano-fr)
-and [MunrelScribe-Nano-en](https://huggingface.co/flowcorp-ch/MunrelScribe-Nano-en).
+and [MunrelScribe-Nano-en](https://huggingface.co/flowcorp-ch/MunrelScribe-Nano-en),
+under the Munrel Scribe Model Licence (`LICENSE-MODELS.md`). How it is trained
+and evaluated: [github.com/alexxxcoelho/munrel-scribe](https://github.com/alexxxcoelho/munrel-scribe).
 
 The small Scribe model follows a fixed control line, not free instructions: it
 does not translate, summarise or change the register on request. A guard
@@ -134,9 +140,10 @@ is `docs/PRIVACY.md`.
   and for personal use; integrating or redistributing the weights in another
   product requires a licence; attribution is required. Fine-tuned from
   Qwen3-0.6B (Apache-2.0).
-- **Speech-recognition models** keep their own licence: Parakeet
-  TDT 0.6B v3 and the Canary models are by NVIDIA under CC BY 4.0, Whisper
-  models are MIT (OpenAI). Attributions are in `NOTICE`.
+- **Speech-recognition models** each keep their own licence, shown in the
+  catalogue before you download: for example Cohere Transcribe is Apache-2.0,
+  NVIDIA's Parakeet and Canary models are CC BY 4.0, OpenAI's Whisper models
+  are MIT. Attributions are in `NOTICE`.
 - **Third-party components**: `THIRD_PARTY_LICENSES.md`. Note that Slint is used
   under its GPL-3.0-only option, which is compatible with the AGPL.
 

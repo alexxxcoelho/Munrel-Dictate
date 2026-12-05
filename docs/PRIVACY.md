@@ -1,7 +1,8 @@
 # Privacy
 
-Munrel Dictate v0.1.0 is released for macOS only; the paths and system
-services below are the macOS ones.
+Munrel Dictate runs on macOS and Windows. The paths and system services below
+are the macOS ones; on Windows, the same folders sit in your user folder
+(`C:\Users\<you>`) and the session tokens in the Windows Credential Manager.
 
 **Munrel Dictate is offline by default.** Everything it does with your voice
 happens on your machine. This document says exactly what is stored, what can
@@ -113,7 +114,7 @@ payload of the dictation event is:
   "properties": {
     "$lib": "munrel-dictate",
     "app": "dictate",
-    "app_version": "0.1.0",
+    "app_version": "0.2.0",
     "os": "macos",
     "scribe_cleanup": true,
     "language": "fr",
