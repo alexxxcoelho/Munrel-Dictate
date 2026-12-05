@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
@@ -108,6 +108,9 @@ default = []
 # ---------------------------------------------------------------------------
 [workspace]
 resolver = "2"
+# The update helper ships inside the app but is no dependency of it: a
+# member, so that `cargo build -p munrel-update-helper` finds it.
+members = ["vendor/munrel-update-helper"]
 # The patched third-party crates are [patch.crates-io] targets, not members.
 exclude = ["vendor/patches"]
 

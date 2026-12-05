@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+
+[package]
+name = "munrel-update-helper"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+description = "The small program shipped inside a Munrel app that swaps the app for its downloaded update: waits for the app to quit (stops it if it lingers), replaces it, starts it again"
+
+# Standard library only: it runs while the app is gone, so it must stay tiny
+# and have nothing to load. The app ships it next to its own executable
+# (macOS: Contents/MacOS/munrel-update-helper; Windows: beside the .exe).
+[dependencies]
+
+[[bin]]
+name = "munrel-update-helper"
+path = "src/main.rs"
