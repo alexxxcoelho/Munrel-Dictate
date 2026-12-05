@@ -247,11 +247,11 @@ mod tests {
         );
         assert_eq!(
             first_match(&rules, &dictation(15)).unwrap().action,
-            Action::DeleteAfter { secs: 3600 }
+            Action::DeleteAfter { secs: 86_400 }
         );
         assert_eq!(
             first_match(&rules, &dictation(60)).unwrap().action,
-            Action::DeleteAfter { secs: 86_400 }
+            Action::DeleteAfter { secs: 7 * 86_400 }
         );
         assert_eq!(
             first_match(&rules, &dictation(301)).unwrap().action,
@@ -301,7 +301,8 @@ mod tests {
             label: String::new(),
         };
         assert!(expiry(&rules, &item(10, 30), now).is_none());
-        assert!(expiry(&rules, &item(3601, 30), now).is_some());
+        assert!(expiry(&rules, &item(3601, 30), now).is_none());
+        assert!(expiry(&rules, &item(86_401, 30), now).is_some());
         // Under 15 s: goes at once.
         assert!(expiry(&rules, &item(0, 2), now).is_some());
     }
@@ -312,7 +313,7 @@ mod tests {
         rules[1].enabled = false; // < 15 s
         assert_eq!(
             first_match(&rules, &dictation(3)).unwrap().action,
-            Action::DeleteAfter { secs: 3600 }
+            Action::DeleteAfter { secs: 86_400 }
         );
     }
 }

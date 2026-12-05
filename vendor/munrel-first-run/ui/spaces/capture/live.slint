@@ -24,17 +24,15 @@ export global LiveLines {
 // recording red (4 → 16px tall towards the loud end), the rest a dim 4px tick.
 export component LevelMeter inherits Rectangle {
     in property <bool> paused;
-    // The real microphone level (linear RMS, 0..1) while a real take runs; -1 = demo wave.
-    in property <float> live-level: -1;
+    // The microphone level (linear RMS, 0..1) of the take.
+    in property <float> live-level;
     property <int> count: max(8, Math.floor(root.width / 6px));
     // The microphone sends its linear RMS (speech ≈ 0.02–0.1): shown in
     // decibels, −50 dB (silence) to −10 dB (loud voice) across the bars,
     // else a normal voice lit one or two bars only.
     property <float> loudness: root.live-level <= 0.0032 ? 0
         : max(0, min(1, (20 * Math.log(root.live-level, 10) + 50) / 40));
-    property <float> level: root.paused ? 0
-        : root.live-level >= 0 ? root.loudness
-        : 0.55 + 0.35 * Math.sin(animation-tick() / 1s * 140deg);
+    property <float> level: root.paused ? 0 : root.loudness;
     height: 18px;
     horizontal-stretch: 1;
     accessible-role: AccessibleRole.image;
@@ -81,14 +79,12 @@ export component LiveBar inherits Rectangle {
             }
         }
         Clock { text: Clocks.format(root.elapsed); vertical-alignment: center; }
-        LevelMeter { paused: root.paused; live-level: LiveCapture.active ? LiveCapture.level : -1; }
+        LevelMeter { paused: root.paused; live-level: LiveCapture.level; }
         VCenter {
             SmallButton {
                 kind: "ghost";
                 text: root.paused ? @tr("Reprendre") : @tr("Pause");
-                clicked => {
-                    if (LiveCapture.active) { LiveCapture.action("pause"); } else { root.paused = !root.paused; }
-                }
+                clicked => { LiveCapture.action("pause"); }
             }
         }
     }
@@ -152,18 +148,10 @@ export component LiveCanvas inherits Rectangle {
     in property <string> kind: "meeting";
     // The centre width, minus its 24px gutters.
     in property <length> avail;
-    in-out property <bool> paused;
-    in-out property <int> elapsed: 3;
+    // The take's pause state comes from Rust.
+    property <bool> paused: LiveCapture.paused;
     property <bool> meeting: root.kind == "meeting";
     property <length> column: min(root.avail, 680px);
-
-    // A real take: Rust's clock and pause state; the demo keeps its own.
-    property <bool> real: LiveCapture.active;
-    Timer {
-        interval: 1s;
-        running: !root.paused && !root.real;
-        triggered => { root.elapsed += 1; }
-    }
 
     ScrollPage {
         layout: "flush";
@@ -230,16 +218,15 @@ export component LiveCanvas inherits Rectangle {
                 if !root.meeting : LiveSection {
                     title: @tr("Texte");
                     filling: true;
-                    if !root.real : Body { text: "Bonjour à tous. On commence par le budget."; wrap: word-wrap; line-height-factor: LiveLines.body; }
-                    if root.real && (LiveCapture.committed != "" || LiveCapture.provisional != "") : Body {
+                    if (LiveCapture.committed != "" || LiveCapture.provisional != "") : Body {
                         text: LiveCapture.committed + (LiveCapture.committed != "" && LiveCapture.provisional != "" ? " " : "") + LiveCapture.provisional;
                         wrap: word-wrap;
                         line-height-factor: LiveLines.body;
                     }
-                    if root.real && LiveCapture.phase == "loading" : Hint { text: @tr("Chargement du modèle de transcription…"); line-height-factor: LiveLines.small; }
-                    if root.real && LiveCapture.phase == "transcribing" : Hint { text: @tr("Transcription en cours…"); line-height-factor: LiveLines.small; }
-                    if !(root.real ? LiveCapture.paused : root.paused) : SkeletonLines { }
-                    if (root.real ? LiveCapture.paused : root.paused) : Hint { text: @tr("En pause. Reprenez pour continuer la dictée."); line-height-factor: LiveLines.small; }
+                    if LiveCapture.phase == "loading" : Hint { text: @tr("Chargement du modèle de transcription…"); line-height-factor: LiveLines.small; }
+                    if LiveCapture.phase == "transcribing" : Hint { text: @tr("Transcription en cours…"); line-height-factor: LiveLines.small; }
+                    if !root.paused : SkeletonLines { }
+                    if root.paused : Hint { text: @tr("En pause. Reprenez pour continuer la dictée."); line-height-factor: LiveLines.small; }
                 }
             }
         }

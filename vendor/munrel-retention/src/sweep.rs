@@ -183,10 +183,10 @@ mod tests {
             label: id.into(),
         };
         Fake {
-            // short (goes), 30 s two hours old (goes), locked short, 10 min fresh (stays).
+            // short (goes), 30 s two days old (goes), locked short, 10 min fresh (stays).
             items: vec![
                 item("short", 4, 0),
-                item("half", 30, 2),
+                item("half", 30, 48),
                 item("kept", 4, 0),
                 item("long", 600, 1),
             ],

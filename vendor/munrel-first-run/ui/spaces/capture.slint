@@ -8,7 +8,7 @@ import { Theme } from "../munrel/tokens/theme.slint";
 import { Body } from "../munrel/atoms/text.slint";
 import { SmallButton } from "../munrel/atoms/small-button.slint";
 import { HCenter, VCenter } from "../munrel/atoms/layout.slint";
-import { CaptureDemo, CaptureBackend, LiveCapture } from "capture/model.slint";
+import { CaptureBackend, LiveCapture } from "capture/model.slint";
 import { RecordToast } from "capture/parts.slint";
 import { RecordDetail } from "capture/record.slint";
 import { LiveCanvas } from "capture/live.slint";
@@ -60,9 +60,9 @@ export component CapturePick inherits Rectangle {
 
 export component CapturePage inherits Rectangle {
     // What the centre shows, by the rail id Rust publishes as `capture-doc`:
-    //   "r1".."r5"        a recording (kind read from CaptureDemo: dictation = prose,
-    //                     meeting / interview = timed turns + speakers),
-    //   "ask1"            a voice message sent to the host app's chat (banner, ⋯ only, no player),
+    //   a record id       the record Rust loaded in CaptureBackend.record (dictation = prose,
+    //                     meeting / interview = timed turns + speakers; a voice message
+    //                     sent to the host app's chat shows its banner),
     //   "live"            a meeting take recording (right panel « Transcription »),
     //   "live-dictation"  a dictation take recording (no right panel),
     //   "week"            « Ma semaine »: the week's figures (CaptureBackend.week-*),
@@ -76,9 +76,7 @@ export component CapturePage inherits Rectangle {
     callback record-action(string /* record id */, string /* action id */);
     property <bool> live: root.doc-id == "live" || root.doc-id == "live-dictation";
     property <bool> week: root.doc-id == "week";
-    // Demo catalogue record (-1: none, or the real history is shown).
-    property <int> index: CaptureBackend.real ? -1 : CaptureDemo.index(root.doc-id);
-    // Real history: the open record, once Rust loaded it.
+    // The open record, once Rust loaded it.
     property <bool> real-record: CaptureBackend.real && root.doc-id != "" && CaptureBackend.record.id == root.doc-id;
     property <bool> waiting: CaptureBackend.real && CaptureBackend.loading && !root.real-record && !root.live && !root.week;
     // The capture centre keeps 24px gutters.
@@ -86,8 +84,7 @@ export component CapturePage inherits Rectangle {
 
     // Sits on the CenterPane background (bg-surface on Capture, measured).
     accessible-role: AccessibleRole.groupbox;
-    accessible-label: root.index >= 0 ? CaptureDemo.records[root.index].title
-        : root.real-record ? CaptureBackend.record.title
+    accessible-label: root.real-record ? CaptureBackend.record.title
         : root.week ? @tr("Ma semaine") : @tr("Capture");
 
     HorizontalLayout {
@@ -97,13 +94,6 @@ export component CapturePage inherits Rectangle {
         if root.live : LiveCanvas {
             kind: root.doc-id == "live" ? "meeting" : "dictation";
             avail: root.avail;
-        }
-        if root.index >= 0 : RecordDetail {
-            record: CaptureDemo.records[root.index];
-            avail: root.avail;
-            open-conversation => { root.open-conversation(root.doc-id); }
-            delete => { root.delete-record(root.doc-id); }
-            action(id) => { root.record-action(root.doc-id, id); }
         }
         if root.real-record : RecordDetail {
             record: CaptureBackend.record;
@@ -125,13 +115,13 @@ export component CapturePage inherits Rectangle {
             }
         }
         if root.waiting : Rectangle { }
-        if root.index < 0 && !root.live && !root.real-record && !root.waiting && !root.week : CapturePick {
+        if !root.live && !root.real-record && !root.waiting && !root.week : CapturePick {
             has-captures: root.has-captures;
             import => { root.import-file(); }
         }
     }
 
-    // Messages of the real backend (« indisponible dans le prototype », write
+    // Messages of the backend (unavailable action, write
     // errors, copies / exports done), above the docked player.
     Timer {
         interval: 2800ms;

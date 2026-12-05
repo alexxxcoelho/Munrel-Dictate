@@ -14,5 +14,13 @@ Two Windows build fixes remain (rebased from the previous vendored copy):
 2. `ggml/src/ggml-vulkan/CMakeLists.txt` — pass `CMAKE_MAKE_PROGRAM`, the C and
    C++ compilers to the nested `vulkan-shaders-gen` ExternalProject.
 
-To re-vendor: extract the new crate here, re-apply both hunks (grep for
+One macOS runtime fix:
+
+3. `ggml/src/ggml-metal/ggml-metal-device.m`, `ggml_metal_rsets_free` — the
+   `GGML_ASSERT([rsets->data count] == 0)` becomes an early return. AppKit's Quit
+   calls `exit()` without returning to Rust, so a loaded model is still alive when
+   ggml's static device list is destroyed, and the assert aborted every quit
+   (« quit unexpectedly », Dictate 0.2.0). At exit the sets are left to the OS.
+
+To re-vendor: extract the new crate here, re-apply the three hunks (grep for
 "Munrel patch" / `CMAKE_MAKE_PROGRAM`).

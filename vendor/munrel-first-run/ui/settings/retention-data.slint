@@ -2,7 +2,7 @@
 // RetentionData: the retention policies (the host's glue over munrel-retention).
 // One instance per window: Settings › Données › Règles de conservation reads the rules,
 // the Capture record page asks `is-locked` for its cadenas. `live` stays false without
-// the backend (snapshots, mobile): the demo rules below stay and actions are logged.
+// the backend (snapshots, mobile): the rules stay empty and actions are logged.
 // Actions go through `action(id, arg)`:
 //   opened ""            the editor is shown: refresh rules, last sweep, journal
 //   simulate "1" | "0"   the simulation switch
@@ -40,15 +40,8 @@ export struct RetentionRule {
 
 export global RetentionData {
     in-out property <bool> live;
-    in-out property <bool> simulate: true;
-    in-out property <[RetentionRule]> rules: [
-        { id: 1, enabled: true, kind: "meeting", kind-label: @tr("Réunion"), conditions: @tr("toutes"), action-label: @tr("Supprimer après {}", @tr("3 mois")), action: "delete_after", delay: "3", unit: "m" },
-        { id: 2, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("moins de {}", "15 s"), action-label: @tr("Ne pas enregistrer"), max-secs: "15", action: "dont_record" },
-        { id: 3, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("moins de {}", "1 min"), action-label: @tr("Supprimer après {}", @tr("1 heure")), max-secs: "60", action: "delete_after", delay: "1", unit: "h" },
-        { id: 4, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("moins de {}", "5 min"), action-label: @tr("Supprimer après {}", @tr("1 jour")), max-secs: "300", action: "delete_after", delay: "1", unit: "d" },
-        { id: 5, enabled: true, kind: "dictation", kind-label: @tr("Dictée"), conditions: @tr("toutes"), action-label: @tr("Supprimer après {}", @tr("1 mois")), action: "delete_after", delay: "1", unit: "m" },
-        { id: 6, enabled: true, kind: "remember_screenshot", kind-label: @tr("Capture d'écran Remember"), conditions: @tr("toutes"), action-label: @tr("Supprimer après {}", @tr("1 semaine")), action: "delete_after", delay: "1", unit: "w" },
-    ];
+    in-out property <bool> simulate: false;
+    in-out property <[RetentionRule]> rules: [];
     // « Dernier passage : aujourd'hui 10:00 · 1 512 seraient supprimés » ("" = never ran).
     in-out property <string> last-sweep;
     // Recent journal lines, newest first (« 10:00 · Dictée « Bonjour… » · serait supprimée »).

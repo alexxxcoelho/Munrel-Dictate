@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 // Munrel design tokens (dark only), shared by every window of the Munrel apps.
 
-// Bundled fonts (OFL, assets/fonts): registering them here makes "Instrument Sans",
+// Bundled fonts (OFL, assets/fonts): registering them here makes "Inter",
 // "Fraunces" and "JetBrains Mono" resolve in every window, installed or not.
-// (Inter, the previous UI face, stays in assets/fonts but is no longer loaded.)
-import "../../../assets/fonts/InstrumentSans-Regular.ttf";
-import "../../../assets/fonts/InstrumentSans-Medium.ttf";
-import "../../../assets/fonts/InstrumentSans-SemiBold.ttf";
-import "../../../assets/fonts/InstrumentSans-Bold.ttf";
-// InstrumentSans-Italic.ttf is NOT loaded: its font tables declare it upright (OS/2
-// fsSelection italic bit 0, head macStyle 0, weight 400, same family as Regular), so
-// the font matcher could not tell it from Regular and drew the whole UI in italic.
-// Re-export it as a real italic face (italic flags set) before loading it again.
+// Inter is the UI face (2026-12-05): made for running text on screen, it reads
+// better than Instrument Sans (still in assets/fonts, no longer loaded), a
+// display grotesque whose tight letters tired over a long chat answer. Its five
+// files declare their style properly (OS/2 weight, italic bit), so the matcher
+// picks the Bold of `**gras**` and the Italic of `*italique*`.
+import "../../../assets/fonts/Inter-Regular.ttf";
+import "../../../assets/fonts/Inter-Medium.ttf";
+import "../../../assets/fonts/Inter-SemiBold.ttf";
+import "../../../assets/fonts/Inter-Bold.ttf";
+import "../../../assets/fonts/Inter-Italic.ttf";
 import "../../../assets/fonts/Fraunces.ttf";
 import "../../../assets/fonts/JetBrainsMono.ttf";
 
@@ -64,6 +65,8 @@ export global Theme {
     // --radius-s / -m / -l / -xl
     out property <length> radius-small: 4px;
     out property <length> radius-control: 6px;
+    // The text caret drawn by the editor (EditorInput), 2px like the native one.
+    out property <length> caret-width: 2px;
     out property <length> radius-surface: 10px;
     out property <length> radius-dialog: 14px;
 
@@ -88,10 +91,13 @@ export global Theme {
     out property <length> rail-width: 260px;
     // Capture, Remember and Automate rails are narrower (measured 240px).
     out property <length> rail-width-compact: 240px;
+    // RailPane's resize handle on the inner edge. A native view laid over a
+    // rail (the Work browser's page) stays this far from it.
+    out property <length> rail-handle-width: 6px;
     // Readable width of a document column.
     out property <length> document-width: 760px;
 
-    out property <string> font: "Instrument Sans";
+    out property <string> font: "Inter";
     // Document title (the page H1).
     out property <length> font-display: 38px;
     out property <length> font-body: 14px;

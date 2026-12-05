@@ -190,7 +190,7 @@ pub fn install(port: Arc<dyn HostPort>, hooks: Hooks) {
     });
 }
 
-/// The host is installed (the windows are live, not the demo).
+/// The host is installed (the windows are wired to it).
 pub fn installed() -> bool {
     with(|s| s.port.is_some())
 }
@@ -775,13 +775,12 @@ macro_rules! config_view {
 }
 
 /// Wires `OnboardingConfig`'s callbacks of a window to this module and
-/// marks it live (`mac`, `live`, `product`).
+/// sets `mac` and `product`.
 #[macro_export]
 macro_rules! wire_onboarding_config {
     ($global:expr, $product:expr) => {{
         let g = &$global;
         g.set_mac(cfg!(target_os = "macos"));
-        g.set_live(true);
         g.set_product($product.into());
         g.on_get(|key, _| $crate::host::get(&key).into());
         g.on_set(|key, value| $crate::host::set(&key, &value));
@@ -850,7 +849,6 @@ macro_rules! audio_view {
 macro_rules! wire_models_audio {
     ($global:expr) => {{
         let g = &$global;
-        g.set_audio_live(true);
         g.on_audio(|id, arg| $crate::host::audio(&id, &arg));
     }};
 }

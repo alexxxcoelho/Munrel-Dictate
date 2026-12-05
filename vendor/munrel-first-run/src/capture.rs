@@ -72,6 +72,119 @@ pub fn seconds(ms: u64) -> i32 {
     i32::try_from(ms.div_ceil(1000)).unwrap_or(i32::MAX)
 }
 
+/// The Markdown markup a generated version is drawn with (Slint
+/// `StyledText`), or `None` to draw it as plain prose. Only a preset /
+/// workflow output (`kind` "preset") that is written in Markdown (a heading,
+/// a list, a quote, bold, a code fence): its marks are drawn, never shown.
+pub fn version_markdown(kind: &str, text: &str) -> Option<String> {
+    (kind == "preset" && looks_like_markdown(text)).then(|| styled_markdown(text))
+}
+
+/// A line-level Markdown construct (`# `, `- `, `* `, `+ `, `1. `, `> `,
+/// a fence) or bold (`**…**`) somewhere in `text`.
+pub fn looks_like_markdown(text: &str) -> bool {
+    text.contains("**")
+        || text.lines().map(str::trim_start).any(|l| {
+            let ordered = l.find(['.', ')']).is_some_and(|at| {
+                at > 0
+                    && at <= 3
+                    && l[..at].chars().all(|c| c.is_ascii_digit())
+                    && l[at + 1..].starts_with(' ')
+            });
+            l.starts_with('#') && l.trim_start_matches('#').starts_with(' ')
+                || ["- ", "* ", "+ ", "> ", "```", "~~~"]
+                    .iter()
+                    .any(|m| l.starts_with(m))
+                || ordered
+        })
+}
+
+/// `text` (model Markdown) rewritten into what `StyledText` draws: it takes
+/// CommonMark minus headings, block quotes, code blocks, rules and HTML.
+/// Headings → bold, quotes → their text, fenced code → inline code per
+/// line, rules → dropped, images → links, `<` / `&` outside code escaped; a
+/// blank line stays a visible gap (StyledText draws paragraphs with none).
+/// Same rules as the Work chat's answers.
+pub fn styled_markdown(text: &str) -> String {
+    // `\n`, a paragraph holding one no-break space, `\n\n`: one blank line.
+    const GAP: &str = "\n\u{00A0}\n\n";
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut fence = false;
+    for line in text.split('\n') {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fence = !fence;
+            continue;
+        }
+        if fence {
+            if !line.trim().is_empty() {
+                let (open, close) = if line.contains('`') {
+                    ("`` ", " ``")
+                } else {
+                    ("`", "`")
+                };
+                out.push_str(&format!("{open}{}{close}  \n", line.trim_end()));
+            } else {
+                out.push('\n');
+            }
+            continue;
+        }
+        if trimmed.is_empty() {
+            if !out.is_empty() && !out.ends_with(GAP) {
+                out.push_str(GAP);
+            }
+            continue;
+        }
+        let mut line = trimmed.to_owned();
+        let bare: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+        if bare.len() >= 3
+            && (bare.chars().all(|c| c == '-')
+                || bare.chars().all(|c| c == '*')
+                || bare.chars().all(|c| c == '_'))
+        {
+            out.push('\n');
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('#') {
+            let rest = rest.trim_start_matches('#').trim();
+            line = if rest.is_empty() {
+                String::new()
+            } else {
+                format!("**{}**", rest.trim_matches('*'))
+            };
+        } else if let Some(rest) = line.strip_prefix('>') {
+            line = rest.trim_start_matches('>').trim_start().to_owned();
+        }
+        out.push_str(&escape_html(&line.replace("![", "[")));
+        out.push('\n');
+    }
+    while out.ends_with(GAP) {
+        out.truncate(out.len() - GAP.len());
+    }
+    if out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+/// `<` and `&` outside inline code spans (inside one they are literal).
+fn escape_html(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut code = false;
+    for c in line.chars() {
+        match c {
+            '`' => {
+                code = !code;
+                out.push(c);
+            }
+            '<' if !code => out.push_str("&lt;"),
+            '&' if !code => out.push_str("&amp;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 /// `capture_record!(record, CaptureRecord, CaptureVersion, CaptureTurn, CaptureShare)`:
 /// the page's record for a `munrel_history::Record`.
 /// Its labels go through the calling crate's `tr!` (`crate::tr!`): they are
@@ -104,6 +217,13 @@ macro_rules! capture_record {
                 pending: false,
                 whole: v.blocks.join("\n\n").into(),
                 step: $crate::capture::is_step(&v.id),
+                markdown: $crate::capture::version_markdown(v.kind, &v.text).is_some(),
+                rich: $crate::capture::version_markdown(v.kind, &v.text)
+                    .map(|m| {
+                        ::slint::StyledText::from_markdown(&m)
+                            .unwrap_or_else(|_| ::slint::StyledText::from_plain_text(&v.text))
+                    })
+                    .unwrap_or_default(),
             })
             .collect();
         let ids: Vec<&str> = record.versions.iter().map(|v| v.id.as_str()).collect();
@@ -166,6 +286,22 @@ macro_rules! capture_record {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_markdown_preset_output_is_drawn_without_its_marks() {
+        let out = "## Objective\n\n- Ship it\n- **Now**";
+        assert!(looks_like_markdown(out));
+        let m = version_markdown("preset", out).unwrap();
+        assert!(m.starts_with("**Objective**"));
+        assert!(!m.contains("##"));
+        assert_eq!(version_markdown("raw", out), None);
+        assert_eq!(
+            version_markdown("preset", "Bonjour, ceci est une phrase."),
+            None
+        );
+        assert!(looks_like_markdown("1. un\n2. deux"));
+        assert!(!looks_like_markdown("2026. Une année"));
+    }
 
     #[test]
     fn the_page_opens_on_the_delivered_text() {

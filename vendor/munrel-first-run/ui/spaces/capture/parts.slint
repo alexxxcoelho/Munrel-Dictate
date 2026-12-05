@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 // Capture building blocks used by the record page, the live canvas and the
-// transcript rail: Dot, RecordColumn, ShareChip, SpeakerChip, RecordToast, Clocks.
+// transcript rail: Dot, RecordColumn, ShareChip, SpeakerChip, RecordToast, Clocks,
+// ApplyingTint / ApplyingLine (a preset or workflow running on the text) and
+// SuggestionCard (what Smart Decisions proposes for the record).
 // Rule: a capture surface never draws a dot, a pill or its reading column by hand.
 import { Theme } from "../../munrel/tokens/theme.slint";
-import { Caption, Small } from "../../munrel/atoms/text.slint";
+import { Icons } from "../../munrel/tokens/icons.slint";
+import { Caption, Small, Label } from "../../munrel/atoms/text.slint";
 import { VCenter } from "../../munrel/atoms/layout.slint";
 import { Floating } from "../../munrel/atoms/surface.slint";
+import { Spinner } from "../../munrel/atoms/spinner.slint";
+import { Icon } from "../../munrel/atoms/icon.slint";
+import { SmallButton } from "../../munrel/atoms/small-button.slint";
 import { CaptureColors } from "model.slint";
 
 // A round colour dot (type, speaker, recording): 7px by default.
@@ -86,5 +92,80 @@ export component RecordToast inherits Floating {
 export global Clocks {
     public pure function format(seconds: int) -> string {
         return Math.floor(seconds / 60) + ":" + (Math.mod(seconds, 60) < 10 ? "0" : "") + Math.mod(seconds, 60);
+    }
+}
+
+// The text a preset or workflow is running on, shown as selected and pulsing
+// (accent tint breathing every 0.7 s) while `active`; plain otherwise.
+// A generated version written in Markdown (a preset's « ## Objective »,
+// lists, bold), drawn with its marks hidden: the prose's face, size and
+// pitch, selectable (drag, double / triple click, ⌘C).
+export component MarkdownProse inherits StyledText {
+    selectable: true;
+    default-font-family: Theme.font;
+    default-font-size: 16px;
+    default-color: Theme.text-primary;
+    link-color: Theme.accent;
+    selection-background-color: Theme.accent.with-alpha(0.45);
+    selection-foreground-color: Theme.text-primary;
+}
+
+export component ApplyingTint inherits Rectangle {
+    in property <bool> active;
+    property <bool> bright;
+    Timer {
+        interval: 700ms;
+        running: root.active;
+        triggered => { root.bright = !root.bright; }
+    }
+    border-radius: Theme.radius-control;
+    background: !root.active ? transparent : root.bright ? Theme.accent.with-alpha(0.26) : Theme.accent.with-alpha(0.08);
+    animate background { duration: 700ms; easing: ease-in-out; }
+    @children
+}
+
+// « ◌ Application de « Code Brief »… » under the version bar, until the run ends.
+export component ApplyingLine inherits HorizontalLayout {
+    in property <string> label;
+    spacing: Theme.space-s;
+    alignment: start;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label;
+    VCenter { Spinner { size: 14px; } }
+    Caption { text: root.label; font-weight: 400; vertical-alignment: center; color: Theme.text-secondary; }
+}
+
+// What Smart Decisions proposes for the record: the preset / workflow, what it
+// does, « Appliquer » and « Ignorer ». Stays until one of them is clicked.
+export component SuggestionCard inherits Rectangle {
+    in property <string> label;
+    in property <string> transformation;
+    callback apply();
+    callback dismiss();
+
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(0.35);
+    background: Theme.accent-soft;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Suggestion : {}", root.label);
+
+    HorizontalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Icon { d: Icons.sparkles; size: 14px; color: Theme.accent; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Theme.space-xxs;
+            Label { text: @tr("Suggestion : « {} »", root.label); color: Theme.text-primary; font-weight: 600; }
+            if root.transformation != "" : Small { text: root.transformation; color: Theme.text-secondary; wrap: word-wrap; }
+        }
+        VCenter { SmallButton { kind: "ghost"; text: @tr("Ignorer"); clicked => { root.dismiss(); } } }
+        VCenter { SmallButton { kind: "primary"; text: @tr("Appliquer"); clicked => { root.apply(); } } }
     }
 }

@@ -46,7 +46,10 @@ transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["me
 core-graphics = "0.25"
 # Hand the focus back to the target app before an auto-paste (delivery.rs).
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSRunningApplication", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", features = ["NSRunningApplication", "NSWorkspace", "NSPasteboard"] }
+# A pasted image goes as PNG, not arboard's TIFF (delivery.rs).
+objc2-foundation = { version = "0.3", features = ["NSData", "NSString"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere-gguf-vulkan", "whisper-gguf-vulkan"] }

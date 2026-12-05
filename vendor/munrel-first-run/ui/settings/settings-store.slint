@@ -27,7 +27,7 @@ export global SettingsStore {
     // section; the host maps them to its commands.
     callback action(string /* id */, string /* arg */);
     // Rust sets it when the real backend serves the settings: sections then
-    // wait for `reply` instead of their demo verdicts.
+    // wait for `reply` instead of answering on their own.
     in-out property <bool> live;
     // Result of the last action (every action answers): the action id, "ok", an error
     // code or "unavailable" (no handler yet); `reply-serial` bumps on every reply. The

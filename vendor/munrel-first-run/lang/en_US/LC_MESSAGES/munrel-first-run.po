@@ -1722,3 +1722,24 @@ msgstr "A left-hand modifier key cannot be used alone: add another key, or use t
 
 msgid "Touche de droite seule, ou modificateur + touche…"
 msgstr "A right-hand key alone, or a modifier + a key…"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Couper"
+msgstr "Cut"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Coller"
+msgstr "Paste"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Tout sélectionner"
+msgstr "Select all"
+
+msgid "Suggestion : {}"
+msgstr "Suggestion: {}"
+
+msgid "Suggestion : « {} »"
+msgstr "Suggestion: “{}”"
+
+msgid "Ignorer"
+msgstr "Discard"

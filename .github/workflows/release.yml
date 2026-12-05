@@ -332,21 +332,6 @@ jobs:
         shell: bash
         run: ./scripts/third-party-licenses.sh
 
-      # NSIS builds the installer. The runner image does not put it on PATH
-      # (nor always carry it): installed if absent, its folder added to PATH.
-      - name: Install NSIS
-        shell: pwsh
-        run: |
-          $dir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
-          $exe = Join-Path $dir 'makensis.exe'
-          if (-not (Test-Path $exe)) {
-            choco install nsis -y --no-progress
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          if (-not (Test-Path $exe)) { Write-Error "makensis.exe not found in $dir"; exit 1 }
-          Add-Content -Path $env:GITHUB_PATH -Value $dir
-          & $exe /VERSION
-
       - name: Package installer
         shell: pwsh
         env:

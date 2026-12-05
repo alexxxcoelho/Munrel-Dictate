@@ -41,11 +41,21 @@ export component TextEntry inherits Rectangle {
     // Height the placeholder needs at the current width (a multi-line
     // placeholder that wraps makes the composer taller while empty).
     out property <length> placeholder-height: hint.preferred-height;
+    // UTF-8 byte offsets of the caret and of the selection's other end (equal
+    // without a selection): where a host inserts text (a prompt's variables).
+    out property <int> caret: input.cursor-position-byte-offset;
+    out property <int> anchor: input.anchor-position-byte-offset;
     callback accepted(string);
     callback edited(string);
 
     public function focus-input() {
         input.focus();
+    }
+
+    // Focus the input with the caret at byte offset `at` (after an insertion).
+    public function place-caret(at: int) {
+        input.focus();
+        input.set-selection-offsets(at, at);
     }
 
     horizontal-stretch: 1;
@@ -73,42 +83,76 @@ export component TextEntry inherits Rectangle {
         wrap: root.multiline ? TextWrap.word-wrap : TextWrap.no-wrap;
         overflow: elide;
     }
-    // A long text (a pasted prompt) scrolls inside the field: wheel / trackpad,
-    // and the caret is kept in view while typing or moving through it. No drag
-    // pan, so a drag still selects text.
-    flick := Flickable {
+    // Right click / menu key: the edit menu a system text field has.
+    ContextMenuArea {
         width: 100%;
         height: 100%;
-        content-width: self.width;
-        content-height: input.height;
-        mouse-drag-pan-enabled: false;
-        input := TextInput {
-            width: flick.width;
-            // Multi-line: as tall as its text (the flickable scrolls it);
-            // single-line: the field's height.
-            height: root.multiline ? max(flick.height, self.preferred-height) : flick.height;
-            text <=> root.text;
-            enabled: root.enabled;
-            single-line: !root.multiline;
-            input-type: root.password ? InputType.password : InputType.text;
-            wrap: root.multiline ? TextWrap.word-wrap : TextWrap.no-wrap;
-            color: Theme.text-primary;
-            selection-background-color: Theme.accent-soft;
-            font-family: Theme.font;
-            font-size: root.text-size;
-            line-height-factor: root.line-height-factor;
-            vertical-alignment: root.multiline ? TextVerticalAlignment.top : TextVerticalAlignment.center;
-            accessible-label: root.label;
-            cursor-position-changed(pos) => {
-                // pos is the caret's top-left in the input; keep its line visible.
-                if (pos.y + flick.content-y < 0px) {
-                    flick.content-y = -pos.y;
-                } else if (pos.y + root.caret-line + flick.content-y > flick.height) {
-                    flick.content-y = flick.height - pos.y - root.caret-line;
+        enabled: root.enabled;
+        Menu {
+            if !root.password : MenuItem {
+                title: @tr("Couper");
+                enabled: input.has-selection;
+                activated => { input.cut(); }
+            }
+            if !root.password : MenuItem {
+                title: @tr("Copier");
+                enabled: input.has-selection;
+                activated => { input.copy(); }
+            }
+            MenuItem {
+                title: @tr("Coller");
+                activated => {
+                    input.focus();
+                    input.paste();
                 }
             }
-            accepted => { root.accepted(self.text); }
-            edited => { root.edited(self.text); }
+            MenuSeparator { }
+            MenuItem {
+                title: @tr("Tout sélectionner");
+                enabled: input.text != "";
+                activated => {
+                    input.focus();
+                    input.select-all();
+                }
+            }
+        }
+        // A long text (a pasted prompt) scrolls inside the field: wheel / trackpad,
+        // and the caret is kept in view while typing or moving through it. No drag
+        // pan, so a drag still selects text.
+        flick := Flickable {
+            width: 100%;
+            height: 100%;
+            content-width: self.width;
+            content-height: input.height;
+            mouse-drag-pan-enabled: false;
+            input := TextInput {
+                width: flick.width;
+                // Multi-line: as tall as its text (the flickable scrolls it);
+                // single-line: the field's height.
+                height: root.multiline ? max(flick.height, self.preferred-height) : flick.height;
+                text <=> root.text;
+                enabled: root.enabled;
+                single-line: !root.multiline;
+                input-type: root.password ? InputType.password : InputType.text;
+                wrap: root.multiline ? TextWrap.word-wrap : TextWrap.no-wrap;
+                color: Theme.text-primary;
+                selection-background-color: Theme.accent-soft;
+                font-family: Theme.font;
+                font-size: root.text-size;
+                line-height-factor: root.line-height-factor;
+                vertical-alignment: root.multiline ? TextVerticalAlignment.top : TextVerticalAlignment.center;
+                accessible-label: root.label;
+                cursor-position-changed(pos) => {
+                    // pos is the caret's top-left in the input; keep its line visible.
+                    if (pos.y + flick.content-y < 0px) {
+                        flick.content-y = -pos.y;
+                    } else if (pos.y + root.caret-line + flick.content-y > flick.height) {
+                        flick.content-y = flick.height - pos.y - root.caret-line;
+                    }
+                }
+                accepted => { root.accepted(self.text); }
+                edited => { root.edited(self.text); }
+            }
         }
     }
 }

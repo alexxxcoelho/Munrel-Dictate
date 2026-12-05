@@ -192,12 +192,49 @@ pub fn cut_at_word(text: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
-/// The title a capture's text suggests (48 chars).
+/// The title a capture's text suggests (48 chars): its first line with
+/// words, its Markdown marks dropped (a preset's « ## Objective » never
+/// becomes « ## Objective »; a rule line is skipped).
 pub fn title_from_text(text: &str) -> Option<String> {
     text.split('\n')
-        .map(strip_turn_prefix)
-        .find(|line| !line.is_empty())
-        .map(|line| cut_at_word(line, 48))
+        .map(|line| strip_markdown_marks(strip_turn_prefix(line)))
+        .find(|line| line.chars().any(char::is_alphanumeric))
+        .map(|line| cut_at_word(&line, 48))
+}
+
+/// One line without its Markdown marks: the heading `#`s, a quote `>`, a
+/// list marker (`-`, `*`, `+`, `1.`, `1)`), emphasis and code marks.
+pub fn strip_markdown_marks(line: &str) -> String {
+    let mut rest = line.trim();
+    loop {
+        let before = rest;
+        rest = rest
+            .trim_start_matches('#')
+            .trim_start_matches('>')
+            .trim_start();
+        for marker in ["- ", "* ", "+ ", "• "] {
+            if let Some(r) = rest.strip_prefix(marker) {
+                rest = r.trim_start();
+            }
+        }
+        if let Some(at) = rest.find(['.', ')']) {
+            if at > 0
+                && at <= 3
+                && rest[..at].chars().all(|c| c.is_ascii_digit())
+                && rest[at + 1..].starts_with(' ')
+            {
+                rest = rest[at + 1..].trim_start();
+            }
+        }
+        if rest == before {
+            break;
+        }
+    }
+    rest.replace("**", "")
+        .replace("__", "")
+        .replace('`', "")
+        .trim()
+        .to_string()
 }
 
 /// Non-empty trimmed lines.
@@ -407,6 +444,18 @@ mod tests {
         assert_eq!(
             title_from_text("Intervenant 2 : salut").as_deref(),
             Some("salut")
+        );
+        assert_eq!(
+            title_from_text("## Objective\n\n- Ship").as_deref(),
+            Some("Objective")
+        );
+        assert_eq!(
+            title_from_text("---\n- **Livrer** la v2").as_deref(),
+            Some("Livrer la v2")
+        );
+        assert_eq!(
+            title_from_text("1. Appeler Sam").as_deref(),
+            Some("Appeler Sam")
         );
         let long = "Réponse à Julien : merci pour la revue des composants, les en-têtes";
         assert_eq!(

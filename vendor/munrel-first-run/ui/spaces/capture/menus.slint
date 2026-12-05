@@ -122,8 +122,6 @@ export component VersionsMenu inherits Menu {
     callback remove(int /* index */);
     // « Relancer » the version on screen (a preset / workflow step).
     callback rerun();
-    // Demo versions (no `step` flag) stay removable.
-    in property <bool> real;
     width: 320px;
 
     if root.previous >= 0 : CaptureMenuRow {
@@ -141,13 +139,13 @@ export component VersionsMenu inherits Menu {
         text: v.label;
         sub: v.pending ? @tr("En cours de génération…") : @tr("Généré par le preset « {} »", v.label);
         checked: i == root.active;
-        removable: !v.pending && (v.step || !root.real);
+        removable: !v.pending && v.step;
         remove-label: @tr("Supprimer « {} »", v.label);
         clicked => { root.picked(i); }
         remove => { root.remove(i); }
     }
     if root.active >= 0 && root.active < root.versions.length && root.versions[root.active].kind != "raw"
-        && (root.versions[root.active].step || !root.real) : CaptureMenuRow {
+        && root.versions[root.active].step : CaptureMenuRow {
         icon: Icons.refresh;
         text: @tr("Relancer « {} »", root.versions[root.active].label);
         clicked => { root.rerun(); }

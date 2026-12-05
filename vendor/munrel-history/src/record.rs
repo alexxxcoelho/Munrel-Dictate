@@ -142,6 +142,8 @@ pub struct Record {
     pub shares: Vec<Share>,
     /// Original first.
     pub versions: Vec<Version>,
+    /// What Smart Decisions proposed for it, until applied or ignored.
+    pub suggestion: Option<crate::Suggestion>,
 }
 
 fn is_ask(mode: &str, record_type: Option<&str>) -> bool {
@@ -193,11 +195,14 @@ pub fn when_label_with(created_at: &str, today: impl Fn(&str) -> String) -> Stri
     }
 }
 
-/// The user's title, else the text's, else the time.
-fn title_of(artifact_title: &str, text_head: &str, created_at: &str) -> String {
-    let given = artifact_title.trim();
-    if !given.is_empty() {
-        return given.to_string();
+/// The user's title, else the one the AI gave it (`generatedTitle`, see
+/// [`crate::HistoryDb::set_generated_title`]), else the dictated words' (the
+/// raw transcript, never a preset's output), else the time.
+fn title_of(artifact_title: &str, generated: &str, text_head: &str, created_at: &str) -> String {
+    for given in [artifact_title.trim(), generated.trim()] {
+        if !given.is_empty() {
+            return given.to_string();
+        }
     }
     text::title_from_text(text_head).unwrap_or_else(|| {
         local(created_at)
@@ -533,10 +538,11 @@ impl HistoryDb {
         // Pass 2: titles and times of the listed rows only, in the same order.
         let placeholders = vec!["?"; wanted.len()].join(",");
         let mut stmt = conn.prepare(&format!(
-            "SELECT id, created_at, substr(text, 1, 600), COALESCE(json_extract(artifact_json, '$.title'), '') \
+            "SELECT id, created_at, substr(COALESCE(NULLIF(raw_text, ''), text), 1, 600), \
+                COALESCE(json_extract(artifact_json, '$.title'), ''), COALESCE(json_extract(json, '$.generatedTitle'), '') \
              FROM entries WHERE id IN ({placeholders})"
         ))?;
-        let mut details: std::collections::HashMap<String, (String, String, String)> = stmt
+        let mut details: std::collections::HashMap<String, (String, String, String, String)> = stmt
             .query_map(
                 rusqlite::params_from_iter(wanted.iter().map(|(id, _)| id.as_str())),
                 |r| {
@@ -548,19 +554,22 @@ impl HistoryDb {
                             r.get::<_, Option<String>>(3)
                                 .unwrap_or(None)
                                 .unwrap_or_default(),
+                            r.get::<_, Option<String>>(4)
+                                .unwrap_or(None)
+                                .unwrap_or_default(),
                         ),
                     ))
                 },
             )?
             .collect::<rusqlite::Result<_>>()?;
         for (id, slot) in wanted {
-            let Some((created_at, head, title)) = details.remove(&id) else {
+            let Some((created_at, head, title, generated)) = details.remove(&id) else {
                 continue;
             };
             let group = pages[slot].group;
             pages[slot].entries.push(RailEntry {
                 group,
-                title: title_of(&title, &head, &created_at),
+                title: title_of(&title, &generated, &head, &created_at),
                 time: time_label(&created_at),
                 id,
                 created_at,
@@ -580,7 +589,8 @@ impl HistoryDb {
                  OR COALESCE(json_array_length(artifact_json, '$.speakers'), 0) > 0), \
                 substr(text, 1, 600), \
                 substr(COALESCE(NULLIF(raw_text, ''), text), 1, 4000), \
-                COALESCE(json_extract(artifact_json, '$.title'), '') \
+                COALESCE(json_extract(artifact_json, '$.title'), ''), \
+                COALESCE(json_extract(json, '$.generatedTitle'), '') \
              FROM entries WHERE status = 'completed' AND trim(text) <> '' \
              ORDER BY created_at DESC, id DESC LIMIT 5000",
         )?;
@@ -590,15 +600,18 @@ impl HistoryDb {
             let mode: String = r.get(2)?;
             let record_type: Option<String> = r.get::<_, Option<String>>(3).unwrap_or(None);
             let is_meeting: bool = r.get::<_, i64>(4)? != 0;
-            let head: String = r.get(5)?;
             let raw: String = r.get(6)?;
             let title: String = r
                 .get::<_, Option<String>>(7)
                 .unwrap_or(None)
                 .unwrap_or_default();
+            let generated: String = r
+                .get::<_, Option<String>>(8)
+                .unwrap_or(None)
+                .unwrap_or_default();
             Ok(RailEntry {
                 group: group_of(&mode, record_type.as_deref(), is_meeting, &raw),
-                title: title_of(&title, &head, &created_at),
+                title: title_of(&title, &generated, &raw, &created_at),
                 time: time_label(&created_at),
                 id,
                 created_at,
@@ -748,7 +761,8 @@ pub(crate) fn build_record(
         id: id.to_string(),
         title: title_of(
             str_of(artifact, "title"),
-            str_of(entry, "text"),
+            str_of(entry, "generatedTitle"),
+            raw_stage(entry),
             &created_at,
         ),
         kind,
@@ -765,6 +779,7 @@ pub(crate) fn build_record(
         turns,
         shares,
         versions: versions_of(entry, artifact, duration_ms),
+        suggestion: crate::suggestion::suggestion_of(entry),
     }
 }
 

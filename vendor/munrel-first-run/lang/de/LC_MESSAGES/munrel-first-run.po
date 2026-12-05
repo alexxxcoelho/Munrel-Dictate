@@ -1722,3 +1722,24 @@ msgstr "Eine linke Sondertaste kann nicht allein verwendet werden: Fügen Sie ei
 
 msgid "Touche de droite seule, ou modificateur + touche…"
 msgstr "Eine rechte Taste allein oder Sondertaste + Taste…"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Couper"
+msgstr "Ausschneiden"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Coller"
+msgstr "Einfügen"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Tout sélectionner"
+msgstr "Alles auswählen"
+
+msgid "Suggestion : {}"
+msgstr "Vorschlag: {}"
+
+msgid "Suggestion : « {} »"
+msgstr "Vorschlag: „{}“"
+
+msgid "Ignorer"
+msgstr "Verwerfen"

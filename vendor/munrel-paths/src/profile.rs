@@ -108,9 +108,10 @@ impl Layout {
                     n if n.starts_with("workflow_state.db") => {
                         self.user_root().join("automate").join(n)
                     }
-                    "snippets-archive" | "workflow_store.json" | "constants.json" => {
-                        self.user_root().join("automate").join(name)
-                    }
+                    "snippets-archive"
+                    | "workflow_store.json"
+                    | "constants.json"
+                    | "scheduled_tasks.json" => self.user_root().join("automate").join(name),
                     "assistant-rules.json" => self.user_root().join("agents/approvals.json"),
                     "lan_sync"
                     | "teams_sync.json"

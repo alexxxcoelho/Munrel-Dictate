@@ -10,6 +10,13 @@ export component TextArea inherits FieldColumn {
     in property <string> placeholder;
     in property <length> box-height: 88px;
     in-out property <string> text;
+    // Caret / selection anchor (UTF-8 byte offsets) and caret placement, see TextEntry.
+    out property <int> caret: entry.caret;
+    out property <int> anchor: entry.anchor;
+
+    public function place-caret(at: int) {
+        entry.place-caret(at);
+    }
 
     FieldBox {
         height: root.box-height;

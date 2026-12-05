@@ -14,13 +14,12 @@ import {
     HeroStackedRow, HeroBadge, HeroSmallButton, HeroPrimaryButton, HeroOptionCard, HeroInfoBox, HeroKey
 } from "hero-parts.slint";
 import { ModelsData, ModelChoice } from "../settings/models-data.slint";
-// Real config writes + permission checks (by the host app); without
-// the backend `live` is false and the buttons keep their demo effect.
+// Config writes + permission checks (by the host app).
 import { OnboardingConfig } from "onboarding-config.slint";
 import { SignInForm } from "sign-in-form.slint";
 import { LoginState } from "../settings/login-state.slint";
 
-// Demo row of the model / cleanup-language lists.
+// One row of the cleanup-language list (filled by the host).
 export struct HeroOption {
     name: string,
     meta: string,
@@ -45,7 +44,7 @@ export component OnboardingSteps inherits Rectangle {
     in-out property <bool> mic-granted;
     in-out property <bool> keychain-granted;
     in-out property <bool> accessibility-granted;
-    // Model step: real STT catalogue (ModelsData.live) or the window's demo cards.
+    // Model step: the host's STT catalogue (ModelsData.choices).
     in-out property <[ModelChoice]> models;
     in-out property <int> model;
     in-out property <[HeroOption]> cleanup;
@@ -60,11 +59,9 @@ export component OnboardingSteps inherits Rectangle {
     // The accessibility grant auto-advances after 1.2 s (badge seen first).
     callback advance();
 
-    // Mic test: "idle" | "recording" | "recorded" | "playing" — the real 4 s test of
-    // host app (ModelsData.mic-test) with the backend, else a demo.
-    property <string> demo-mic-test: "idle";
-    property <string> mic-test: ModelsData.audio-live ? ModelsData.mic-test : root.demo-mic-test;
-    property <float> download: -1;
+    // Mic test: "idle" | "recording" | "recorded" | "playing" — the 4 s test of
+    // the host app (ModelsData.mic-test).
+    property <string> mic-test: ModelsData.mic-test;
     property <bool> accessibility-checked;
     property <bool> advanced;
     property <bool> dictate: OnboardingConfig.product == "dictate";
@@ -72,7 +69,6 @@ export component OnboardingSteps inherits Rectangle {
     property <string> account-email;
     property <string> account-password;
     property <bool> account-password-visible;
-    property <string> account-demo-status;
     property <bool> account-advanced;
 
     // Signed in on the account step: advance once the confirmation was seen.
@@ -92,24 +88,6 @@ export component OnboardingSteps inherits Rectangle {
         triggered => {
             root.advanced = true;
             root.advance();
-        }
-    }
-    // Simulated model download (2 % every 60 ms).
-    Timer {
-        interval: 60ms;
-        running: root.step == 6 && root.download >= 0;
-        triggered => {
-            root.download += 0.02;
-            if (root.download >= 1) {
-                root.models[root.model] = {
-                    id: root.models[root.model].id,
-                    name: root.models[root.model].name,
-                    meta: root.models[root.model].meta,
-                    recommended: root.models[root.model].recommended,
-                    installed: true
-                };
-                root.download = -1;
-            }
         }
     }
 
@@ -200,13 +178,8 @@ export component OnboardingSteps inherits Rectangle {
                     }
                     HeroSmallButton {
                         text: root.mic-granted ? @tr("Rouvrir") : @tr("Autoriser l’accès");
-                        // Real: TCC request (or System Settings), then re-check.
-                        clicked => {
-                            if (!OnboardingConfig.live) {
-                                root.mic-granted = true;
-                            }
-                            OnboardingConfig.action("mic.request", "");
-                        }
+                        // TCC request (or System Settings), then re-check.
+                        clicked => { OnboardingConfig.action("mic.request", ""); }
                     }
                 }
                 // Only for an app that keeps a key there before any sign-in
@@ -223,13 +196,8 @@ export component OnboardingSteps inherits Rectangle {
                     }
                     HeroSmallButton {
                         text: root.keychain-granted ? @tr("Rouvrir") : @tr("Autoriser l’accès");
-                        // Real: read-only Keychain check (never promotes the key).
-                        clicked => {
-                            if (!OnboardingConfig.live) {
-                                root.keychain-granted = true;
-                            }
-                            OnboardingConfig.action("keychain.check", "");
-                        }
+                        // Read-only Keychain check (never promotes the key).
+                        clicked => { OnboardingConfig.action("keychain.check", ""); }
                     }
                 }
             }
@@ -275,10 +243,7 @@ export component OnboardingSteps inherits Rectangle {
                     text: @tr("Ouvrir les réglages d’Accessibilité");
                     clicked => {
                         root.accessibility-checked = true;
-                        if (!OnboardingConfig.live) {
-                            root.accessibility-granted = true;
-                        }
-                        // Real: AX prompt + the Accessibility pane; the poll advances.
+                        // AX prompt + the Accessibility pane; the poll advances.
                         OnboardingConfig.action("accessibility.open", "");
                     }
                 }
@@ -323,19 +288,13 @@ export component OnboardingSteps inherits Rectangle {
                     icon: root.mic-test == "idle" ? Icons.mic : root.mic-test == "recorded" ? Icons.play : Icons.stop;
                     text: root.mic-test == "idle" ? @tr("Tester le micro") : root.mic-test == "recorded" ? @tr("Écouter") : @tr("Arrêter");
                     clicked => {
-                        if (ModelsData.audio-live) {
-                            ModelsData.audio("mic_test", OnboardingConfig.get("echo.default_audio_device", OnboardingConfig.revision));
-                        } else {
-                            root.demo-mic-test = root.demo-mic-test == "idle" ? "recording"
-                                : root.demo-mic-test == "recording" ? "recorded"
-                                : root.demo-mic-test == "recorded" ? "playing" : "recorded";
-                        }
+                        ModelsData.audio("mic_test", OnboardingConfig.get("echo.default_audio_device", OnboardingConfig.revision));
                     }
                 }
             }
             // Why the test stopped (no sound, microphone busy or unavailable…),
             // worded by the host (ModelsData.audio-status); "" = nothing to say.
-            if ModelsData.audio-live && ModelsData.audio-status != "" : HeroSmall {
+            if ModelsData.audio-status != "" : HeroSmall {
                 text: ModelsData.audio-status;
                 horizontal-alignment: center;
             }
@@ -353,39 +312,32 @@ export component OnboardingSteps inherits Rectangle {
                     badge: option.recommended ? @tr("Recommandé") : "";
                     done: option.installed;
                     selected: i == root.model;
-                    enabled: root.download < 0;
                     clicked => {
                         root.model = i;
                         // An installed card becomes the active model now; a downloaded
                         // one is activated by the host when its install ends.
-                        if (ModelsData.live && option.installed) {
+                        if (option.installed) {
                             OnboardingConfig.set("echo.active_model_id", option.id);
                         }
                     }
                 }
             }
-            if root.models.length > 0 && !root.models[root.model].installed && !root.models[root.model].busy && root.download < 0 : HorizontalLayout {
+            if root.models.length > 0 && !root.models[root.model].installed && !root.models[root.model].busy : HorizontalLayout {
                 alignment: start;
                 HeroPrimaryButton {
                     compact: true;
                     horizontal-stretch: 0;
                     text: @tr("Télécharger {} ({})", root.models[root.model].name, root.models[root.model].meta);
-                    // Live: the real install (host app); demo: simulated.
-                    clicked => {
-                        if (ModelsData.live) {
-                            ModelsData.action("install_model", root.models[root.model].id);
-                        } else {
-                            root.download = 0;
-                        }
-                    }
+                    // The install runs in the host app.
+                    clicked => { ModelsData.action("install_model", root.models[root.model].id); }
                 }
             }
-            if root.download >= 0 || root.models[root.model].busy : VerticalLayout {
+            if root.models.length > 0 && root.models[root.model].busy : VerticalLayout {
                 spacing: 4px;
                 HeroSmall { text: @tr("Téléchargement"); color: HeroInk.secondary; }
-                Progress { progress: root.download >= 0 ? root.download : root.models[root.model].percent / 100; }
+                Progress { progress: root.models[root.model].percent / 100; }
             }
-            if ModelsData.live && ModelsData.status != "" : HeroSmall { text: ModelsData.status; color: HeroInk.secondary; }
+            if ModelsData.status != "" : HeroSmall { text: ModelsData.status; color: HeroInk.secondary; }
             if root.models.length > 0 && root.models[root.model].installed : HeroText {
                 text: @tr("✓ {} prêt", root.models[root.model].name);
                 font-size: 12px;
@@ -558,31 +510,19 @@ export component OnboardingSteps inherits Rectangle {
                 email <=> root.account-email;
                 password <=> root.account-password;
                 password-visible <=> root.account-password-visible;
-                demo-status: root.account-demo-status;
                 submit => {
                     if (root.account-email == "" || root.account-password == "") {
                         return;
                     }
-                    if (LoginState.live) {
-                        if (!LoginState.login-busy || LoginState.oauth-pending != "") {
-                            if (root.dictate && LoginState.creating) {
-                                LoginState.register-email(root.account-email, root.account-password);
-                            } else {
-                                LoginState.login-email(root.account-email, root.account-password);
-                            }
+                    if (!LoginState.login-busy || LoginState.oauth-pending != "") {
+                        if (root.dictate && LoginState.creating) {
+                            LoginState.register-email(root.account-email, root.account-password);
+                        } else {
+                            LoginState.login-email(root.account-email, root.account-password);
                         }
-                    } else {
-                        OnboardingConfig.signed-in = true;
-                        OnboardingConfig.signed-in-email = root.account-email;
                     }
                 }
-                oauth(provider) => {
-                    if (LoginState.live) {
-                        LoginState.login-oauth(provider);
-                    } else {
-                        OnboardingConfig.signed-in = true;
-                    }
-                }
+                oauth(provider) => { LoginState.login-oauth(provider); }
             }
             HeroCard {
                 HeroSettingRow {

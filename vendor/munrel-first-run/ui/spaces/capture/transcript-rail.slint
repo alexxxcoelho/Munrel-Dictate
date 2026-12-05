@@ -24,11 +24,8 @@ export component TypingDots inherits HorizontalLayout {
 }
 
 export component TranscriptRail inherits Rectangle {
-    in property <[CaptureLiveTurn]> turns: [
-        { speaker: "Intervenant 1", text: "Bonjour à tous." },
-        { speaker: "", text: "On commence par le budget." },
-    ];
-    in property <bool> speaking: true;
+    in property <[CaptureLiveTurn]> turns: [];
+    in property <bool> speaking;
     accessible-role: AccessibleRole.groupbox;
     accessible-label: @tr("Transcription de la réunion");
 
@@ -66,6 +63,11 @@ export component TranscriptRail inherits Rectangle {
                         SpeakerChip { text: turn.speaker; }
                     }
                     Hint { text: turn.text; color: Theme.text-primary; line-height-factor: LiveLines.small; }
+                }
+                // Nobody heard yet: the live page's waiting line.
+                if root.turns.length == 0 && !root.speaking : Hint {
+                    text: @tr("En attente de la première voix…");
+                    line-height-factor: LiveLines.small;
                 }
                 if root.speaking : TypingDots { }
             }

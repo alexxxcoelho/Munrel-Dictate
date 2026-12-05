@@ -224,6 +224,7 @@ mod tests {
                 blocks: vec!["Bonjour.".into(), "Salut.".into()],
                 duration_ms: None,
             }],
+            suggestion: None,
         }
     }
 

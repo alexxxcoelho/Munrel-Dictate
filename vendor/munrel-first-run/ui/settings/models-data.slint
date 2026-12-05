@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 // ModelsData: the real STT catalogue and download queue, filled by the host app.
 // Fed by Rust while the settings or onboarding window is visible; `live` stays false
-// without the backend (demo, failed start) and every page then keeps
-// its demo rows. Actions go through `action(id, arg)`, never SettingsStore.action:
+// until the backend answered (failed start: the lists stay empty). Actions go through `action(id, arg)`, never SettingsStore.action:
 //   pause_download · resume_download · force_download · retry_download ·
 //   cancel_download · remove_download · reveal_download (arg = download id),
 //   clear_finished_downloads (""), install_model · remove_model (arg = model id).
@@ -94,8 +93,6 @@ export global ModelsData {
     // Row of the stored device in `input-ids` / `output-ids` (0 = the default).
     in property <int> input-current;
     in property <int> output-current;
-    // The host wired the devices (lists and tests are real).
-    in property <bool> audio-live;
     // Microphone test (record 4 s, play back): idle | recording | recorded | playing.
     in property <string> mic-test: "idle";
     // Last test notice ("" = nothing): no sound received, device unavailable…

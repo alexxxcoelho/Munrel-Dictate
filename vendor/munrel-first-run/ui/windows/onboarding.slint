@@ -50,35 +50,24 @@ export component OnboardingWindow inherits Window {
     property <[string]> ui-codes: ["en", "fr", "es", "de", "it"];
     property <[string]> stt-codes: ["auto", "en", "fr", "es", "de"];
     property <int> ui-language: root.code-index(root.ui-codes,
-        OnboardingConfig.get("echo.language_ui", OnboardingConfig.revision), OnboardingConfig.live ? 0 : 1);
+        OnboardingConfig.get("echo.language_ui", OnboardingConfig.revision), 0);
     property <int> stt-language: root.code-index(root.stt-codes,
         OnboardingConfig.get("echo.default_language", OnboardingConfig.revision), 0);
-    // The host's real devices once wired (ModelsData), the demo rows otherwise.
-    property <int> input: ModelsData.audio-live ? ModelsData.input-current : 0;
-    property <int> output: ModelsData.audio-live ? ModelsData.output-current : 0;
+    // The host's devices (ModelsData; the system default until it lists them).
+    property <int> input: ModelsData.input-current;
+    property <int> output: ModelsData.output-current;
     property <[string]> hotkey: OnboardingConfig.hotkey;
-    // Real secret-store check by the host app, or the demo click.
+    // Secret-store check by the host app.
     in-out property <bool> keychain-granted: false;
-    // Real STT catalogue once the host answered (ModelsData), demo cards otherwise.
-    // Live: the host's list, even empty (catalogue still loading: nothing to
-    // pick, the step waits); demo cards otherwise.
-    property <[ModelChoice]> models: ModelsData.live ? ModelsData.choices : [
-        { id: "cohere", name: "Cohere Transcribe", meta: "1.5 GB", recommended: true, installed: false },
-        { id: "cohere-q8", name: "Cohere Transcribe Q8", meta: "2.9 GB", recommended: false, installed: false },
-        { id: "voxtral-mini", name: "Voxtral Mini", meta: "2.5 GB", recommended: false, installed: false },
-        { id: "whisper-v3-turbo", name: "Whisper V3 Large Turbo", meta: "547.4 MB", recommended: false, installed: true },
-        { id: "whisper-v3", name: "Whisper V3 Large", meta: "2.9 GB", recommended: false, installed: false },
-        { id: "parakeet", name: "Parakeet", meta: "639.6 MB", recommended: false, installed: false },
-        { id: "whisper-base", name: "Whisper Base", meta: "141.1 MB", recommended: false, installed: false }
-    ];
+    // The host's STT catalogue (ModelsData), even empty (catalogue still
+    // loading: nothing to pick, the step waits).
+    property <[ModelChoice]> models: ModelsData.choices;
     // Opens on the installed model; the catalogue's recommended row carries the badge.
-    property <int> model: ModelsData.live ? ModelsData.choice-default : 3;
-    property <[HeroOption]> cleanup: [
-        { name: "Français", meta: "FR", recommended: false, installed: true },
-        { name: "English", meta: "EN", recommended: false, installed: false },
-        { name: "Español", meta: "ES", recommended: false, installed: false }
-    ];
-    property <[bool]> cleanup-on: [true, false, false];
+    property <int> model: ModelsData.choice-default;
+    // Cleanup languages: none until a host lists them (the step then only
+    // says it is optional).
+    property <[HeroOption]> cleanup: [];
+    property <[bool]> cleanup-on: [];
     // Settings defaults when nothing is stored: "" ≠ "false".
     property <bool> context-enabled: OnboardingConfig.get("echo.transcription_context_enabled", OnboardingConfig.revision) != "false";
     property <bool> auto-copy: OnboardingConfig.get("echo.auto_copy_to_clipboard", OnboardingConfig.revision) != "false";
@@ -88,8 +77,8 @@ export component OnboardingWindow inherits Window {
 
     property <[string]> ui-languages: ["English", "Français", "Español", "Deutsch", "Italiano"];
     property <[string]> stt-languages: [@tr("Détecter automatiquement"), "English", "Français", "Español", "Deutsch"];
-    property <[string]> inputs: ModelsData.audio-live ? ModelsData.input-names : [@tr("Par défaut"), "Microphone MacBook Pro"];
-    property <[string]> outputs: ModelsData.audio-live ? ModelsData.output-names : [@tr("Par défaut"), "Haut-parleurs MacBook Pro"];
+    property <[string]> inputs: ModelsData.input-names;
+    property <[string]> outputs: ModelsData.output-names;
 
     property <[OnboardingStep]> steps: [
         { title: @tr("Bienvenue sur Munrel"), tagline: [@tr("Transcription vocale"), @tr("qui respecte votre vie"), @tr("privee")], first-row: 0, skippable: false },
@@ -128,7 +117,7 @@ export component OnboardingWindow inherits Window {
     property <[OnboardingStep]> table: root.dictate ? root.dictate-steps : root.steps;
     // The photos behind the steps, one per step in order (cycling). Each app
     // pushes its own, mixed at each launch (munrel_first_run::host::shuffled);
-    // these are the demo's.
+    // these are the library's defaults.
     in property <[image]> backdrops: [
         @image-url("../../assets/onboarding/video-1.jpg"),
         @image-url("../../assets/onboarding/night-3.jpg"),
@@ -386,15 +375,11 @@ export component OnboardingWindow inherits Window {
         } else if (id == "input") {
             root.input = i;
             // → echo.default_audio_device ("" = the system default).
-            if (ModelsData.audio-live) {
-                OnboardingConfig.set("echo.default_audio_device", ModelsData.input-ids[i]);
-            }
+            OnboardingConfig.set("echo.default_audio_device", ModelsData.input-ids[i]);
         } else {
             root.output = i;
             // → echo.default_audio_output_device.
-            if (ModelsData.audio-live) {
-                OnboardingConfig.set("echo.default_audio_output_device", ModelsData.output-ids[i]);
-            }
+            OnboardingConfig.set("echo.default_audio_output_device", ModelsData.output-ids[i]);
         }
     }
 

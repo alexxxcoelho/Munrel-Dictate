@@ -143,6 +143,22 @@ pub fn classify(model_name: &str) -> ThinkingControl {
             can_disable: false,
         };
     }
+    // Sonnet 5.5 refuses `thinking: {type: "disabled"}` (400); its own
+    // « off » (`between_tools`) is refused above `high`. Never offered off.
+    if name.contains("sonnet-5-5") {
+        return ThinkingControl::Effort {
+            levels: full_effort_ladder(),
+            can_disable: false,
+        };
+    }
+    // Haiku 5.5: adaptive, on by default; `disabled` is accepted at the
+    // default effort (`medium`), which is what « off » sends.
+    if name.contains("haiku-5") {
+        return ThinkingControl::Effort {
+            levels: full_effort_ladder(),
+            can_disable: true,
+        };
+    }
     if name.contains("opus-4-8") || name.contains("opus-4-7") || name.contains("sonnet-5") {
         return ThinkingControl::Effort {
             levels: full_effort_ladder(),
@@ -185,6 +201,45 @@ pub fn classify(model_name: &str) -> ThinkingControl {
             levels: openai_ladder(),
             can_disable: true,
         };
+    }
+
+    // gpt-oss (Groq, OpenRouter…): `reasoning_effort` low | medium | high,
+    // always reasoning.
+    if name.contains("gpt-oss") {
+        return ThinkingControl::Effort {
+            levels: openai_ladder(),
+            can_disable: false,
+        };
+    }
+
+    // ── Google ───────────────────────────────────────────────────────────
+    // Gemini 2.5 / 3 on the OpenAI-compatible endpoint take
+    // `reasoning_effort`; the Pro models cannot stop thinking, so « off » is
+    // never sent (it becomes `low`).
+    if name.contains("gemini-2-5") || name.contains("gemini-3") {
+        return ThinkingControl::Effort {
+            levels: openai_ladder(),
+            can_disable: false,
+        };
+    }
+
+    // ── xAI ──────────────────────────────────────────────────────────────
+    // grok-3-mini takes `reasoning_effort` low | high; Grok 4 reasons
+    // unconditionally and rejects the field.
+    if name.contains("grok-3-mini") {
+        return ThinkingControl::Effort {
+            levels: vec![EffortLevel::Low, EffortLevel::High],
+            can_disable: false,
+        };
+    }
+    if name.contains("grok-4") {
+        return ThinkingControl::Always;
+    }
+
+    // ── Mistral ──────────────────────────────────────────────────────────
+    // Magistral reasons unconditionally, with no control.
+    if name.contains("magistral") {
+        return ThinkingControl::Always;
     }
 
     // ── Z.AI ─────────────────────────────────────────────────────────────
@@ -265,9 +320,106 @@ pub fn fit_effort(model: &str, requested: &str) -> EffortFit {
     EffortFit::Level(fitted)
 }
 
+/// The thinking fields of an Anthropic Messages request for `model` and the
+/// composer's `requested` level (`None` = the model's own default): merged
+/// at the top level of the body. `None` = send nothing.
+///
+/// - effort ladder: `thinking: {type: "adaptive", display: "summarized"}` +
+///   `output_config.effort` (an « off » the model accepts is
+///   `thinking: {type: "disabled"}`; one it refuses is its lowest level);
+/// - token budget (Haiku 4.5, Sonnet 4.5): `thinking: {type: "enabled",
+///   budget_tokens}`, nothing when off;
+/// - anything else: nothing.
+pub fn anthropic_params(model: &str, requested: Option<&str>) -> Option<serde_json::Value> {
+    use serde_json::json;
+    let adaptive = json!({ "type": "adaptive", "display": "summarized" });
+    match classify(model) {
+        ThinkingControl::Effort { .. } => match requested.map(|r| fit_effort(model, r)) {
+            // The model's own default effort, its reasoning shown.
+            None | Some(EffortFit::Unknown) => Some(json!({ "thinking": adaptive })),
+            Some(EffortFit::Off) => Some(json!({ "thinking": { "type": "disabled" } })),
+            Some(EffortFit::Level(level)) => Some(json!({
+                "thinking": adaptive,
+                "output_config": { "effort": level.as_str() },
+            })),
+        },
+        ThinkingControl::Budget { min_tokens } => {
+            let tokens = match requested.map(|r| r.trim().to_ascii_lowercase()) {
+                None => return None,
+                Some(r) if r == "off" || r == "none" => return None,
+                Some(r) if r == "minimal" || r == "low" => 2048,
+                Some(r) if r == "medium" || r == "med" => 8192,
+                Some(_) => 16384,
+            };
+            Some(
+                json!({ "thinking": { "type": "enabled", "budget_tokens": tokens.max(min_tokens) } }),
+            )
+        }
+        ThinkingControl::Always | ThinkingControl::None => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn current_claude_models_and_the_anthropic_fields() {
+        use serde_json::json;
+        // Opus 5.5 and Sonnet 5.5 refuse `disabled`: off is their lowest level.
+        for model in ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"] {
+            assert_eq!(
+                fit_effort(model, "off"),
+                EffortFit::Level(EffortLevel::Low),
+                "{model}"
+            );
+        }
+        assert_eq!(fit_effort("claude-haiku-5-5", "off"), EffortFit::Off);
+        assert_eq!(fit_effort("claude-sonnet-5", "off"), EffortFit::Off);
+        assert_eq!(
+            anthropic_params("claude-opus-5-5", Some("high")),
+            Some(json!({
+                "thinking": { "type": "adaptive", "display": "summarized" },
+                "output_config": { "effort": "high" },
+            }))
+        );
+        assert_eq!(
+            anthropic_params("claude-opus-4-8", Some("off")),
+            Some(json!({ "thinking": { "type": "disabled" } }))
+        );
+        assert_eq!(
+            anthropic_params("claude-haiku-4-5", Some("medium")),
+            Some(json!({ "thinking": { "type": "enabled", "budget_tokens": 8192 } }))
+        );
+        assert_eq!(anthropic_params("claude-haiku-4-5", Some("off")), None);
+        assert_eq!(
+            anthropic_params("claude-3-opus-20240229", Some("high")),
+            None
+        );
+    }
+
+    #[test]
+    fn other_hosted_families() {
+        assert_eq!(
+            fit_effort("gemini-2.5-pro", "off"),
+            EffortFit::Level(EffortLevel::Low)
+        );
+        assert_eq!(
+            fit_effort("grok-3-mini", "medium"),
+            EffortFit::Level(EffortLevel::High)
+        );
+        assert_eq!(classify("grok-4"), ThinkingControl::Always);
+        assert_eq!(classify("magistral-medium-latest"), ThinkingControl::Always);
+        assert_eq!(
+            classify("openai/gpt-oss-120b"),
+            ThinkingControl::Effort {
+                levels: openai_ladder(),
+                can_disable: false
+            }
+        );
+        assert_eq!(classify("deepseek-reasoner"), ThinkingControl::Always);
+        assert_eq!(classify("deepseek-chat"), ThinkingControl::None);
+    }
 
     #[test]
     fn glm_always_reasons_on_three_levels() {

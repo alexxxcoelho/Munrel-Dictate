@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 // LoginState: the sign-in window's state, filled by the host app. `live`
-// stays false without a backend: the form then only walks to the onboarding
-// (demo). Each window has its own instance of a global: the host fills the
-// sign-in window's.
+// stays false without a backend (the form's calls then go nowhere). Each
+// window has its own instance of a global: the host fills the sign-in window's.
 export global LoginState {
     // The real backend answers the account calls.
     in-out property <bool> live: false;

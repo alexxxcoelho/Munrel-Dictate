@@ -21,15 +21,18 @@ export global BubbleColors {
     // (not the stack's violet): it must never read as a chat's blue.
     public pure function surface(kind: string) -> color {
         return kind == "chat" ? #1E3B64D1 : kind == "recording" ? #164A42D1 : kind == "code" ? #3B4416D1
-            : kind == "design" ? #5D2749D1 : kind == "document" ? #5C4118D1 : Theme.pill-surface;
+            : kind == "design" ? #5D2749D1 : kind == "document" ? #5C4118D1 : kind == "notice" ? #6B3208E0
+            : Theme.pill-surface;
     }
     public pure function edge(kind: string) -> color {
         return kind == "chat" ? #73ABFF6B : kind == "recording" ? #5DDCB76B : kind == "code" ? #C8E66B6B
-            : kind == "design" ? #F589C06B : kind == "document" ? #F0BF636B : Theme.stack-border;
+            : kind == "design" ? #F589C06B : kind == "document" ? #F0BF636B : kind == "notice" ? #FF9800A6
+            : Theme.stack-border;
     }
     public pure function tint(kind: string) -> color {
         return kind == "chat" ? #9BC4FF : kind == "recording" ? #7EE7C7 : kind == "code" ? #D6F08C
-            : kind == "design" ? #FFABD6 : kind == "document" ? #FFD48A : Theme.notch-foreground;
+            : kind == "design" ? #FFABD6 : kind == "document" ? #FFD48A : kind == "notice" ? #FFB766
+            : Theme.notch-foreground;
     }
 }
 

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 import { PickerOption } from "../../munrel/molecules/picker.slint";
-// Capture data shapes, the demo catalogue and the bridge to the real history
-//. Demo: one record per rail id, read through
-// CaptureDemo.index(id); contents mirror the real-app reference captures.
-// Real: Rust replaces the rail rows and publishes the open record in
-// CaptureBackend.record.
+// Capture data shapes and the bridge to the capture history: Rust fills the
+// rail rows and publishes the open record in CaptureBackend.record.
 import { Theme } from "../../munrel/tokens/theme.slint";
 import { WeekFigure } from "../../secondary/dictation-pages.slint";
 
@@ -32,7 +29,7 @@ export struct CaptureVersion {
     id: string,
     label: string,
     kind: string,
-    // « Preset · 14:15 » under the bar; "" for the Original (no model/language in the demo).
+    // « Preset · 14:15 » under the bar; "" for the Original.
     meta: string,
     // Text blocks, same shape as CaptureRecord.paragraphs.
     blocks: [string],
@@ -43,6 +40,10 @@ export struct CaptureVersion {
     whole: string,
     // « Relancer » / « Supprimer » apply to it (a preset / workflow step).
     step: bool,
+    // A generated version written in Markdown: `rich` is drawn (headings,
+    // lists, bold) instead of `whole`, its marks never shown.
+    markdown: bool,
+    rich: styled-text,
 }
 
 export struct CaptureRecord {
@@ -68,10 +69,10 @@ export struct CaptureRecord {
     // Timed layout: who speaks when (their text is `paragraphs[i]`) + shares.
     turns: [CaptureTurn],
     shares: [CaptureShare],
-    // Demo output of « Lancer › Transformer avec l’IA… » (a generated version).
+    // Unused by the page (still set by the hosts' Rust: field kept).
     processed: [string],
-    // Stored versions, Original first (real records). Empty: the page starts
-    // from an Original made of `paragraphs` (the demo catalogue).
+    // Stored versions, Original first. Empty: the page starts from an
+    // Original made of `paragraphs`.
     versions: [CaptureVersion],
     // The version the page opens on: the latest text (« Actuel », else the last
     // step or run), never the Original unless it is the only one.
@@ -92,100 +93,6 @@ export global CaptureColors {
     }
     public pure function type-label(type: string) -> string {
         return type == "dictation" ? @tr("Dictée") : type == "interview" ? @tr("Entretien") : type == "lecture" ? @tr("Cours") : type == "note" ? @tr("Notes de réunion") : @tr("Réunion");
-    }
-}
-
-export global CaptureDemo {
-    out property <[CaptureRecord]> records: [
-        {
-            id: "r1", title: "Bonjour à tous, on commence par le budget du…", type: "meeting", ask: false,
-            words: 57, duration: "1:00", seconds: 60, when: "aujourd’hui 09:30", has-audio: true,
-            paragraphs: [
-                "Bonjour à tous, on commence par le budget du troisième trimestre pour la livraison. Je propose de décaler la livraison à la semaine suivante pour tenir le budget.",
-                "D’accord, je préviens le client demain matin et je confirme par écrit ensuite. Parfait, on valide donc le budget et la nouvelle date de livraison pour tout le monde.",
-            ],
-            turns: [
-                { time: "00:00", at: 0, who: "Sam", slot: 1 },
-                { time: "00:30", at: 30, who: "Claire", slot: 2 },
-            ],
-            shares: [{ name: "Sam", pct: 50, slot: 1 }, { name: "Claire", pct: 50, slot: 2 }],
-            processed: [
-                "Budget du troisième trimestre : la livraison est décalée à la semaine suivante pour tenir le budget.",
-                "Claire prévient le client demain matin et confirme par écrit. Le budget et la nouvelle date de livraison sont validés.",
-            ],
-        },
-        {
-            id: "r2", title: "Entretien — Claire Fontaine", type: "interview", ask: false,
-            words: 41, duration: "0:52", seconds: 52, when: "aujourd’hui 11:00", has-audio: true,
-            paragraphs: [
-                "Merci d’avoir pris le temps. Pouvez-vous décrire votre façon de préparer une réunion client ?",
-                "Je relis le dernier compte rendu, puis je liste les décisions encore ouvertes avant d’envoyer l’ordre du jour.",
-            ],
-            turns: [
-                { time: "00:00", at: 0, who: "Sam", slot: 1 },
-                { time: "00:12", at: 12, who: "Claire", slot: 2 },
-            ],
-            shares: [{ name: "Sam", pct: 35, slot: 1 }, { name: "Claire", pct: 65, slot: 2 }],
-            processed: [
-                "Claire prépare une réunion client en relisant le dernier compte rendu et en listant les décisions ouvertes avant d’envoyer l’ordre du jour.",
-            ],
-        },
-        {
-            id: "r3", title: "Réponse à Julien : merci pour la revue des…", type: "dictation", ask: false,
-            words: 32, duration: "0:18", seconds: 18, when: "aujourd’hui 14:12", has-audio: true,
-            paragraphs: [
-                "Réponse à Julien : merci pour la revue des composants, les en-têtes sont enfin alignés. Je prépare la maquette des états vides pour jeudi et je te l’envoie dès qu’elle est prête.",
-            ],
-            turns: [], shares: [],
-            processed: [
-                "Bonjour Julien,",
-                "Merci pour la revue des composants : les en-têtes sont enfin alignés. Je prépare la maquette des états vides pour jeudi et je te l’envoie dès qu’elle est prête.",
-                "Bonne journée,",
-            ],
-        },
-        {
-            id: "r4", title: "Appel fournisseur : délais de livraison…", type: "meeting", ask: false,
-            words: 24, duration: "0:40", seconds: 40, when: "aujourd’hui 10:15", has-audio: true,
-            paragraphs: [
-                "Pouvez-vous confirmer les délais de livraison pour la prochaine commande ?",
-                "Oui, les délais de livraison sont confirmés : trois semaines.",
-            ],
-            turns: [
-                { time: "00:00", at: 0, who: "Sam", slot: 1 },
-                { time: "00:20", at: 20, who: "Intervenant 2", slot: 2 },
-            ],
-            shares: [{ name: "Sam", pct: 50, slot: 1 }, { name: "Intervenant 2", pct: 50, slot: 2 }],
-            processed: [
-                "Délais de livraison de la prochaine commande confirmés : trois semaines.",
-            ],
-        },
-        {
-            id: "r5", title: "Idée : regrouper les factures par client.", type: "dictation", ask: false,
-            words: 7, duration: "0:06", seconds: 6, when: "aujourd’hui 08:05", has-audio: false,
-            paragraphs: [
-                "Idée : regrouper les factures par client.",
-            ],
-            turns: [], shares: [],
-            processed: [
-                "Idée : regrouper les factures par client, pour un envoi groupé en fin de mois.",
-            ],
-        },
-        {
-            id: "ask1", title: "Quelle heure est-il à Tokyo ?", type: "dictation", ask: true,
-            words: 6, duration: "0:04", seconds: 4, when: "aujourd’hui 11:00", has-audio: false,
-            paragraphs: [
-                "Quelle heure est-il à Tokyo ?",
-            ],
-            turns: [], shares: [],
-            processed: [
-                "Quelle heure est-il à Tokyo en ce moment ?",
-            ],
-        },
-    ];
-
-    // Index of a rail id in `records`, -1 when it is not a recording.
-    public pure function index(id: string) -> int {
-        return id == "r1" ? 0 : id == "r2" ? 1 : id == "r3" ? 2 : id == "r4" ? 3 : id == "r5" ? 4 : id == "ask1" ? 5 : -1;
     }
 }
 
@@ -222,9 +129,8 @@ export global LiveCapture {
     callback cancel-import();
 }
 
-// Bridge to the real capture history. `real` is set
-// once Rust replaced the rail with the user's recordings; the page then reads
-// the open record from `record` instead of the demo catalogue.
+// Bridge to the capture history. `real` is set once Rust published the
+// user's recordings (the page waits for it before showing a record).
 export global CaptureBackend {
     in-out property <bool> real;
     // The dictation app (no Work, no Workspace, no presets): hides « Envoyer
@@ -262,4 +168,14 @@ export global CaptureBackend {
     in-out property <[PickerOption]> run-options;
     // Applies option `candidate` to version `version` of `record`: a new version.
     callback run(string /* record */, string /* candidate */, string /* version */);
+    // A run in flight on `applying-record` ("" = none): the page tints its text
+    // and shows `applying-label` (« Application de « X »… ») with a spinner.
+    in-out property <string> applying-record;
+    in-out property <string> applying-label;
+    // What Smart Decisions proposed for `suggestion-record` ("" = nothing): the
+    // run option id, its name and what it does. « Ignorer » = act("dismiss-suggestion").
+    in-out property <string> suggestion-record;
+    in-out property <string> suggestion-id;
+    in-out property <string> suggestion-label;
+    in-out property <string> suggestion-text;
 }

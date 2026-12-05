@@ -19,7 +19,7 @@ import { FieldColumn } from "../munrel/atoms/field-column.slint";
 import { SettingsStore } from "settings-store.slint";
 import { SettingsLook, SettingsSelectBox, SettingsInput } from "settings-kit.slint";
 
-// ---- Demo / backend models (filled by Rust later) --------------------------------
+// ---- Backend models (filled by Rust) --------------------------------------------
 
 // One device of « Vos appareils » (React SyncPeer + NearbyDevice in one list).
 export struct SyncDeviceC {
@@ -43,24 +43,21 @@ export struct RemoteJobC {
 }
 
 // Backend side of Settings › Appareils (src/backend/devices.rs). The section binds its
-// state here two-way; the defaults are the demo data. `live` = filled from the real
-// stores: the section then sends its actions here instead of SettingsStore.action.
+// state here two-way; the defaults are empty until Rust fills them. `live` = filled from
+// the real stores: the section then sends its actions here instead of SettingsStore.action.
 export global DevicesBackend {
     in-out property <bool> live;
     in-out property <string> device-name;
-    in-out property <[SyncDeviceC]> devices: [
-        { id: "mac-mini", name: "Mac mini", platform: "macos", kind: "hidden", online: true, configured: false },
-        { id: "iphone", name: "iPhone", platform: "ios", kind: "hidden", online: true, configured: false },
-    ];
+    in-out property <[SyncDeviceC]> devices: [];
     in-out property <int> paired-count: 0;
-    in-out property <bool> transport-running: true;
+    in-out property <bool> transport-running: false;
     in-out property <string> last-sync;
     in-out property <[RemoteJobC]> jobs: [];
     in-out property <bool> teams-connected: false;
     in-out property <bool> teams-running: false;
     in-out property <string> teams-last-run;
     in-out property <bool> busy;
-    // One short line under the page title: an action the prototype cannot run, a failed read.
+    // One short line under the page title: an action that cannot run, a failed read.
     in-out property <string> notice;
     // The page opened: reload from the stores.
     callback refresh();
@@ -419,10 +416,6 @@ component ScopeRangeRowC inherits Rectangle {
                 enabled: root.enabled;
                 options: ReceiveScopeRanges.labels;
                 current-index <=> root.current-index;
-                changed-index(i) => {
-                    // React seeds the date 30 days back; the demo seeds a fixed day.
-                    if (i == 4 && root.since == "") { root.since = "2026-10-31"; }
-                }
             }
         }
         if root.current-index == 4 : HorizontalLayout {

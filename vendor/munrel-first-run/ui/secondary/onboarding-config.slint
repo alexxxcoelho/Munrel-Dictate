@@ -10,15 +10,11 @@
 // Act:   OnboardingConfig.action(id, arg): "mic.request", "permissions.refresh",
 //        "accessibility.open", "accessibility.check", "keychain.check", "finish",
 //        "tutorial.seen" (step id), "tutorial.finish", "tutorial.skip".
-// Without the backend (demo) nothing is installed: get
-// returns "", set and action do nothing, `live` stays false and the windows
-// keep their demo behaviour.
+// Without the backend nothing is installed: get returns "" and set and
+// action do nothing.
 export global OnboardingConfig {
     // Bumped by Rust when the real values arrived or changed.
     in-out property <int> revision;
-    // Installed with the backend: the permission rows show the real TCC
-    // state (munrel-platform) instead of granting on click (demo).
-    in-out property <bool> live;
     // macOS: the ⌘ modifier (Slint's `control`) is labelled « Cmd ».
     in-out property <bool> mac;
     // The permissions step lists the Keychain (an app that stores a key there

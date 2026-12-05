@@ -22,8 +22,8 @@ fn rule(kind: ItemKind, max_duration_secs: Option<u64>, action: Action) -> RuleD
 /// In order:
 /// 1. meetings: 3 months (before the duration rules, so a short meeting is kept);
 /// 2. dictation under 15 s: never saved;
-/// 3. under 1 min: 1 hour;
-/// 4. under 5 min: 24 hours;
+/// 3. under 1 min: 1 day;
+/// 4. under 5 min: 1 week;
 /// 5. every other dictation: 1 month;
 /// 6. Screen-capture frames: 1 week.
 ///
@@ -39,12 +39,12 @@ pub fn default_rules() -> Vec<RuleDraft> {
         rule(
             ItemKind::Dictation,
             Some(60),
-            Action::DeleteAfter { secs: HOUR },
+            Action::DeleteAfter { secs: DAY },
         ),
         rule(
             ItemKind::Dictation,
             Some(5 * 60),
-            Action::DeleteAfter { secs: DAY },
+            Action::DeleteAfter { secs: 7 * DAY },
         ),
         rule(
             ItemKind::Dictation,

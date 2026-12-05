@@ -21,8 +21,11 @@ pub mod delivery;
 pub mod dictionary;
 mod edit;
 pub mod export;
+mod facts;
+mod generated_title;
 mod record;
 mod retranscribe;
+mod suggestion;
 pub mod text;
 pub mod week;
 
@@ -33,6 +36,7 @@ use rusqlite::{Connection, OpenFlags};
 
 pub use delivery::Delivery;
 pub use edit::{FixScope, WordFix};
+pub use facts::TakeFact;
 pub use record::{
     when_label_with, AudioPart, Group, RailEntry, RailGroupPage, Record, Share, TrackFile, Turn,
     Version,
@@ -40,6 +44,7 @@ pub use record::{
 pub use retranscribe::{
     Retranscription, RETRANSCRIPTION_STEP_ID, SCRIBE_STEP_ID, TRANSCRIPTION_STEP_ID,
 };
+pub use suggestion::Suggestion;
 pub use week::{TakeRow, WeekStats};
 
 #[derive(Debug, Clone)]

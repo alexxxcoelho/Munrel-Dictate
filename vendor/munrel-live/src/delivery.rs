@@ -183,22 +183,67 @@ pub fn paste_text(text: &str) -> Result<(), String> {
 
 /// Put an RGBA image (straight alpha, `width × height × 4` bytes) on the
 /// clipboard and paste it into the app in front (a standalone screen
-/// annotation's « Image + commentaires » output). Blocking.
+/// annotation's « Image + commentaires » output, a snip). Blocking.
 pub fn paste_image(width: usize, height: usize, rgba: Vec<u8>) -> Result<(), String> {
+    copy_image(width, height, rgba)?;
+    wait_for_modifiers_release(std::time::Duration::from_millis(150));
+    paste::simulate_paste()
+}
+
+/// Put an RGBA image on the clipboard (no paste). On macOS it goes as PNG
+/// (`public.png`): arboard writes a TIFF, which a chat or a mail then keeps
+/// as a `.tiff` file. Elsewhere through arboard (a DIB on Windows).
+pub fn copy_image(width: usize, height: usize, rgba: Vec<u8>) -> Result<(), String> {
     if rgba.len() != width * height * 4 {
         return Err("clipboard: image size mismatch".into());
     }
-    arboard::Clipboard::new()
-        .and_then(|mut clipboard| {
-            clipboard.set_image(arboard::ImageData {
-                width,
-                height,
-                bytes: rgba.into(),
+    #[cfg(target_os = "macos")]
+    {
+        png_clipboard::set(&png_clipboard::encode(width as u32, height as u32, &rgba)?)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        arboard::Clipboard::new()
+            .and_then(|mut clipboard| {
+                clipboard.set_image(arboard::ImageData {
+                    width,
+                    height,
+                    bytes: rgba.into(),
+                })
             })
-        })
-        .map_err(|error| format!("clipboard: {error}"))?;
-    wait_for_modifiers_release(std::time::Duration::from_millis(150));
-    paste::simulate_paste()
+            .map_err(|error| format!("clipboard: {error}"))
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod png_clipboard {
+    use image::ImageEncoder;
+
+    pub fn encode(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+        let mut png = Vec::new();
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(rgba, width, height, image::ExtendedColorType::Rgba8)
+            .map_err(|error| format!("clipboard: PNG: {error}"))?;
+        Ok(png)
+    }
+
+    /// NSPasteboard may be written from any thread.
+    #[allow(unused_unsafe)]
+    pub fn set(png: &[u8]) -> Result<(), String> {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+        use objc2_foundation::NSData;
+        let written = unsafe {
+            let board = NSPasteboard::generalPasteboard();
+            board.clearContents();
+            let data = NSData::with_bytes(png);
+            board.setData_forType(Some(&data), NSPasteboardTypePNG)
+        };
+        if written {
+            Ok(())
+        } else {
+            Err("clipboard: the PNG was refused".into())
+        }
+    }
 }
 
 /// Whether synthetic keystrokes will be accepted (macOS Accessibility trust).

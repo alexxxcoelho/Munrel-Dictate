@@ -1722,3 +1722,24 @@ msgstr "Una tecla modificadora izquierda no puede usarse sola: añada otra tecla
 
 msgid "Touche de droite seule, ou modificateur + touche…"
 msgstr "Una tecla de la derecha sola, o modificadora + tecla…"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Couper"
+msgstr "Cortar"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Coller"
+msgstr "Pegar"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Tout sélectionner"
+msgstr "Seleccionar todo"
+
+msgid "Suggestion : {}"
+msgstr "Sugerencia: {}"
+
+msgid "Suggestion : « {} »"
+msgstr "Sugerencia: «{}»"
+
+msgid "Ignorer"
+msgstr "Descartar"

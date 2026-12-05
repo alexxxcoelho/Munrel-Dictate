@@ -1722,3 +1722,24 @@ msgstr "Un tasto modificatore sinistro non può essere usato da solo: aggiungi u
 
 msgid "Touche de droite seule, ou modificateur + touche…"
 msgstr "Un tasto di destra da solo, o modificatore + tasto…"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Couper"
+msgstr "Taglia"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Coller"
+msgstr "Incolla"
+
+#: libs/munrel-first-run/ui/munrel/atoms/text-entry.slint
+msgid "Tout sélectionner"
+msgstr "Seleziona tutto"
+
+msgid "Suggestion : {}"
+msgstr "Suggerimento: {}"
+
+msgid "Suggestion : « {} »"
+msgstr "Suggerimento: «{}»"
+
+msgid "Ignorer"
+msgstr "Ignora"

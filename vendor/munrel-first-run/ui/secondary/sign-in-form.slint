@@ -2,8 +2,8 @@
 // The sign-in form of the Munrel apps: e-mail + password, « Se connecter »,
 // the status line, then « ou continuer avec » Google / GitHub / Apple. Drawn
 // by the sign-in window and by the onboarding's account step (same rows,
-// same sizes). Live (LoginState.live, filled by the host app): the form and
-// the OAuth buttons call the real gateway; errors show under the submit.
+// same sizes). The host app fills LoginState: the form and the OAuth buttons
+// call the real gateway; errors show under the submit.
 import { Theme } from "../munrel/tokens/theme.slint";
 import { HeroInk, HeroText, HeroField, HeroPrimaryButton, HeroDivider, HeroOAuthButton, HeroLink } from "hero-parts.slint";
 import { LoginState } from "../settings/login-state.slint";
@@ -12,8 +12,6 @@ export component SignInForm inherits VerticalLayout {
     in-out property <string> email;
     in-out property <string> password;
     in-out property <bool> password-visible;
-    // Status line of the demo (the live one is LoginState.login-status).
-    in property <string> demo-status;
     // « Créer le compte » instead of « Se connecter » (the caller sends
     // LoginState.register-email instead of login-email on submit).
     in property <bool> create;
@@ -54,18 +52,18 @@ export component SignInForm inherits VerticalLayout {
         spacing: 6px;
         alignment: center;
         HeroText {
-            text: LoginState.live ? LoginState.login-status : root.demo-status;
+            text: LoginState.login-status;
             font-size: 13px;
-            color: LoginState.live && LoginState.login-error ? Theme.error : HeroInk.secondary;
+            color: LoginState.login-error ? Theme.error : HeroInk.secondary;
             wrap: word-wrap;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        if LoginState.live && LoginState.oauth-pending != "" : HeroLink {
+        if LoginState.oauth-pending != "" : HeroLink {
             text: @tr("Annuler");
             clicked => { LoginState.login-cancel(); }
         }
-        if LoginState.live && LoginState.session-retry-visible : HeroLink {
+        if LoginState.session-retry-visible : HeroLink {
             text: @tr("Réessayer");
             clicked => { LoginState.session-retry(); }
         }

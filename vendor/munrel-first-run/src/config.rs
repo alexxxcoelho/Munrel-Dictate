@@ -204,7 +204,7 @@ impl Action {
     }
 }
 
-/// Storage in memory: tests, demos, or an app that keeps nothing.
+/// Storage in memory: tests, or an app that keeps nothing.
 #[derive(Default)]
 pub struct MemorySettings {
     values: std::sync::Mutex<HashMap<String, String>>,

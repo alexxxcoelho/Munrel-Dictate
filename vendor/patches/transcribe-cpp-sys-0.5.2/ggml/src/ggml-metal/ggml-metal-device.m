@@ -1038,8 +1038,14 @@ void ggml_metal_rsets_free(ggml_metal_rsets_t rsets) {
         return;
     }
 
-    // note: if you hit this assert, most likely you haven't deallocated all Metal resources before exiting
-    GGML_ASSERT([rsets->data count] == 0);
+    // Munrel patch: upstream asserts here when Metal buffers are still alive, which happens on
+    // every quit of a macOS app: AppKit's Quit (-[NSApplication terminate:]) calls exit()
+    // without returning to the caller, so a loaded model is never freed and this static
+    // destructor aborts the process ("quit unexpectedly"). The process is ending: leave the
+    // residency sets to the OS instead of tearing them down under live buffers.
+    if ([rsets->data count] != 0) {
+        return;
+    }
 
     atomic_store_explicit(&rsets->d_stop, true, memory_order_relaxed);
 

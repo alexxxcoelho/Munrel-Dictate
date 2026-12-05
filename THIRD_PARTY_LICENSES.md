@@ -136,7 +136,7 @@ change is not a routine dependency bump.
 
 | Font | Licence | File |
 |---|---|---|
-| Instrument Sans | SIL Open Font License 1.1 | `vendor/munrel-first-run/assets/fonts/OFL-InstrumentSans.txt` |
+| Inter | SIL Open Font License 1.1 | `vendor/munrel-first-run/assets/fonts/OFL-Inter.txt` |
 | JetBrains Mono | SIL Open Font License 1.1 | `vendor/munrel-first-run/assets/fonts/OFL-JetBrainsMono.txt` |
 
 OFL-1.1 is compatible with the AGPL for embedding: the fonts are distributed as
