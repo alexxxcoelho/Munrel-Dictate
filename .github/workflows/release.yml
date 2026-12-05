@@ -2,8 +2,15 @@
 #
 # Release pipeline for Munrel Dictate.
 #
-#   * tag push  v*        -> build, sign (if secrets exist), publish
-#   * workflow_dispatch   -> same, with the version passed explicitly
+#   * workflow_dispatch   -> build, sign (if secrets exist), publish; the way
+#                            scripts/release-public.sh releases, on main
+#   * tag push  v*        -> same, the version taken from the tag
+#
+# Releases run on main because the build cache is scoped to the run's ref: a
+# tag run only reads its own tag's cache and main's, so tag-triggered releases
+# all compiled from scratch. On main, each release reuses the last one's. The
+# release step creates the v<version> tag at the commit built (a tag created
+# with GITHUB_TOKEN does not start this workflow a second time).
 #
 # A fork without the Apple/Windows secrets still builds: the signing steps are
 # guarded and the artifacts are unsigned. Unsigned binaries are never
@@ -120,9 +127,12 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      # Saved even when a later step fails (notices, packaging, signing): a
+      # rerun of the same release then starts from this build, not from zero.
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+          cache-on-failure: true
 
       - name: Fetch and verify the bundled VAD (speech models install at first launch)
         run: |
@@ -276,7 +286,10 @@ jobs:
       # the same as CI.
       - uses: ./.github/actions/windows-build-env
 
+      # Saved on failure too (see the macOS job).
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       - name: Fetch and verify the bundled VAD (speech models install at first launch)
         shell: bash
@@ -318,6 +331,21 @@ jobs:
       - name: Generate third-party notices
         shell: bash
         run: ./scripts/third-party-licenses.sh
+
+      # NSIS builds the installer. The runner image does not put it on PATH
+      # (nor always carry it): installed if absent, its folder added to PATH.
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $dir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          $exe = Join-Path $dir 'makensis.exe'
+          if (-not (Test-Path $exe)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path $exe)) { Write-Error "makensis.exe not found in $dir"; exit 1 }
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          & $exe /VERSION
 
       - name: Package installer
         shell: pwsh
@@ -453,6 +481,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.value }}
+          # The commit built, not whatever main points to by now.
+          target_commitish: ${{ github.sha }}
           name: Munrel Dictate ${{ steps.version.outputs.value }}
           # Never publish unsigned binaries (see the step above).
           draft: ${{ steps.publish.outputs.draft == 'true' }}
