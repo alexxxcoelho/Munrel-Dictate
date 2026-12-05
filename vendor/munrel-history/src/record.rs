@@ -218,7 +218,12 @@ pub(crate) fn raw_stage(entry: &Value) -> &str {
     }
 }
 
-fn speakers_of(artifact: &Value) -> (Vec<(String, Option<String>)>, Vec<(String, u64, u64)>) {
+/// `(id, label)` per speaker.
+type Speakers = Vec<(String, Option<String>)>;
+/// `(speaker id, start ms, end ms)` per segment.
+type SpeakerSegments = Vec<(String, u64, u64)>;
+
+fn speakers_of(artifact: &Value) -> (Speakers, SpeakerSegments) {
     let speakers = artifact
         .get("speakers")
         .and_then(Value::as_array)

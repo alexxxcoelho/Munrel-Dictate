@@ -353,11 +353,9 @@ pub fn speaker_shares(turns: &[TimedTurn], duration_ms: u64) -> Vec<(String, u32
         .into_iter()
         .enumerate()
         .map(|(i, (name, t))| {
-            let pct = if sum == 0 {
-                100 / count
-            } else {
-                (t * 100 + sum / 2) / sum
-            };
+            let pct = (t * 100 + sum / 2)
+                .checked_div(sum)
+                .unwrap_or_else(|| 100 / count);
             (name, pct as u32, (i % 4) as u32 + 1)
         })
         .collect()

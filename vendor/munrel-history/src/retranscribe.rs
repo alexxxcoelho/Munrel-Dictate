@@ -25,7 +25,6 @@ use crate::{err, Error, HistoryDb, Result};
 
 pub const TRANSCRIPTION_STEP_ID: &str = "transcription";
 pub const SCRIBE_STEP_ID: &str = "budgie-scribe";
-pub const HISTORY_MERGE_STEP_ID: &str = "history-merge";
 /// A re-transcription's step (« Transcription N »).
 pub const RETRANSCRIPTION_STEP_ID: &str = "retranscription";
 

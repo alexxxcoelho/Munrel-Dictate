@@ -361,6 +361,7 @@ pub fn hide() {
     });
 }
 
+#[cfg(target_os = "macos")]
 fn hide_after_focus_loss() {
     if visible() {
         HIDDEN_AT.with(|h| h.set(Some(Instant::now())));

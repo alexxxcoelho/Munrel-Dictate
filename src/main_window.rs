@@ -650,13 +650,6 @@ fn wire(w: &MainWindow) {
         confirm_delete_many(ids);
     });
     w.on_open_settings(|section| crate::app::open_settings(&section));
-    w.on_dictate(|| {
-        if dictation::busy() {
-            dictation::stop();
-        } else {
-            crate::app::start_take(true);
-        }
-    });
     w.on_status_action(|id| {
         if id == "record" {
             if dictation::busy() {

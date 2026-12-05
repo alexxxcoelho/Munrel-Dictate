@@ -307,12 +307,17 @@ jobs:
           cargo build --release --locked
           cargo build --release --locked -p munrel-update-helper
 
+      # Not under bash: windows-build-env exports the MSVC environment
+      # (VCINSTALLDIR), so rustc takes `link.exe` from PATH, and Git Bash puts
+      # its own /usr/bin/link.exe (coreutils) first. Every link fails (v0.2.2).
+      - name: Install cargo-about
+        shell: pwsh
+        # cargo-about 0.9+: the binary needs the `cli` feature (without it, nothing is installed).
+        run: cargo install cargo-about --locked --features cli
+
       - name: Generate third-party notices
         shell: bash
-        run: |
-          # cargo-about 0.9+: the binary needs the `cli` feature (without it, nothing is installed).
-          cargo install cargo-about --locked --features cli
-          ./scripts/third-party-licenses.sh
+        run: ./scripts/third-party-licenses.sh
 
       - name: Package installer
         shell: pwsh

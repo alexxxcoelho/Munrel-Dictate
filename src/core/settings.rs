@@ -562,10 +562,12 @@ mod tests {
     fn round_trips_and_rewrites_atomically() {
         let dir = temp();
         let path = dir.path().join("settings.json");
-        let mut settings = Settings::default();
-        settings.scribe_enabled = true;
-        settings.usage_count = 12;
-        settings.model_id = Some("whisper-base".into());
+        let settings = Settings {
+            scribe_enabled: true,
+            usage_count: 12,
+            model_id: Some("whisper-base".into()),
+            ..Settings::default()
+        };
         settings.save(&path).unwrap();
 
         let (loaded, warning) = Settings::load(&path);
@@ -689,8 +691,10 @@ mod tests {
     fn opting_out_erases_the_install_id() {
         let dir = temp();
         let path = dir.path().join("settings.json");
-        let mut settings = Settings::default();
-        settings.telemetry_opt_in = true;
+        let mut settings = Settings {
+            telemetry_opt_in: true,
+            ..Settings::default()
+        };
         let id = settings.ensure_install_id();
         settings.sanitize();
         assert_eq!(settings.install_id, id, "kept while consent stands");

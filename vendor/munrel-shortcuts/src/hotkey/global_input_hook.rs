@@ -97,6 +97,9 @@ struct MouseBindingEntry {
 ///
 /// Uses a single `rdev::grab` thread to capture all input events globally.
 /// This prevents conflicts and allows event consumption.
+/// Where the hook keeps the callback it runs when the grab thread fails.
+type FailureCallbackSlot = Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync + 'static>>>>;
+
 pub struct GlobalInputHook {
     keyboard: Arc<Mutex<KeyboardTable>>,
     mouse_bindings: Arc<Mutex<HashMap<MouseBindingKey, Vec<MouseBindingEntry>>>>,
@@ -119,7 +122,7 @@ pub struct GlobalInputHook {
     delayed_retry_used: Arc<AtomicBool>,
     /// Host callback invoked from the grab thread when the tap cannot be
     /// created. See [`GlobalInputHook::set_failure_callback`].
-    failure_callback: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync + 'static>>>>,
+    failure_callback: FailureCallbackSlot,
 }
 
 impl GlobalInputHook {
@@ -431,7 +434,7 @@ struct GrabHandles {
     grab_started: Arc<AtomicBool>,
     hook_down: Arc<AtomicBool>,
     delayed_retry_used: Arc<AtomicBool>,
-    failure_callback: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync + 'static>>>>,
+    failure_callback: FailureCallbackSlot,
 }
 
 /// Run the single `rdev::grab` loop until it returns.

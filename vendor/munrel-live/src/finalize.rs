@@ -63,7 +63,7 @@ pub(crate) struct Decoded {
     /// what diarization and the duration use.
     pub audio: Vec<f32>,
     /// The take's separate tracks when it has several (meeting: microphone
-    /// + system; multi-file import: one per file). Empty = `audio` is the
+    /// and system; multi-file import: one per file). Empty = `audio` is the
     /// only track. Saved as one FLAC each, never mixed on disk.
     pub tracks: Vec<TrackAudio>,
     /// Live take: the Stop request (the « collé en » clock runs from it).

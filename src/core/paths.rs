@@ -171,12 +171,17 @@ pub fn single_component_with(file: &str, extensions: &[&str]) -> Option<String> 
 mod tests {
     use super::*;
 
+    /// An absolute path on the running platform (`/home/user` is relative on Windows).
+    fn abs(rest: &str) -> PathBuf {
+        Path::new(if cfg!(windows) { r"C:\" } else { "/" }).join(rest)
+    }
+
     #[test]
     fn absolute_override_wins_and_relative_is_ignored() {
-        let home = Path::new("/home/user");
+        let home = &abs("home/user");
         assert_eq!(
-            resolve_app_root(Some(Path::new("/tmp/capture")), Some(home)),
-            PathBuf::from("/tmp/capture")
+            resolve_app_root(Some(&abs("tmp/capture")), Some(home)),
+            abs("tmp/capture")
         );
         assert_eq!(
             resolve_app_root(Some(Path::new("relative/dir")), Some(home)),
@@ -194,15 +199,12 @@ mod tests {
     #[test]
     fn models_live_under_the_shared_system_tree() {
         assert_eq!(
-            resolve_models_root(None, Some(Path::new("/home/user/.munrel"))),
-            PathBuf::from("/home/user/.munrel/_system/models")
+            resolve_models_root(None, Some(&abs("home/user/.munrel"))),
+            abs("home/user/.munrel/_system/models")
         );
         assert_eq!(
-            resolve_models_root(
-                Some(Path::new("/data/models")),
-                Some(Path::new("/home/user/.munrel"))
-            ),
-            PathBuf::from("/data/models")
+            resolve_models_root(Some(&abs("data/models")), Some(&abs("home/user/.munrel"))),
+            abs("data/models")
         );
     }
 

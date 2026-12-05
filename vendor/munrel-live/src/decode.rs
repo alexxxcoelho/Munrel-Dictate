@@ -273,7 +273,7 @@ pub fn encode_to_wav(samples: &[f32], sample_rate: u32) -> Result<Vec<u8>, Strin
         .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
 
     for &sample in samples {
-        let clamped = sample.max(-1.0).min(1.0);
+        let clamped = sample.clamp(-1.0, 1.0);
         let sample_i16 = (clamped * i16::MAX as f32) as i16;
         writer
             .write_sample(sample_i16)

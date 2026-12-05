@@ -93,13 +93,16 @@ pub fn transcribe_file(
     transcribe_files(&[path.to_path_buf()], config, events)
 }
 
+/// The decoded files mixed into one track, and each file as its own track.
+type MixAndTracks = (Vec<f32>, Vec<TrackAudio>);
+
 /// The tracks of one recording, decoded and mixed: `(mix, tracks)`. One
 /// path = nothing decoded here (the import decodes it, one `main` track).
 fn decode_tracks(
     paths: &[PathBuf],
     cancel: Option<&Arc<AtomicBool>>,
     events: &dyn Fn(LiveEvent),
-) -> Result<Option<(Vec<f32>, Vec<TrackAudio>)>, LiveError> {
+) -> Result<Option<MixAndTracks>, LiveError> {
     if paths.len() < 2 {
         return Ok(None);
     }

@@ -158,7 +158,7 @@ impl Machine {
         self.state.take() == Some(take)
     }
 
-    fn to_idle(&mut self, take: u64, mut effects: Vec<Effect>) -> Vec<Effect> {
+    fn go_idle(&mut self, take: u64, mut effects: Vec<Effect>) -> Vec<Effect> {
         self.state = State::Idle;
         effects.push(Effect::RestoreSound);
         effects.push(Effect::Show(Phase::Idle));
@@ -239,7 +239,7 @@ impl Machine {
             (State::Delivering { .. }, Cancel) | (State::Idle, Cancel) => Vec::new(),
             (state, Cancel) => {
                 let take = state.take().unwrap_or(self.last_take);
-                self.to_idle(take, vec![Effect::CancelSession(take)])
+                self.go_idle(take, vec![Effect::CancelSession(take)])
             }
 
             (state, SessionOpened(take)) => match state {
@@ -324,12 +324,12 @@ impl Machine {
             // Done after Final: the pipeline ends the take.
             (State::Delivering { .. }, EngineDone(_)) => Vec::new(),
             // Done with no Final: nothing was recognised.
-            (_, EngineDone(take)) if self.is_current(take) => self.to_idle(take, Vec::new()),
-            (_, EngineCanceled(take)) if self.is_current(take) => self.to_idle(take, Vec::new()),
+            (_, EngineDone(take)) if self.is_current(take) => self.go_idle(take, Vec::new()),
+            (_, EngineCanceled(take)) if self.is_current(take) => self.go_idle(take, Vec::new()),
             (State::Delivering { .. }, EngineFailed(_)) => Vec::new(),
             (_, EngineFailed(take)) if self.is_current(take) => self.fail(take, INTERRUPTED.into()),
             (State::Delivering { take }, Delivered(t)) if t == take => {
-                self.to_idle(take, Vec::new())
+                self.go_idle(take, Vec::new())
             }
 
             // Anything else is a late or foreign event: ignored.

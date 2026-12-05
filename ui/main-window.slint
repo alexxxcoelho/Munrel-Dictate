@@ -96,9 +96,7 @@ export component MainWindow inherits Window {
     // Several rows: the range between two rail indexes, deleting a set.
     callback select-range(int, int);
     callback delete-many(string /* ",id,id," */);
-    callback search(string);
     callback open-settings(string /* section */);
-    callback dictate();
     callback status-action(string /* item id */);
     callback status-chosen(string /* item id */, string /* choice id */);
     callback upsell-discover();

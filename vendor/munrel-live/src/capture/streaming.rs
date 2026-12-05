@@ -593,6 +593,10 @@ impl StreamingAudioCapture {
     /// Writer thread main loop — owns the consumers, no Mutex needed for buffer access.
     ///
     /// `target_rate` is the desired output sample rate (what the active STT engine expects).
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the audio thread's handles, passed once at spawn; a struct would only rename them"
+    )]
     fn writer_thread_loop(
         mut mic_consumer: ChunkConsumer,
         mut sys_consumer: ChunkConsumer,
@@ -763,6 +767,10 @@ impl StreamingAudioCapture {
     /// The ChunkProducer is moved into the audio callback — NO Mutex on the hot path.
     /// `stop_flag`: checked by the callback to bail out when recording has stopped.
     /// `is_system`: true for system/loopback audio, false for microphone.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the audio thread's handles, passed once at spawn; a struct would only rename them"
+    )]
     fn build_streaming_input_stream_lockfree(
         &self,
         producer: ChunkProducer,
@@ -919,6 +927,10 @@ impl StreamingAudioCapture {
     /// The producer is moved into the callback closure — zero locking overhead.
     /// The `stop_flag` is checked on every callback invocation so that late-firing
     /// CoreAudio callbacks (macOS) don't flood the ring buffer after recording stops.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the audio thread's handles, passed once at spawn; a struct would only rename them"
+    )]
     fn build_lockfree_stream<T>(
         device: &Device,
         config: &StreamConfig,
@@ -1035,8 +1047,10 @@ impl StreamingAudioCapture {
                                 let end = log_bins[band + 1].max(start + 1);
                                 let mut sum = 0.0f32;
                                 let mut count = 0usize;
-                                for bin in start..end.min(half) {
-                                    sum += magnitudes[bin];
+                                for &magnitude in
+                                    magnitudes.get(start..end.min(half)).unwrap_or(&[])
+                                {
+                                    sum += magnitude;
                                     count += 1;
                                 }
                                 if count > 0 {

@@ -119,6 +119,9 @@ mod core_account {
 
     use super::{AccountPort, SignInError};
 
+    /// Opens a URL in the browser.
+    type OpenUrl = Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
     /// [`AccountPort`] over the public account core, blocking on `runtime`.
     pub struct CoreAccount {
         account: Account,
@@ -126,7 +129,7 @@ mod core_account {
         /// Recorded only if the browser sign-in creates the account.
         pub marketing_consent: Option<bool>,
         /// Opens the consent page (the app checks the URL first).
-        open: Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>,
+        open: OpenUrl,
     }
 
     impl CoreAccount {

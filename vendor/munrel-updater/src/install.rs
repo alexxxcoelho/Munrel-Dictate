@@ -18,6 +18,10 @@
 //! Outside a bundle (a binary started from `target/`) nothing is staged: there
 //! is nothing to replace, and overwriting a development build would be wrong.
 
+// `Path` only serves the macOS bundle code: a plain import is "unused" on
+// Windows and clippy --fix removed it once, breaking the macOS build (v0.2.2).
+#[cfg(target_os = "macos")]
+use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 

@@ -74,7 +74,13 @@ pub fn seconds(ms: u64) -> i32 {
 
 /// `capture_record!(record, CaptureRecord, CaptureVersion, CaptureTurn, CaptureShare)`:
 /// the page's record for a `munrel_history::Record`.
+/// Its labels go through the calling crate's `tr!` (`crate::tr!`): they are
+/// translated by the app's catalogs, not this crate's.
 #[macro_export]
+#[allow(
+    clippy::crate_in_macro_def,
+    reason = "`crate::tr!` is the caller's own translation macro"
+)]
 macro_rules! capture_record {
     ($record:expr, $rec:ident, $ver:ident, $turn:ident, $share:ident) => {{
         fn strings(items: &[String]) -> ::slint::ModelRc<::slint::SharedString> {
@@ -112,13 +118,13 @@ macro_rules! capture_record {
             // « today 09:30 » in the interface language (the history crate
             // writes French; the app depends on `munrel-history`).
             when: ::munrel_history::when_label_with(&record.created_at, |time| {
-                $crate::tr!("aujourd’hui {}", time)
+                crate::tr!("aujourd’hui {}", time)
             })
             .into(),
             timings: strings(&$crate::capture::timing_facts(
                 record.transcription_ms,
                 record.delivery_ms,
-                |took| $crate::tr!("transcrit en {}", took),
+                |took| crate::tr!("transcrit en {}", took),
                 |took| crate::tr!("collé en {}", took),
             )),
             has_audio: record.audio.is_some(),

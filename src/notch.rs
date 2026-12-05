@@ -31,6 +31,9 @@ use crate::{NotchWindow, StackEntry};
 /// How many recent dictations the chevron unfolds.
 const RECENT: usize = 5;
 
+/// Opens a recent dictation: `(history id, whether it was the pasted take)`.
+type OpenHook = Box<dyn Fn(String, bool)>;
+
 thread_local! {
     static WINDOW: RefCell<Option<NotchWindow>> = const { RefCell::new(None) };
     static TRACKER: RefCell<Tracker> = RefCell::new(Tracker::default());
@@ -38,7 +41,7 @@ thread_local! {
     static GENERATION: Cell<u64> = const { Cell::new(0) };
     static CLOCK: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
     static ON_START: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
-    static ON_OPEN: RefCell<Option<Box<dyn Fn(String, bool)>>> = const { RefCell::new(None) };
+    static ON_OPEN: RefCell<Option<OpenHook>> = const { RefCell::new(None) };
     /// History ids behind the stack rows, and the pasted take's id.
     static RECENT_IDS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static PASTED_ID: RefCell<String> = const { RefCell::new(String::new()) };

@@ -36,6 +36,7 @@ pub fn write_flac(samples: &[f32], sample_rate: u32, path: &Path) -> Result<u64,
 struct Encoded {
     bytes: Vec<u8>,
     /// (offset, length, header length including its CRC-8) per frame.
+    #[cfg_attr(not(test), allow(dead_code, reason = "read by the tests only"))]
     frames: Vec<(usize, usize, usize)>,
 }
 

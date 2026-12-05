@@ -16,11 +16,33 @@ runs:
       with:
         arch: x64
 
+    # LunarG's own installer, run silently. The humbletim/install-vulkan-sdk
+    # action unpacks the installer with 7z, which since SDK 1.4.313 yields
+    # bin/ only (no Include/, no Lib/), so CMake's FindVulkan failed.
     - name: Vulkan SDK
-      uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
-      with:
-        version: '1.4.341.1'
-        cache: false
+      shell: pwsh
+      env:
+        VULKAN_SDK_VERSION: '1.4.341.1'
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ver = $env:VULKAN_SDK_VERSION
+        $exe = Join-Path $env:RUNNER_TEMP 'vulkan_sdk.exe'
+        $root = "C:\VulkanSDK\$ver"
+        Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$ver/windows/vulkan_sdk.exe" -OutFile $exe
+        $sig = Get-AuthenticodeSignature $exe
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'LunarG') {
+          throw "vulkan_sdk.exe signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
+        }
+        $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @(
+          '--root', $root, '--accept-licenses', '--default-answer', '--confirm-command', 'install')
+        if ($p.ExitCode -ne 0) { throw "Vulkan SDK installer exited with $($p.ExitCode)" }
+        foreach ($f in 'Include\vulkan\vulkan.h', 'Lib\vulkan-1.lib', 'Bin\glslc.exe') {
+          if (-not (Test-Path (Join-Path $root $f))) { throw "Vulkan SDK incomplete: $f is missing" }
+        }
+        Remove-Item $exe
+        "VULKAN_SDK=$root" >> $env:GITHUB_ENV
+        (Join-Path $root 'Bin') >> $env:GITHUB_PATH
+        $env:VULKAN_SDK = $root
 
     - name: CMake settings
       shell: pwsh

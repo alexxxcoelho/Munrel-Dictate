@@ -39,6 +39,10 @@ use transcribe_cpp::V2TranscribeCppEngine;
 // `crate::engine::NativeSttSessionV2` resolves.
 pub use nemotron::{NativeSttSessionV2, StreamFinishState};
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one engine per session, never moved in a hot path"
+)]
 pub enum UnifiedSttEngine {
     Nemotron(V2NemotronEngine),
     /// Any transcribe.cpp family (Whisper, Parakeet TDT batch, Cohere,

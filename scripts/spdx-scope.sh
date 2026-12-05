@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+# shellcheck shell=bash
 #
 # Which files of this repository carry the Munrel SPDX header — the ONE
 # definition, sourced by scripts/check-spdx-headers.sh (check and --fix) and by

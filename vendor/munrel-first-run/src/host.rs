@@ -68,12 +68,15 @@ pub trait HostPort: Send + Sync + 'static {
     }
 }
 
+/// A reaction to a window action: `(action id, argument)`.
+pub type ActionHook = Box<dyn Fn(&str, &str)>;
+
 /// The app's own reactions, on the UI thread.
 #[derive(Default)]
 pub struct Hooks {
     /// An action of the window this module does not handle (`keychain.check`,
     /// the tour's…).
-    pub action: Option<Box<dyn Fn(&str, &str)>>,
+    pub action: Option<ActionHook>,
     /// The onboarding was finished (`onboarding_completed` is being written).
     pub finish: Option<Box<dyn Fn()>>,
     /// The values were (re)loaded.

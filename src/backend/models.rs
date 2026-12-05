@@ -144,25 +144,6 @@ pub fn engine_spec() -> Result<EngineSpec, String> {
     }
 }
 
-/// The engine family of a weights file, from its magic bytes: a whisper.cpp
-/// `.bin` must be named; a GGUF names its own architecture (`None` lets the
-/// loader read it).
-fn family_of_file(path: &Path) -> Option<String> {
-    use std::io::Read;
-    let mut head = [0u8; 8];
-    let read = fs::File::open(path)
-        .and_then(|mut file| file.read(&mut head))
-        .unwrap_or(0);
-    family_for(advanced::sniff_format(&head[..read]))
-}
-
-fn family_for(format: Option<Format>) -> Option<String> {
-    match format {
-        Some(Format::Ggml) => Some("WhisperCPP".to_owned()),
-        Some(Format::Gguf) | None => None,
-    }
-}
-
 // ---------------------------------------------------------------- catalogue
 
 /// The last catalogue the gateway served (from disk or memory), in the order
@@ -879,28 +860,6 @@ mod tests {
             ..state(false, false)
         };
         assert_eq!(row_status(&failed, false, false, false), "Échec : réseau");
-    }
-
-    #[test]
-    fn the_engine_family_follows_the_file_format() {
-        assert_eq!(
-            family_for(Some(Format::Ggml)).as_deref(),
-            Some("WhisperCPP")
-        );
-        assert_eq!(
-            family_for(Some(Format::Gguf)),
-            None,
-            "a GGUF names its architecture"
-        );
-        assert_eq!(family_for(None), None);
-        let dir = tempfile::tempdir().unwrap();
-        let ggml = dir.path().join("a.bin");
-        std::fs::write(&ggml, b"ggml\0\0\0\0rest").unwrap();
-        assert_eq!(family_of_file(&ggml).as_deref(), Some("WhisperCPP"));
-        let gguf = dir.path().join("b.gguf");
-        std::fs::write(&gguf, b"GGUF\x03\0\0\0").unwrap();
-        assert_eq!(family_of_file(&gguf), None);
-        assert_eq!(family_of_file(&dir.path().join("missing")), None);
     }
 
     #[test]
