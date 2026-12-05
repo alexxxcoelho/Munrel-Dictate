@@ -61,6 +61,9 @@ msgstr "Dictation shortcut"
 msgid "Réduire"
 msgstr "Minimize"
 
+msgid "Agrandir"
+msgstr "Maximize"
+
 msgid "Langue de l’interface"
 msgstr "Interface language"
 

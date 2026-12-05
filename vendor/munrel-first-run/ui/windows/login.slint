@@ -11,6 +11,7 @@ import { HeroSplit } from "../secondary/hero.slint";
 import { HeroInk, HeroText, HeroStepTitle, HeroLink } from "../secondary/hero.slint";
 import { SignInForm } from "../secondary/sign-in-form.slint";
 import { LoginState } from "../settings/login-state.slint";
+import { WindowChrome } from "../munrel/molecules/window-chrome.slint";
 
 export component LoginWindow inherits Window {
     default-font-family: HeroInk.font;
@@ -25,6 +26,8 @@ export component LoginWindow inherits Window {
     // traffic lights over the photo, this title drawn by the OS.
     // The round × (WindowActionButtons) is drawn by the real page too: kept.
     title: @tr("Sign in to Munrel");
+    // Windows: no system frame; the photo's top strip moves the window.
+    no-frame: WindowChrome.custom;
     width: 1020px;
     height: 560px;
     background: Theme.bg-base;
@@ -58,6 +61,9 @@ export component LoginWindow inherits Window {
         headline-b: @tr("Vos idées, au travail.");
         tagline: [@tr("Parlez librement."), @tr("Munrel transforme"), @tr("votre voix en texte, en"), @tr("notes et en actions.")];
         close => { root.navigate("bootstrap"); }
+        // Windows: « – » beside « × » (macOS: the traffic lights).
+        show-minimize: WindowChrome.custom;
+        minimize => { WindowChrome.act("minimize"); }
 
         VerticalLayout {
             padding-top: 38px;

@@ -61,6 +61,9 @@ msgstr "Scorciatoia di dettatura"
 msgid "Réduire"
 msgstr "Riduci a icona"
 
+msgid "Agrandir"
+msgstr "Ingrandisci"
+
 msgid "Langue de l’interface"
 msgstr "Lingua dell’interfaccia"
 

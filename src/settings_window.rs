@@ -91,6 +91,7 @@ pub fn open(section: &str) -> Result<(), slint::PlatformError> {
     let exists = WINDOW.with(|slot| slot.borrow().is_some());
     if !exists {
         let window = crate::as_unified(SettingsWindow::new)?;
+        munrel_first_run::window_chrome!(window, crate::WindowChrome);
         install(&window);
         WINDOW.with(|slot| *slot.borrow_mut() = Some(window));
         crate::first_run::install();

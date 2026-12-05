@@ -21,6 +21,10 @@ direct-distribution = ["munrel-permissions/direct-distribution"]
 # microphone lists and test, account step. Needs the Slint runtime and the
 # audio crate; the build scripts (library path, catalogs) do without.
 host = ["dep:slint", "dep:munrel-live"]
+# The window frame drawn where the OS draws none (`chrome`: drag, « – » « □ »
+# « × », native window attributes): reaches the winit window. Desktop builds only
+# (not on the phones: no winit there).
+chrome = ["dep:slint", "slint/unstable-winit-030"]
 
 [dependencies]
 munrel-permissions = { path = "../munrel-permissions", default-features = false }

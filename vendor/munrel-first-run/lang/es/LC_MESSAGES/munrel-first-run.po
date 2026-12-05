@@ -61,6 +61,9 @@ msgstr "Atajo de dictado"
 msgid "Réduire"
 msgstr "Minimizar"
 
+msgid "Agrandir"
+msgstr "Maximizar"
+
 msgid "Langue de l’interface"
 msgstr "Idioma de la interfaz"
 

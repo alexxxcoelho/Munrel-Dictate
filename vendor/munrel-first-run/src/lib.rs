@@ -36,6 +36,8 @@
 //! * [`notch`] — what the dictation notch shows for a take (faces, clock, pasted card);
 //! * [`capture`] — a history record as the shared record page shows it;
 //! * [`dashboard`] — the texts of the weekly dashboard (figures, week);
+//! * `chrome` (feature `chrome`) — the window frame drawn where the OS draws
+//!   none (Windows): drag, « – » « □ » « × », native window attributes;
 //! * `host` (feature `host`) — the onboarding glue every app runs (views,
 //!   writes, permissions, devices, account step) and its macros.
 
@@ -45,6 +47,8 @@ pub mod picker;
 
 pub mod account;
 pub mod capture;
+#[cfg(feature = "chrome")]
+pub mod chrome;
 pub mod config;
 pub mod dashboard;
 #[cfg(feature = "host")]

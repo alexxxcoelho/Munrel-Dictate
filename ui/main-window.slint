@@ -29,6 +29,7 @@ import { TreeNode } from "@munrel-first-run/munrel/tokens/tree-node.slint";
 import { MenuAction } from "@munrel-first-run/munrel/tokens/menu-action.slint";
 import { LiveCapture } from "@munrel-first-run/spaces/capture/model.slint";
 import { StatusMenuItem } from "@munrel-first-run/munrel/molecules/status-menu-item.slint";
+import { WindowChrome, WindowControls, WindowDragArea } from "@munrel-first-run/munrel/molecules/window-chrome.slint";
 
 
 // « Passer à Munrel » under the dashboard figures: Découvrir / ×.
@@ -112,6 +113,8 @@ export component MainWindow inherits Window {
     callback forward();
 
     title: "Munrel Dictate";
+    // Windows: no system frame; the top bar moves the window (as every Munrel app).
+    no-frame: WindowChrome.custom;
     min-width: 860px;
     min-height: 560px;
     preferred-width: 1200px;
@@ -130,13 +133,24 @@ export component MainWindow inherits Window {
         // ── c1 · top bar ──
         // As Munrel's AppFrame: 40px. On macOS the title is the OS one, drawn
         // next to the traffic lights (src/lib.rs `as_titled`), so it sits on
-        // their line; elsewhere the bar shows it.
+        // their line, and the settings wheel is at the right. Windows (no
+        // system frame, as every Munrel app): the wheel on the left, the title after it,
+        // « – » « □ » « × » at the right; the whole bar moves the window.
         Rectangle {
             height: Theme.topbar-height;
             background: Theme.bg-base;
+            WindowDragArea { maximizable: true; }
             HorizontalLayout {
-                padding-left: Theme.space-l;
-                padding-right: Theme.space-m;
+                padding-left: WindowChrome.custom ? Theme.space-s : Theme.space-l;
+                padding-right: WindowChrome.custom ? Theme.space-xs : Theme.space-m;
+                spacing: Theme.space-xs;
+                if WindowChrome.custom : VCenter {
+                    IconButton {
+                        icon: Icons.settings;
+                        label: @tr("Réglages");
+                        clicked => { root.open-settings("general"); }
+                    }
+                }
                 if !root.mac : RowLabel {
                     text: "Munrel Dictate";
                     color: Theme.text-primary;
@@ -144,13 +158,14 @@ export component MainWindow inherits Window {
                     vertical-alignment: center;
                 }
                 Rectangle { horizontal-stretch: 1; }
-                VCenter {
+                if !WindowChrome.custom : VCenter {
                     IconButton {
                         icon: Icons.settings;
                         label: @tr("Réglages");
                         clicked => { root.open-settings("general"); }
                     }
                 }
+                if WindowChrome.custom : WindowControls { maximizable: true; }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
         }

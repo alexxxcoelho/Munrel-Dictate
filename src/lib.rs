@@ -48,6 +48,8 @@ enum Chrome {
     /// the OS-drawn title over the window's own top bar, so the title sits
     /// on the traffic lights' line.
     Titled,
+    /// A floating surface (notch, popover): on Windows never in the taskbar.
+    Tool,
 }
 
 thread_local! {
@@ -81,6 +83,14 @@ pub fn as_titled<T>(
     with_chrome(Chrome::Titled, create)
 }
 
+/// Creates one floating surface (the notch, the popover): on Windows it stays
+/// out of the taskbar; its Slint window already has no frame.
+pub fn as_tool<T>(
+    create: impl FnOnce() -> Result<T, slint::PlatformError>,
+) -> Result<T, slint::PlatformError> {
+    with_chrome(Chrome::Tool, create)
+}
+
 fn with_chrome<T>(
     chrome: Chrome,
     create: impl FnOnce() -> Result<T, slint::PlatformError>,
@@ -109,12 +119,23 @@ fn backend_selector() -> slint::BackendSelector {
             Chrome::Titled => attributes
                 .with_titlebar_transparent(true)
                 .with_fullsize_content_view(true),
-            Chrome::Native => attributes,
+            Chrome::Native | Chrome::Tool => attributes,
         }
     })
 }
 
+/// Windows, Linux: the windows draw their own frame (`no-frame:
+/// WindowChrome.custom`, munrel_first_run::chrome); here the native side of
+/// it: the `.exe` icon, the frameless shadow and rounded corners, the
+/// floating surfaces kept out of the taskbar.
 #[cfg(not(target_os = "macos"))]
 fn backend_selector() -> slint::BackendSelector {
-    slint::BackendSelector::new()
+    use munrel_first_run::chrome::{self, Frame};
+    slint::BackendSelector::new().with_winit_window_attributes_hook(|attributes| {
+        let frame = match NEXT.with(|next| next.get()) {
+            Chrome::Tool => Frame::Tool,
+            _ => Frame::App,
+        };
+        chrome::attributes(attributes, frame)
+    })
 }

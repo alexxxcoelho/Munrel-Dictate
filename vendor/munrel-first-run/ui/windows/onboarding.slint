@@ -6,6 +6,7 @@
 import { Theme } from "../munrel/tokens/theme.slint";
 import { Icons } from "../munrel/tokens/icons.slint";
 import { HeroSplit } from "../secondary/hero.slint";
+import { WindowChrome } from "../munrel/molecules/window-chrome.slint";
 import { HeroInk, HeroStepTitle, HeroNotice, HeroGhostButton, HeroSkipButton, HeroPrimaryButton } from "../secondary/hero.slint";
 import { OnboardingSteps, HeroOption } from "../secondary/hero.slint";
 import { OnboardingConfig } from "../secondary/onboarding-config.slint";
@@ -186,6 +187,8 @@ export component OnboardingWindow inherits Window {
     // The OS draws this title over the photo (macOS overlay title bar,
     // traffic lights top-left).
     title: root.dictate ? @tr("Welcome to Munrel Dictate") : @tr("Welcome to Munrel");
+    // Windows: no system frame (HeroSplit draws « – » « × », its top strip moves it).
+    no-frame: WindowChrome.custom;
     width: 1020px;
     height: 560px;
     background: Theme.bg-base;

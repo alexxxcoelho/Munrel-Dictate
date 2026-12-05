@@ -186,7 +186,7 @@ fn open(id: String, raw: bool) {
 /// Creates the notch window (hidden on Windows, on screen and empty on
 /// macOS). Call once, with the event loop about to run.
 pub fn install() -> Result<(), slint::PlatformError> {
-    let window = NotchWindow::new()?;
+    let window = crate::as_tool(NotchWindow::new)?;
     window.set_phase("idle".into());
     window.set_kind(surface_kind().into());
     window.set_shown(false);

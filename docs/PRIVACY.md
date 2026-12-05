@@ -2,7 +2,7 @@
 
 Munrel Dictate runs on macOS and Windows. The paths and system services below
 are the macOS ones; on Windows, the same folders sit in your user folder
-(`C:\Users\<you>`) and the session tokens in the Windows Credential Manager.
+(`%USERPROFILE%`) and the session tokens in the Windows Credential Manager.
 
 **Munrel Dictate is offline by default.** Everything it does with your voice
 happens on your machine. This document says exactly what is stored, what can

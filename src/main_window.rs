@@ -95,6 +95,7 @@ pub fn open() {
     if !created {
         match crate::as_titled(MainWindow::new) {
             Ok(window) => {
+                munrel_first_run::window_chrome!(window, crate::WindowChrome);
                 wire(&window);
                 WINDOW.with(|w| *w.borrow_mut() = Some(window));
                 refresh_all();

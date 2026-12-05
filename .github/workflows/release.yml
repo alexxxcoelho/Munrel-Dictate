@@ -7,12 +7,13 @@
 #
 # A fork without the Apple/Windows secrets still builds: the signing steps are
 # guarded and the artifacts are unsigned. Unsigned binaries are never
-# published. macOS decides: built without its signing secrets, the GitHub
+# published on macOS: built without its signing secrets, the GitHub
 # release is created as a DRAFT (invisible to users and to the self-update,
-# which reads the latest published release) and the run says why. Windows is
-# optional while there is no certificate: an unsigned (or failed) Windows build
-# is simply left out (no setup.exe, no windows entry in latest.json) and the
-# macOS release is published without it.
+# which reads the latest published release) and the run says why. Windows has
+# no certificate yet: its installer ships unsigned, with a warning. Both
+# platforms are required: a failed macOS or Windows build means no release at
+# all, and a release without latest.json (no update signing key) fails too
+# (v0.2.0 went out macOS-only, without a Windows self-update).
 # Publishing is a human decision, made by having the secrets in the repository.
 #
 # Secrets used:
@@ -131,6 +132,17 @@ jobs:
         run: |
           ./scripts/fetch-scribe-runtime.sh --platform "macos-${{ matrix.arch }}" \
             --stage-dir "build/scribe-runtime-${{ matrix.arch }}"
+
+      # A build without the key cannot update itself (Settings › À propos
+      # says « pas disponible »): never publish one.
+      - name: Require the update key
+        env:
+          MUNREL_DICTATE_UPDATE_PUBKEY: ${{ secrets.MUNREL_DICTATE_UPDATE_PUBKEY || vars.MUNREL_DICTATE_UPDATE_PUBKEY }}
+        run: |
+          if [ -z "$MUNREL_DICTATE_UPDATE_PUBKEY" ]; then
+            echo "::error::MUNREL_DICTATE_UPDATE_PUBKEY is empty: this release could not update itself"
+            exit 1
+          fi
 
       - name: Build
         env:
@@ -275,6 +287,17 @@ jobs:
         shell: bash
         run: ./scripts/fetch-scribe-runtime.sh --platform windows-x64 --stage-dir build/scribe-runtime-windows
 
+      # Same guard as macOS: no release without self-update.
+      - name: Require the update key
+        shell: bash
+        env:
+          MUNREL_DICTATE_UPDATE_PUBKEY: ${{ secrets.MUNREL_DICTATE_UPDATE_PUBKEY || vars.MUNREL_DICTATE_UPDATE_PUBKEY }}
+        run: |
+          if [ -z "$MUNREL_DICTATE_UPDATE_PUBKEY" ]; then
+            echo "::error::MUNREL_DICTATE_UPDATE_PUBKEY is empty: this release could not update itself"
+            exit 1
+          fi
+
       - name: Build
         env:
           MUNREL_DICTATE_POSTHOG_KEY: ${{ secrets.MUNREL_DICTATE_POSTHOG_KEY || vars.MUNREL_DICTATE_POSTHOG_KEY }}
@@ -314,8 +337,8 @@ jobs:
   release:
     name: GitHub Release
     needs: [macos, windows]
-    # Windows may fail or be unsigned: the release only needs macOS.
-    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    # Both platforms or nothing (v0.2.0 shipped macOS-only).
+    if: ${{ !cancelled() && needs.macos.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     # The only build-adjacent job that writes: it creates the release and its
     # assets. Everything above is read-only.
@@ -345,7 +368,6 @@ jobs:
         env:
           MACOS_SIGNED: ${{ needs.macos.outputs.signed }}
           WINDOWS_SIGNED: ${{ needs.windows.outputs.signed }}
-          WINDOWS_RESULT: ${{ needs.windows.result }}
         run: |
           if [ "$MACOS_SIGNED" = "true" ]; then
             echo "draft=false" >> "$GITHUB_OUTPUT"
@@ -355,12 +377,11 @@ jobs:
             echo "::error::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
           fi
-          # Windows ships only signed and built.
-          if [ "$WINDOWS_RESULT" = "success" ] && [ "$WINDOWS_SIGNED" = "true" ]; then
-            echo "windows=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "windows=false" >> "$GITHUB_OUTPUT"
-            message="Windows left out of this release (build: ${WINDOWS_RESULT:-none}, signed: ${WINDOWS_SIGNED:-false}): macOS only."
+          # No Windows certificate yet (SignPath Foundation to apply for): the
+          # installer ships unsigned, SmartScreen warns until it has a
+          # reputation. Its self-update stays checked by minisign (latest.json).
+          if [ "$WINDOWS_SIGNED" != "true" ]; then
+            message="Unsigned Windows installer: published anyway (SmartScreen will warn)."
             echo "::warning::$message"
             echo "$message" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -371,19 +392,13 @@ jobs:
           path: artifacts
 
       - name: Collect assets
-        env:
-          WINDOWS: ${{ steps.publish.outputs.windows }}
         run: |
           set -euo pipefail
           VERSION="${{ steps.version.outputs.value }}"
           mkdir -p release
           find artifacts -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.app.tar.gz' \) -exec cp {} release/ \;
-          required=("Munrel-Dictate-${VERSION}-arm64.dmg" "Munrel-Dictate-${VERSION}-arm64.app.tar.gz")
-          if [ "$WINDOWS" = "true" ]; then
-            required+=("Munrel-Dictate-${VERSION}-setup.exe")
-          else
-            rm -f release/*.exe   # an unsigned installer is never published
-          fi
+          required=("Munrel-Dictate-${VERSION}-arm64.dmg" "Munrel-Dictate-${VERSION}-arm64.app.tar.gz"
+                    "Munrel-Dictate-${VERSION}-setup.exe")
           ls -l release
           for name in "${required[@]}"
           do
@@ -397,8 +412,8 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.version.outputs.value }}"
           if [ -z "${MUNREL_DICTATE_UPDATE_SIGNING_KEY}" ]; then
-            echo "::warning::MUNREL_DICTATE_UPDATE_SIGNING_KEY absent — no latest.json: installed apps will not see this release."
-            exit 0
+            echo "::error::MUNREL_DICTATE_UPDATE_SIGNING_KEY absent — no latest.json: installed apps would never see this release."
+            exit 1
           fi
           sudo apt-get update -qq && sudo apt-get install -y -qq minisign
           key="$RUNNER_TEMP/update.key"
@@ -415,9 +430,7 @@ jobs:
           }
           {
             entry darwin-aarch64 "Munrel-Dictate-${VERSION}-arm64.app.tar.gz"
-            if [ -f "release/Munrel-Dictate-${VERSION}-setup.exe" ]; then
-              entry windows-x86_64 "Munrel-Dictate-${VERSION}-setup.exe"
-            fi
+            entry windows-x86_64 "Munrel-Dictate-${VERSION}-setup.exe"
           } | jq -s --arg version "$VERSION" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
                 --arg notes "Munrel Dictate ${VERSION}" \
                 '{version: $version, pub_date: $date, notes: $notes, platforms: add}' > release/latest.json
@@ -440,9 +453,8 @@ jobs:
           draft: ${{ steps.publish.outputs.draft == 'true' }}
           prerelease: false
           generate_release_notes: true
-          # latest.json is absent when the signing key is, setup.exe while
-          # Windows is left out: not an error.
-          fail_on_unmatched_files: false
+          # Every asset is required (checked above): a missing one is an error.
+          fail_on_unmatched_files: true
           files: |
             release/Munrel-Dictate-${{ steps.version.outputs.value }}-arm64.dmg
             release/Munrel-Dictate-${{ steps.version.outputs.value }}-setup.exe

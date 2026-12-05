@@ -61,6 +61,9 @@ msgstr "Diktierkürzel"
 msgid "Réduire"
 msgstr "Minimieren"
 
+msgid "Agrandir"
+msgstr "Maximieren"
+
 msgid "Langue de l’interface"
 msgstr "Sprache der Oberfläche"
 

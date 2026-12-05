@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Window chrome where the OS draws none (Windows, Linux): the window has no
+// system frame (`no-frame: WindowChrome.custom`), its own top bar moves it
+// (WindowDragArea) and carries « – » « □ » « × » at its right end
+// (WindowControls). macOS keeps the OS chrome: the traffic lights.
+// As the Munrel apps' web title bar: 32×28 buttons 2px apart, 14px glyph,
+// hover plate, « × » red on hover. The rule for the top
+// bar on Windows: the global controls (settings, notifications) on the left,
+// the window buttons on the right.
+// The host wires each window (munrel_first_run::window_chrome!): every window
+// has its own copy of this global.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Icon } from "../atoms/icon.slint";
+
+export global WindowChrome {
+    // The window draws its own frame (no OS title bar).
+    in-out property <bool> custom;
+    // "drag" | "minimize" | "maximize" | "close" (munrel_first_run::chrome::act).
+    callback act(string);
+}
+
+component WindowButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> danger;
+    callback clicked();
+
+    width: 32px;
+    height: 28px;
+    border-radius: Theme.radius-control;
+    background: touch.has-hover ? (root.danger ? Theme.error : Theme.bg-hover) : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Icon {
+        d: root.icon;
+        size: 14px;
+        color: touch.has-hover ? (root.danger ? #FFFFFF : Theme.text-primary) : Theme.text-secondary;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// « – » « □ » « × ». Place it with `if WindowChrome.custom : WindowControls { }`.
+export component WindowControls inherits HorizontalLayout {
+    in property <bool> minimizable: true;
+    in property <bool> maximizable: false;
+
+    spacing: 2px;
+    alignment: end;
+    horizontal-stretch: 0;
+
+    if root.minimizable : VerticalLayout {
+        alignment: center;
+        WindowButton {
+            icon: Icons.minus;
+            label: @tr("Réduire");
+            clicked => { WindowChrome.act("minimize"); }
+        }
+    }
+    if root.maximizable : VerticalLayout {
+        alignment: center;
+        WindowButton {
+            icon: "M5 5h14v14h-14z";
+            label: @tr("Agrandir");
+            clicked => { WindowChrome.act("maximize"); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        WindowButton {
+            icon: Icons.close;
+            label: @tr("Fermer");
+            danger: true;
+            clicked => { WindowChrome.act("close"); }
+        }
+    }
+}
+
+// The top bar's free area: pressing moves the window (the OS move loop), a
+// double click maximises a `maximizable` window. Declare it before the bar's
+// buttons so they stay on top of it. Inert under the OS chrome.
+export component WindowDragArea inherits TouchArea {
+    in property <bool> maximizable: false;
+
+    pointer-event(event) => {
+        if (WindowChrome.custom && event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+            WindowChrome.act("drag");
+        }
+    }
+    double-clicked => {
+        if (WindowChrome.custom && root.maximizable) {
+            WindowChrome.act("maximize");
+        }
+    }
+}

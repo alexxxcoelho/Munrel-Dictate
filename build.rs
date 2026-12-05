@@ -74,6 +74,16 @@ fn main() {
         println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN/transcribe-libs");
     }
 
+    // (4) Windows: the app icon in the .exe (resource 1), for Explorer and
+    // for the windows themselves: munrel_first_run::chrome reads it back for
+    // the title bar and the taskbar (without it, Windows' blank icon).
+    if target_os == "windows" {
+        embed_icon(
+            &PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"))
+                .join("packaging/windows/installer.ico"),
+        );
+    }
+
     // (1) The UI. Every control is ours (ui/components, ui/theme): no std-widgets
     // style to select. The sign-in and onboarding windows are the Munrel apps'
     // shared ones (munrel-first-run): their Slint sources come through the
@@ -188,6 +198,18 @@ fn profile_dir() -> Option<PathBuf> {
 /// Signature Invalid »). An identical file is left alone; otherwise the old
 /// one is removed first and the copy is a new file. `fs::copy` keeps the
 /// permission bits (llama-server stays executable).
+/// Compiles a one-line resource script (`1 ICON "<ico>"`) into the binary.
+fn embed_icon(ico: &std::path::Path) {
+    println!("cargo:rerun-if-changed={}", ico.display());
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
+    let rc = out_dir.join("app-icon.rc");
+    let path = ico.display().to_string().replace('\\', "\\\\");
+    fs::write(&rc, format!("1 ICON \"{path}\"\n")).expect("app-icon.rc");
+    if let Err(error) = embed_resource::compile(&rc, embed_resource::NONE).manifest_optional() {
+        println!("cargo:warning=app icon not embedded: {error}");
+    }
+}
+
 fn copy_fresh(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     if fs::read(to)
         .ok()

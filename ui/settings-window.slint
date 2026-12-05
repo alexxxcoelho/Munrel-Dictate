@@ -13,6 +13,7 @@ import { SettingsLook } from "@munrel-first-run/settings/settings-kit.slint";
 import { SettingsRail, SettingsHeader } from "@munrel-first-run/settings/settings-frame.slint";
 import { PickerLayerHost } from "@munrel-first-run/munrel/organisms/picker-layer-host.slint";
 import { SettingsData } from "settings/settings-data.slint";
+import { WindowChrome } from "@munrel-first-run/munrel/molecules/window-chrome.slint";
 // Réglages › Dictée is Munrel's panel itself (shared crate): model select with
 // speed / accuracy, the models table, audio, Avancé.
 import { SettingsDictationSection } from "@munrel-first-run/settings/section-dictation.slint";
@@ -24,6 +25,8 @@ import {
 export component SettingsWindow inherits Window {
     default-font-family: Theme.font;
     title: @tr("Réglages");
+    // Windows: no system frame; the header moves the window and carries « – » « × ».
+    no-frame: WindowChrome.custom;
     width: SettingsLook.window-width;
     height: SettingsLook.window-height;
     background: Theme.bg-base;

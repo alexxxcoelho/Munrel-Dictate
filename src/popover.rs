@@ -431,7 +431,7 @@ fn ensure_window() -> Result<(), slint::PlatformError> {
     if WINDOW.with(|w| w.borrow().is_some()) {
         return Ok(());
     }
-    let window = PopoverWindow::new()?;
+    let window = crate::as_tool(PopoverWindow::new)?;
     window.on_dismiss(hide);
     window.on_dictate(|| {
         hide();

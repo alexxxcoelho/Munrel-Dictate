@@ -110,6 +110,10 @@ import sys
 with open(sys.argv[1], "r", encoding="utf-8") as fh:
     manifest = json.load(fh)
 
+# Windows' Python writes "\r\n": the "\r" would stay glued to every value
+# ("size_bytes is not a positive integer: 2327524", release v0.2.0).
+sys.stdout.reconfigure(newline="\n")
+
 for key in ("id", "file", "url", "sha256", "size_bytes", "license"):
     value = manifest.get(key)
     text = "" if value is None else str(value)

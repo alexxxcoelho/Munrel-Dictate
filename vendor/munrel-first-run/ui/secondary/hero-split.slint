@@ -7,6 +7,7 @@
 import { Theme } from "../munrel/tokens/theme.slint";
 import { Icons } from "../munrel/tokens/icons.slint";
 import { HeroInk, HeroText, HeroHeadline, HeroNote, HeroRoundButton, HeroTypewriter } from "hero-parts.slint";
+import { WindowChrome, WindowDragArea } from "../munrel/molecules/window-chrome.slint";
 
 export component HeroSplit inherits Rectangle {
     in property <image> backdrop;
@@ -34,7 +35,8 @@ export component HeroSplit inherits Rectangle {
     out property <length> hero-width: (root.width - 2px) * 1.1 / 2.1;
 
     background: Theme.bg-base;
-    border-radius: Theme.radius-dialog;
+    // Windows rounds the frameless window itself (DWM corners).
+    border-radius: WindowChrome.custom ? 0px : Theme.radius-dialog;
     border-width: 1px;
     border-color: #FFFFFF14;
     clip: true;
@@ -170,6 +172,15 @@ export component HeroSplit inherits Rectangle {
         height: root.height - 2px;
         background: @linear-gradient(90deg, #0A090800 0%, #0A09088C 22%, #0A0908C6 100%);
         @children
+    }
+
+    // Windows: the top strip moves the frameless window (macOS: the
+    // transparent title bar does). Under the controls, over the photo.
+    WindowDragArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: 36px;
     }
 
     // Window controls (.ob-window-controls): top 14, right 16, gap 6.

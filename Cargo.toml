@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
@@ -29,8 +29,9 @@ path = "src/main.rs"
 
 [dependencies]
 # UI. Skia draws glyphs with subpixel precision (femtovg snapped letters up and
-# down inside words).
-slint = { version = "=1.19.1", features = ["renderer-skia"] }
+# down inside words). unstable-winit-030 on every desktop: the Windows bubble
+# drags through winit's move loop (src/notch.rs, on_drag_window).
+slint = { version = "=1.19.1", features = ["renderer-skia", "unstable-winit-030"] }
 
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "7"
@@ -51,7 +52,7 @@ munrel-account-core = { path = "vendor/munrel-account-core" }
 # build.rs, their logic linked here).
 # `direct-distribution`: Dictate ships outside the stores, so the onboarding's
 # Accessibility step (AXIsProcessTrusted, the settings pane) is compiled in.
-munrel-first-run = { path = "vendor/munrel-first-run", features = ["account-core", "direct-distribution", "host"] }
+munrel-first-run = { path = "vendor/munrel-first-run", features = ["account-core", "direct-distribution", "host", "chrome"] }
 # The dictation history shared by the Munrel apps (history.db: list, record,
 # versions, delivery, weekly dashboard) and its store.
 munrel-history = { path = "vendor/munrel-history" }
@@ -93,6 +94,8 @@ tempfile = "3"
 
 [build-dependencies]
 slint-build = "=1.19.1"
+# The app icon in the Windows .exe (build.rs `embed_icon`).
+embed-resource = "3.0"
 # The shared sign-in / onboarding windows: library path and catalogs.
 munrel-first-run = { path = "vendor/munrel-first-run" }
 

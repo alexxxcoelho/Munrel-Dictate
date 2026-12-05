@@ -431,6 +431,7 @@ fn open_at(position: usize, done: impl Fn() + 'static) -> Result<(), slint::Plat
         return Ok(());
     }
     let window = crate::as_splash(OnboardingWindow::new)?;
+    munrel_first_run::window_chrome!(window, crate::WindowChrome);
     let photos: Vec<slint::Image> = window
         .global::<crate::OnboardingBackdrops>()
         .get_photos()

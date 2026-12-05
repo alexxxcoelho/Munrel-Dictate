@@ -12,6 +12,7 @@ import { ItemSurface } from "../munrel/atoms/item-surface.slint";
 import { Pressable } from "../munrel/atoms/pressable.slint";
 import { Hairline } from "../munrel/atoms/hairline.slint";
 import { SettingsLook } from "settings-kit.slint";
+import { WindowChrome, WindowControls, WindowDragArea } from "../munrel/molecules/window-chrome.slint";
 
 // One rail entry: 15px icon (accent when current), 13/500 label, bg-hover plate when current.
 export component SettingsNavRow inherits ItemSurface {
@@ -154,52 +155,61 @@ export component SettingsHeader inherits Rectangle {
     callback back();
     height: SettingsLook.header-height;
 
+    // Windows: the header moves the frameless window and carries « – » « × »
+    // at its right end (macOS: the traffic lights sit over the rail).
+    WindowDragArea { }
     HorizontalLayout {
-        padding-left: SettingsLook.content-inset + Theme.space-xxs - (root.parent != "" ? 6px : 0px);
-        alignment: start;
-        if root.parent != "" : VerticalLayout {
-            alignment: center;
-            crumb := Rectangle {
-                height: 24px;
-                border-radius: Theme.radius-control;
-                background: crumb-press.has-hover ? Theme.bg-hover : transparent;
-                accessible-role: AccessibleRole.button;
-                accessible-label: root.parent;
-                accessible-action-default => { root.back(); }
-                HorizontalLayout {
-                    padding-left: 2px;
-                    padding-right: 6px;
-                    spacing: 2px;
-                    Icon {
-                        d: Icons.chevron-left;
-                        size: 13px;
-                        color: crumb-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            padding-left: SettingsLook.content-inset + Theme.space-xxs - (root.parent != "" ? 6px : 0px);
+            alignment: start;
+            if root.parent != "" : VerticalLayout {
+                alignment: center;
+                crumb := Rectangle {
+                    height: 24px;
+                    border-radius: Theme.radius-control;
+                    background: crumb-press.has-hover ? Theme.bg-hover : transparent;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: root.parent;
+                    accessible-action-default => { root.back(); }
+                    HorizontalLayout {
+                        padding-left: 2px;
+                        padding-right: 6px;
+                        spacing: 2px;
+                        Icon {
+                            d: Icons.chevron-left;
+                            size: 13px;
+                            color: crumb-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
+                        }
+                        Body {
+                            text: root.parent;
+                            font-weight: 500;
+                            color: crumb-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
+                            vertical-alignment: center;
+                        }
                     }
-                    Body {
-                        text: root.parent;
-                        font-weight: 500;
-                        color: crumb-press.has-hover ? Theme.text-primary : Theme.text-tertiary;
-                        vertical-alignment: center;
+                    crumb-press := Pressable {
+                        activated => { root.back(); }
                     }
-                }
-                crumb-press := Pressable {
-                    activated => { root.back(); }
                 }
             }
-        }
-        if root.parent != "" : HorizontalLayout {
-            padding-left: 4px;
-            padding-right: 8px;
+            if root.parent != "" : HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 8px;
+                Body {
+                    text: "/";
+                    color: Theme.text-tertiary;
+                    vertical-alignment: center;
+                }
+            }
             Body {
-                text: "/";
-                color: Theme.text-tertiary;
+                text: root.title;
+                font-weight: 600;
                 vertical-alignment: center;
             }
         }
-        Body {
-            text: root.title;
-            font-weight: 600;
-            vertical-alignment: center;
+        if WindowChrome.custom : WindowControls {
+            padding-right: Theme.space-s;
         }
     }
 }

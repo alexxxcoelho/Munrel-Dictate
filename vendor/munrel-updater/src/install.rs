@@ -251,7 +251,7 @@ fn platform_stage(
         let index = (0..zip.len())
             .find(|&i| {
                 zip.by_index(i)
-                    .map(|f| f.name().to_ascii_lowercase().ends_with(".exe"))
+                    .and_then(|f| f.name().map(|n| n.to_ascii_lowercase().ends_with(".exe")))
                     .unwrap_or(false)
             })
             .ok_or_else(|| UpdateError::Install("l'archive ne contient pas d'installeur".into()))?;

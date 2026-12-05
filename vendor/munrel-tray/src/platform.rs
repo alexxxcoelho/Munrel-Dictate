@@ -72,9 +72,16 @@ mod imp {
 
         let builder = TrayIconBuilder::new();
         // macOS tints a template icon for the menu bar's appearance itself.
+        // Template icons (tinted by the menu bar) exist on macOS only.
+        #[cfg(target_os = "macos")]
         let builder = if style == icon::Style::Template {
             builder.with_icon_templated(image)
         } else {
+            builder.with_icon(image)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let builder = {
+            let _ = &style;
             builder.with_icon(image)
         };
         let icon = builder
@@ -117,9 +124,16 @@ mod imp {
             }
         }));
         let builder = TrayIconBuilder::new();
+        // Template icons (tinted by the menu bar) exist on macOS only.
+        #[cfg(target_os = "macos")]
         let builder = if style == icon::Style::Template {
             builder.with_icon_templated(image)
         } else {
+            builder.with_icon(image)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let builder = {
+            let _ = &style;
             builder.with_icon(image)
         };
         let icon = builder
