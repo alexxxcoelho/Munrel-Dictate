@@ -5,7 +5,7 @@
 //! * **Channel**: the manifest `latest.json` attached to the newest GitHub
 //!   release (written and signed by `.github/workflows/release.yml`), checked
 //!   against this app's minisign public key. The key is injected at build time
-//!   (`MUNREL_DICTATE_UPDATE_PUBKEY`, see `docs/RELEASE.md`); a build without
+//!   (`MUNREL_DICTATE_UPDATE_PUBKEY`); a build without
 //!   it (a fork, a local build) has no self-update, and says so.
 //! * **When**: on request (« Vérifier les mises à jour »), always; at launch,
 //!   only if the user turned the automatic check on (off by default: no

@@ -38,7 +38,7 @@
 # Secret or variable: MUNREL_DICTATE_POSTHOG_KEY (opt-in telemetry; absent =
 # off in that build).
 #
-# Artifact names (docs/RELEASE.md and the website depend on them):
+# Artifact names (the website depends on them):
 #   Munrel-Dictate-<version>-arm64.dmg   (macOS ships for Apple silicon only)
 #   Munrel-Dictate-<version>-setup.exe
 # Self-update (src/core/updates.rs reads latest.json from the newest release):
