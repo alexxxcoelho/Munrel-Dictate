@@ -21,9 +21,10 @@ fn host() -> &'static ScribeHost {
     HOST.get_or_init(ScribeHost::new)
 }
 
-/// Whether this build can run Scribe at all (the sidecar is bundled).
+/// Whether this build can run Scribe at all (in-process on iOS/Android, or sidecar on desktop).
 pub fn available() -> bool {
-    munrel_live::scribe::find_server().is_some()
+    cfg!(any(target_os = "ios", target_os = "android"))
+        || munrel_live::scribe::find_server().is_some()
 }
 
 /// Stop the sidecar (quit, or Scribe turned off).
@@ -49,10 +50,21 @@ pub fn provider(fallback_language: String) -> ScribeProvider {
     Arc::new(move |language: &str| {
         let service = crate::backend::models::service()?;
         let handle = crate::backend::get()?.handle();
+        let started = std::time::Instant::now();
         match host().cleanup_for(&service, handle, language, &fallback_language) {
-            Ok(cleanup) => Some(cleanup),
+            Ok(cleanup) => {
+                eprintln!(
+                    "[munrel-scribe] provider ready: model={} lang={:?} load_ms={}",
+                    cleanup.model_id,
+                    cleanup.language,
+                    started.elapsed().as_millis()
+                );
+                Some(cleanup)
+            }
             Err(unavailable) => {
-                tracing::warn!(reason = %reason(&unavailable), "[Scribe] dictation kept raw");
+                let why = reason(&unavailable);
+                eprintln!("[munrel-scribe] provider unavailable ({language}): {why}");
+                tracing::warn!(reason = %why, "[Scribe] dictation kept raw");
                 None
             }
         }
@@ -60,8 +72,8 @@ pub fn provider(fallback_language: String) -> ScribeProvider {
 }
 
 /// « Nettoyer » on a dictation kept raw: the same clean-up as a take, on
-/// `text` (blocking: a worker thread). The text comes back unchanged when the
-/// guard refused the output.
+/// `text` (blocking: a worker thread). Fails with a clear message if Scribe
+/// cannot start or rejects the output.
 pub fn clean_text(text: &str, language: &str) -> Result<String, String> {
     let service =
         crate::backend::models::service().ok_or_else(|| crate::tr!("Modèles indisponibles."))?;
@@ -73,18 +85,52 @@ pub fn clean_text(text: &str, language: &str) -> Result<String, String> {
     } else {
         language
     };
+    eprintln!(
+        "[munrel-scribe] clean_text start: lang={language} bytes={}",
+        text.len()
+    );
+    // On mobile, free the resident speech model (~1.5-2 GB) before loading
+    // Scribe so the two models never sit in RAM together (avoids OOM / Jetsam).
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    crate::backend::dictation::engine_slot().unload();
+    let load_started = std::time::Instant::now();
     let cleanup = host()
         .cleanup_for(&service, handle, language, "fr")
-        .map_err(|unavailable| match unavailable {
-            ScribeUnavailable::NoModel => {
-                crate::tr!("Installez un modèle Scribe dans Réglages › Modèles.")
+        .map_err(|unavailable| {
+            let why = reason(&unavailable);
+            eprintln!("[munrel-scribe] cleanup_for failed: {why}");
+            match unavailable {
+                ScribeUnavailable::NoModel => {
+                    crate::tr!("Installez un modèle Scribe dans Réglages › Texte › Modèles Scribe.")
+                }
+                ScribeUnavailable::NoRuntime => {
+                    crate::tr!("Scribe n’est pas inclus dans cette version.")
+                }
+                ScribeUnavailable::Start(message) => {
+                    crate::tr!("Scribe n’a pas démarré : {}", message)
+                }
             }
-            ScribeUnavailable::NoRuntime => {
-                crate::tr!("Scribe n’est pas inclus dans cette version.")
-            }
-            ScribeUnavailable::Start(message) => crate::tr!("Scribe n’a pas démarré : {}", message),
         })?;
-    Ok(munrel_live::scribe::clean(&cleanup, text, language).0)
+    eprintln!(
+        "[munrel-scribe] runtime ready: model={} load_ms={}",
+        cleanup.model_id,
+        load_started.elapsed().as_millis()
+    );
+    let infer_started = std::time::Instant::now();
+    let (cleaned, step) = munrel_live::scribe::clean(&cleanup, text, language);
+    let infer_ms = infer_started.elapsed().as_millis();
+    eprintln!(
+        "[munrel-scribe] clean_text finished: infer_ms={infer_ms} accepted={} changed={} out_bytes={}",
+        step.is_some(),
+        cleaned != text,
+        cleaned.len()
+    );
+    if step.is_none() {
+        return Err(crate::tr!(
+            "Scribe n’a pas pu nettoyer ce texte (sortie rejetée ou erreur moteur)."
+        ));
+    }
+    Ok(cleaned)
 }
 
 // ---------------------------------------------------------------- catalogue
@@ -199,6 +245,13 @@ pub fn rows() -> Vec<munrel_model_install::peer::ModelRow> {
         &munrel_model_install::peer::PrimaryView::default(),
         &catalog_rows,
     )
+}
+
+/// Whether any Scribe language model is currently downloading or installing.
+pub fn any_busy() -> bool {
+    rows()
+        .iter()
+        .any(|row| matches!(row.state, munrel_model_install::peer::RowState::Busy { .. }))
 }
 
 /// Download a language (Munrel's `peer::install`). The message to show.

@@ -1,0 +1,1390 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Mobile onboarding flow (M1 Welcome + 7 steps M2-M8):
+//   0: M1 Welcome (wordmark, value props, UI language, start)
+//   1: M2 Account (Apple / Google / GitHub OAuth + email/password)
+//   2: M3 Voice model (radio cards with 5-square Speed & Accuracy ratings)
+//   3: M4 Dictation languages (live download bar + language checklist)
+//   4: M5 Scribe (before/after preview card)
+//   5: M6 Microphone (concentric golden rings + Munrel mark)
+//   6: M7 Action Button (iPhone side diagram + 3 numbered steps)
+//   7: M8 Munrel Keyboard (3 numbered steps)
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
+import { Checkbox } from "@munrel-first-run/munrel/atoms/checkbox.slint";
+import { Progress } from "@munrel-first-run/munrel/atoms/progress.slint";
+import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
+import { VCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
+import { Body, Small, Caption } from "@munrel-first-run/munrel/atoms/text.slint";
+import { MobileLanguageOption, MobileModelRow } from "types.slint";
+import {
+    MunrelMark,
+    RatingSquares,
+    MobilePrimaryButton,
+    MobileAltButton,
+    MobileGhostButton,
+    MobileInput,
+    LanguageSwitch,
+    StepBadge,
+} from "components.slint";
+
+component FeatureRow inherits HorizontalLayout {
+    in property <string> icon-d;
+    in property <string> heading;
+    in property <string> detail;
+
+    spacing: 14px;
+    alignment: start;
+
+    Rectangle {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: Theme.accent;
+        Icon {
+            d: root.icon-d;
+            size: 18px;
+            color: Theme.accent-ink;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        alignment: center;
+        Text {
+            text: root.heading;
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.text-primary;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.detail;
+            font-size: 13px;
+            color: Theme.text-hint;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component OAuthIconButton inherits Rectangle {
+    in property <image> logo;
+    in property <string> accessible;
+    in property <bool> light: false;
+    in property <bool> active: true;
+    callback clicked();
+
+    height: 52px;
+    horizontal-stretch: 1;
+    border-radius: 14px;
+    background: root.light
+        ? (ta.pressed ? #E5E5E5 : #FFFFFF)
+        : (ta.pressed ? Theme.bg-active : Theme.bg-control);
+    border-width: root.light ? 0px : 1px;
+    border-color: Theme.border;
+    accessible-role: button;
+    accessible-label: root.accessible;
+
+    ta := TouchArea {
+        enabled: root.active;
+        clicked => { root.clicked(); }
+    }
+
+    Image {
+        source: root.logo;
+        width: 22px;
+        height: 22px;
+        image-fit: contain;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+component NumberedStepRow inherits HorizontalLayout {
+    in property <string> num;
+    in property <string> heading;
+    in property <string> detail;
+
+    spacing: 12px;
+    alignment: start;
+
+    StepBadge { num: root.num; }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text {
+            text: root.heading;
+            font-size: 15px;
+            font-weight: 600;
+            color: Theme.text-primary;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.detail;
+            font-size: 13px;
+            color: Theme.text-tertiary;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component MobileOnboarding inherits Rectangle {
+    in-out property <int> step: 0;
+    in property <string> ui-language: "fr";
+    in property <bool> is-android: false;
+    in property <bool> signed-in: false;
+    in property <string> account-email: "";
+    in-out property <string> auth-email: "";
+    in-out property <string> auth-password: "";
+    in-out property <bool> auth-consent: true;
+    in property <bool> auth-busy: false;
+    in property <string> auth-error: "";
+
+    // M3: Speech model selection & download
+    in property <[MobileModelRow]> speech-models;
+    in-out property <string> picked-model-id: "";
+    in property <bool> model-ready: false;
+    in property <bool> catalog-loading: false;
+    in property <bool> downloading-any: false;
+    in property <string> downloading-name: "";
+    in property <int> downloading-percent: 0;
+
+    // M4: Dictation language
+    in property <string> dictation-language: "fr";
+    in property <[MobileLanguageOption]> language-options;
+
+    // M5: Scribe
+    in-out property <bool> scribe-enabled: true;
+
+    // M6: Microphone
+    in property <string> mic-permission: "pending";
+    in property <bool> mic-requesting: false;
+
+    callback set-ui-language(string);
+    callback sign-in-email(string, string);
+    callback register-email(string, string, bool);
+    callback sign-in-oauth(string, bool);
+    callback cancel-oauth();
+    callback refresh-catalog();
+    callback install-model(string);
+    callback select-model(string);
+    callback select-language(string);
+    callback toggle-scribe(bool);
+    callback request-microphone();
+    callback open-ios-settings();
+    callback open-keyboard-settings();
+    callback finish-onboarding();
+
+    background: Theme.bg-base;
+
+    property <bool> is-optional-step: root.step == 4 || root.step == 6 || root.step == 7;
+
+    VerticalLayout {
+        // ============================================================
+        // M1 (step 0): Welcome
+        // ============================================================
+        if root.step == 0 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 16px;
+
+            // Subtle language picker at top-right
+            HorizontalLayout {
+                alignment: end;
+                LanguageSwitch {
+                    current: root.ui-language;
+                    changed(lang) => { root.set-ui-language(lang); }
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 24px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+
+                    Image {
+                        source: @image-url("../../assets/munrel-wordmark.png");
+                        height: 36px;
+                        width: 190px;
+                        image-fit: contain;
+                        horizontal-alignment: left;
+                    }
+
+                    Text {
+                        text: @tr("Parlez,\nle texte suit.");
+                        font-family: "Fraunces";
+                        font-size: 38px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        wrap: word-wrap;
+                    }
+
+                    VerticalLayout {
+                        spacing: 18px;
+                        FeatureRow {
+                            icon-d: Icons.lock;
+                            heading: root.is-android ? @tr("100 % sur votre téléphone") : @tr("100 % sur votre iPhone");
+                            detail: @tr("Votre voix est transcrite localement, sans envoyer d'audio dans le cloud.");
+                        }
+                        FeatureRow {
+                            icon-d: Icons.zap;
+                            heading: @tr("Rapide et précis");
+                            detail: @tr("Ponctuation et mise en forme automatiques avec Scribe.");
+                        }
+                        FeatureRow {
+                            icon-d: Icons.keyboard;
+                            heading: @tr("Partout dans vos apps");
+                            detail: root.is-android
+                                ? @tr("Via la tuile rapide ou le clavier Munrel dans n'importe quel champ.")
+                                : @tr("Via le bouton Action ou le clavier Munrel dans n'importe quel champ.");
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                MobilePrimaryButton {
+                    label: @tr("Commencer");
+                    clicked => {
+                        root.step = root.signed-in ? 2 : 1;
+                    }
+                }
+                if !root.signed-in : MobileGhostButton {
+                    label: @tr("Déjà un compte ? Se connecter");
+                    clicked => {
+                        root.step = 1;
+                    }
+                }
+            }
+        }
+
+        // ============================================================
+        // TOP BAR for Steps 1..7 (M2–M8)
+        // ============================================================
+        if root.step > 0 : VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                height: 36px;
+                alignment: space-between;
+
+                // Back button
+                Rectangle {
+                    width: 84px;
+                    height: 36px;
+                    background: transparent;
+                    TouchArea {
+                        clicked => {
+                            if root.step == 2 && root.signed-in {
+                                root.step = 0;
+                            } else {
+                                root.step = root.step - 1;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        VCenter { Icon { d: Icons.chevron-left; size: 18px; color: Theme.text-secondary; } }
+                        Text {
+                            text: @tr("Retour");
+                            font-size: 15px;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // Step counter 1/7 .. 7/7
+                Text {
+                    text: root.step + " / 7";
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.text-hint;
+                    vertical-alignment: center;
+                }
+
+                // Optional Skip button
+                Rectangle {
+                    width: 84px;
+                    height: 36px;
+                    background: transparent;
+                    if root.is-optional-step : TouchArea {
+                        clicked => {
+                            if root.step >= 7 {
+                                root.finish-onboarding();
+                            } else {
+                                root.step = root.step + 1;
+                            }
+                        }
+                    }
+                    if root.is-optional-step : Text {
+                        text: @tr("Passer");
+                        font-size: 15px;
+                        color: Theme.text-tertiary;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Thin 7-step progress bar
+            Progress {
+                progress: root.step / 7.0;
+            }
+        }
+
+        // ============================================================
+        // M2 (step 1, 1/7): Account (OAuth top + Email/Password)
+        // ============================================================
+        if root.step == 1 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 14px;
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 16px;
+                    padding-bottom: 12px;
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("Votre compte");
+                            font-family: "Fraunces";
+                            font-size: 30px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Un compte Munrel gratuit permet de télécharger les modèles vocaux locaux.");
+                            font-size: 15px;
+                            color: Theme.text-tertiary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.signed-in : Rectangle {
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        HorizontalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+                            VCenter { Icon { d: Icons.check; size: 20px; color: Theme.success; } }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    text: @tr("Connecté");
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    text: root.account-email;
+                                    font-size: 13px;
+                                    color: Theme.text-hint;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    if !root.signed-in : VerticalLayout {
+                        spacing: 12px;
+
+                        // #1: Email & Password
+                        MobileInput {
+                            value <=> root.auth-email;
+                            placeholder: @tr("Adresse e-mail");
+                            active: !root.auth-busy;
+                        }
+                        MobileInput {
+                            value <=> root.auth-password;
+                            placeholder: @tr("Mot de passe");
+                            secret: true;
+                            active: !root.auth-busy;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Checkbox {
+                                checked <=> root.auth-consent;
+                                enabled: !root.auth-busy;
+                            }
+                            Small {
+                                horizontal-stretch: 1;
+                                text: @tr("J'accepte les conditions d'utilisation et la politique de confidentialité (création de compte).");
+                                color: Theme.text-hint;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.auth-error != "" : Text {
+                            text: root.auth-error;
+                            font-size: 13px;
+                            color: Theme.error;
+                            wrap: word-wrap;
+                        }
+
+                        // #2: Sign in | Create account
+                        HorizontalLayout {
+                            spacing: 10px;
+                            padding-top: 4px;
+                            MobilePrimaryButton {
+                                horizontal-stretch: 1;
+                                label: root.auth-busy ? @tr("Connexion…") : @tr("Se connecter");
+                                active: !root.auth-busy && root.auth-email != "" && root.auth-password != "";
+                                clicked => { root.sign-in-email(root.auth-email, root.auth-password); }
+                            }
+                            MobileAltButton {
+                                horizontal-stretch: 1;
+                                label: @tr("Créer un compte");
+                                active: !root.auth-busy && root.auth-email != "" && root.auth-password != "" && root.auth-consent;
+                                clicked => { root.register-email(root.auth-email, root.auth-password, root.auth-consent); }
+                            }
+                        }
+
+                        // Divider "— ou —"
+                        HorizontalLayout {
+                            spacing: 12px;
+                            padding-top: 6px;
+                            padding-bottom: 2px;
+                            VCenter { horizontal-stretch: 1; Divider {} }
+                            Caption { text: @tr("ou"); color: Theme.text-hint; }
+                            VCenter { horizontal-stretch: 1; Divider {} }
+                        }
+
+                        // #3, #4, #5: Apple, Google, GitHub icon-only OAuth buttons
+                        HorizontalLayout {
+                            spacing: 12px;
+                            OAuthIconButton {
+                                logo: @image-url("../../assets/onboarding/apple-mark.svg");
+                                accessible: "Apple";
+                                light: true;
+                                active: !root.auth-busy;
+                                clicked => { root.sign-in-oauth("apple", root.auth-consent); }
+                            }
+                            OAuthIconButton {
+                                logo: @image-url("../../assets/onboarding/google.svg");
+                                accessible: "Google";
+                                active: !root.auth-busy;
+                                clicked => { root.sign-in-oauth("google", root.auth-consent); }
+                            }
+                            OAuthIconButton {
+                                logo: @image-url("../../assets/onboarding/github.svg");
+                                accessible: "GitHub";
+                                active: !root.auth-busy;
+                                clicked => { root.sign-in-oauth("github", root.auth-consent); }
+                            }
+                        }
+
+                        if root.auth-busy : MobileAltButton {
+                            label: @tr("Annuler la connexion");
+                            clicked => { root.cancel-oauth(); }
+                        }
+                    }
+                }
+            }
+
+            if root.signed-in : MobilePrimaryButton {
+                label: @tr("Continuer");
+                clicked => { root.step = 2; }
+            }
+        }
+
+        // ============================================================
+        // M3 (step 2, 2/7): Voice Model Selection (Radio Cards + 5-square Ratings)
+        // ============================================================
+        if root.step == 2 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 14px;
+                    padding-bottom: 12px;
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("Modèle vocal");
+                            font-family: "Fraunces";
+                            font-size: 30px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.is-android
+                                ? @tr("Téléchargé une seule fois sur votre téléphone pour dicter hors ligne.")
+                                : @tr("Téléchargé une seule fois sur votre iPhone pour dicter hors ligne.");
+                            font-size: 15px;
+                            color: Theme.text-tertiary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if root.catalog-loading && root.speech-models.length == 0 : Text {
+                        text: @tr("Chargement du catalogue…");
+                        font-size: 14px;
+                        color: Theme.text-hint;
+                    }
+
+                    if !root.catalog-loading && root.speech-models.length == 0 : MobileAltButton {
+                        label: @tr("Actualiser le catalogue");
+                        clicked => { root.refresh-catalog(); }
+                    }
+
+                    for item in root.speech-models : Rectangle {
+                        property <bool> is-picked: root.picked-model-id == item.id
+                            || (root.picked-model-id == "" && (item.active || item.recommended));
+
+                        background: is-picked ? #2A271C : Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: is-picked ? 1.5px : 1px;
+                        border-color: is-picked ? Theme.accent : Theme.border-subtle;
+
+                        TouchArea {
+                            clicked => {
+                                root.picked-model-id = item.id;
+                                if item.installed {
+                                    root.select-model(item.id);
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 12px;
+                                alignment: start;
+
+                                // 22px radio circle
+                                Rectangle {
+                                    width: 22px;
+                                    height: 22px;
+                                    y: 2px;
+                                    border-radius: 11px;
+                                    border-width: 2px;
+                                    border-color: is-picked ? Theme.accent : Theme.border;
+                                    background: transparent;
+                                    if is-picked : Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        x: 6px;
+                                        y: 6px;
+                                        border-radius: 5px;
+                                        background: Theme.accent;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: start;
+                                        Text {
+                                            text: item.name;
+                                            font-size: 16px;
+                                            font-weight: 600;
+                                            color: Theme.text-primary;
+                                        }
+                                        if item.recommended : Rectangle {
+                                            height: 20px;
+                                            border-radius: 6px;
+                                            background: Theme.accent-soft;
+                                            HorizontalLayout {
+                                                padding-left: 7px;
+                                                padding-right: 7px;
+                                                Text {
+                                                    text: @tr("Recommandé");
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                        if item.installed : Rectangle {
+                                            height: 20px;
+                                            border-radius: 6px;
+                                            background: Theme.success.with-alpha(0.16);
+                                            HorizontalLayout {
+                                                padding-left: 7px;
+                                                padding-right: 7px;
+                                                Text {
+                                                    text: @tr("Installé");
+                                                    font-size: 11px;
+                                                    font-weight: 600;
+                                                    color: Theme.success;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: item.meta;
+                                        font-size: 13px;
+                                        color: Theme.text-hint;
+                                        wrap: word-wrap;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 16px;
+                                        padding-top: 4px;
+                                        RatingSquares {
+                                            caption: @tr("Vitesse");
+                                            score: item.speed-rating;
+                                        }
+                                        RatingSquares {
+                                            caption: @tr("Précision");
+                                            score: item.accuracy-rating;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if item.busy : VerticalLayout {
+                                spacing: 4px;
+                                Progress { progress: item.percent / 100.0; }
+                                Caption { text: item.percent + " %"; color: Theme.accent; }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: @tr("Wi-Fi recommandé pour le téléchargement initial.");
+                        font-size: 13px;
+                        color: Theme.text-hint;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            MobilePrimaryButton {
+                label: root.model-ready ? @tr("Continuer") : @tr("Télécharger et continuer");
+                active: root.speech-models.length > 0 || root.model-ready;
+                clicked => {
+                    if !root.model-ready && root.picked-model-id != "" {
+                        root.install-model(root.picked-model-id);
+                    }
+                    root.step = 3;
+                }
+            }
+        }
+
+        // ============================================================
+        // M4 (step 3, 3/7): Dictation Languages + Live Download Progress
+        // ============================================================
+        if root.step == 3 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 16px;
+                    padding-bottom: 12px;
+
+                    // Live model download banner
+                    if root.downloading-any : Rectangle {
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.35);
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 8px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text {
+                                    text: @tr("Téléchargement : ") + root.downloading-name;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    color: Theme.text-primary;
+                                }
+                                Text {
+                                    text: root.downloading-percent + " %";
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    color: Theme.accent;
+                                }
+                            }
+                            Progress { progress: root.downloading-percent / 100.0; }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("Langue de dictée");
+                            font-family: "Fraunces";
+                            font-size: 30px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Choisissez la langue principale ou laissez la détection automatique.");
+                            font-size: 15px;
+                            color: Theme.text-tertiary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Grouped iOS language card
+                    Rectangle {
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        clip: true;
+
+                        VerticalLayout {
+                            for opt[i] in root.language-options : VerticalLayout {
+                                if i > 0 : Divider {}
+                                Rectangle {
+                                    height: 52px;
+                                    background: opt-ta.pressed ? Theme.bg-hover : transparent;
+
+                                    opt-ta := TouchArea {
+                                        clicked => { root.select-language(opt.code); }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 16px;
+                                        padding-right: 16px;
+                                        alignment: space-between;
+
+                                        Text {
+                                            text: opt.label;
+                                            font-size: 16px;
+                                            font-weight: root.dictation-language == opt.code ? 600 : 400;
+                                            color: Theme.text-primary;
+                                            vertical-alignment: center;
+                                        }
+
+                                        VCenter {
+                                            Rectangle {
+                                                width: 24px;
+                                                height: 24px;
+                                                border-radius: 12px;
+                                                background: root.dictation-language == opt.code ? Theme.accent : transparent;
+                                                border-width: root.dictation-language == opt.code ? 0px : 1.5px;
+                                                border-color: Theme.border;
+                                                if root.dictation-language == opt.code : Icon {
+                                                    d: Icons.check;
+                                                    size: 14px;
+                                                    color: Theme.accent-ink;
+                                                    x: 5px;
+                                                    y: 5px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            MobilePrimaryButton {
+                label: @tr("Continuer");
+                clicked => { root.step = 4; }
+            }
+        }
+
+        // ============================================================
+        // M5 (step 4, 4/7): Scribe (Before / After Card)
+        // ============================================================
+        if root.step == 4 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 18px;
+                    padding-bottom: 12px;
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("Activer Scribe ?");
+                            font-family: "Fraunces";
+                            font-size: 30px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Scribe nettoie automatiquement vos hésitations, ajoute la ponctuation et met vos phrases au propre.");
+                            font-size: 15px;
+                            color: Theme.text-tertiary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Before / After card
+                    Rectangle {
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: @tr("TRANSCRIPTION BRUTE");
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    color: Theme.text-hint;
+                                }
+                                Text {
+                                    text: @tr("« euh alors je te propose qu'on se voie jeudi à 10h pour euh valider le planning »");
+                                    font-size: 15px;
+                                    color: Theme.text-tertiary;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            Divider {}
+
+                            VerticalLayout {
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    VCenter { Icon { d: Icons.sparkles; size: 13px; color: Theme.accent; } }
+                                    Text {
+                                        text: @tr("APRÈS SCRIBE");
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        color: Theme.accent;
+                                    }
+                                }
+                                Text {
+                                    text: @tr("« Je te propose qu'on se voie jeudi à 10 h pour valider le planning. »");
+                                    font-size: 16px;
+                                    font-weight: 500;
+                                    color: Theme.text-primary;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                MobilePrimaryButton {
+                    label: @tr("Activer Scribe");
+                    clicked => {
+                        root.scribe-enabled = true;
+                        root.toggle-scribe(true);
+                        root.step = 5;
+                    }
+                }
+                MobileGhostButton {
+                    label: @tr("Pas maintenant");
+                    clicked => {
+                        root.scribe-enabled = false;
+                        root.toggle-scribe(false);
+                        root.step = 5;
+                    }
+                }
+            }
+        }
+
+        // ============================================================
+        // M6 (step 5, 5/7): Microphone (3 Concentric Golden Rings)
+        // ============================================================
+        if root.step == 5 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: @tr("Autoriser le micro");
+                    font-family: "Fraunces";
+                    font-size: 30px;
+                    font-weight: 600;
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.is-android
+                        ? @tr("Nécessaire pour écouter votre voix et la transcrire en direct sur votre téléphone.")
+                        : @tr("Nécessaire pour écouter votre voix et la transcrire en direct sur votre iPhone.");
+                    font-size: 15px;
+                    color: Theme.text-tertiary;
+                    wrap: word-wrap;
+                }
+            }
+
+            // Concentric golden rings with black Munrel mark
+            Rectangle {
+                vertical-stretch: 1;
+                background: transparent;
+
+                // Outer ring 212px
+                Rectangle {
+                    width: 212px;
+                    height: 212px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 106px;
+                    border-width: 1px;
+                    border-color: Theme.accent.with-alpha(0.18);
+                    background: Theme.accent.with-alpha(0.05);
+                }
+                // Middle ring 152px
+                Rectangle {
+                    width: 152px;
+                    height: 152px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 76px;
+                    border-width: 1px;
+                    border-color: Theme.accent.with-alpha(0.32);
+                    background: Theme.accent.with-alpha(0.12);
+                }
+                // Inner golden circle 96px
+                Rectangle {
+                    width: 96px;
+                    height: 96px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 48px;
+                    background: root.mic-permission == "granted" ? Theme.success : Theme.accent;
+
+                    MunrelMark {
+                        width: 36px;
+                        height: 46px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        ink: #000000;
+                    }
+                }
+            }
+
+            Text {
+                text: root.mic-permission == "granted"
+                    ? @tr("Micro autorisé — tout est prêt.")
+                    : root.mic-permission == "denied"
+                        ? (root.is-android
+                            ? @tr("L'accès au micro est désactivé dans les paramètres Android.")
+                            : @tr("L'accès au micro est désactivé dans Réglages iOS."))
+                        : @tr("Aucun audio ne quitte votre appareil.");
+                font-size: 13px;
+                color: root.mic-permission == "granted" ? Theme.success
+                    : root.mic-permission == "denied" ? Theme.warning
+                    : Theme.text-hint;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            if root.mic-permission == "pending" : MobilePrimaryButton {
+                label: root.mic-requesting ? @tr("Demande en cours…") : @tr("Autoriser le micro");
+                active: !root.mic-requesting;
+                clicked => { root.request-microphone(); }
+            }
+            if root.mic-permission == "denied" : VerticalLayout {
+                spacing: 8px;
+                MobilePrimaryButton {
+                    label: @tr("Ouvrir Réglages");
+                    clicked => { root.open-ios-settings(); }
+                }
+                MobileGhostButton {
+                    label: @tr("Continuer quand même");
+                    clicked => { root.step = 6; }
+                }
+            }
+            if root.mic-permission == "granted" : MobilePrimaryButton {
+                label: @tr("Continuer");
+                clicked => { root.step = 6; }
+            }
+        }
+
+        // ============================================================
+        // M7 (step 6, 6/7): Action Button (iPhone Diagram + 3 Steps)
+        // ============================================================
+        if root.step == 6 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 16px;
+                    padding-bottom: 12px;
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: root.is-android
+                                ? @tr("Dictez depuis le volet rapide")
+                                : @tr("Dictez avec le bouton Action");
+                            font-family: "Fraunces";
+                            font-size: 30px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.is-android
+                                ? @tr("Lancez une dictée d'un geste depuis le volet Paramètres rapides sur n'importe quel écran.")
+                                : @tr("Lancez une dictée d'un appui depuis n'importe quel écran de votre iPhone.");
+                            font-size: 15px;
+                            color: Theme.text-tertiary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Stylized iPhone left-edge diagram (iOS) or Quick Settings tile preview (Android)
+                    if !root.is-android : Rectangle {
+                        height: 112px;
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        HorizontalLayout {
+                            padding: 16px;
+                            spacing: 16px;
+                            alignment: center;
+
+                            // Phone edge silhouette
+                            Rectangle {
+                                width: 64px;
+                                height: 80px;
+                                border-radius: 14px;
+                                background: #141414;
+                                border-width: 2px;
+                                border-color: Theme.border;
+
+                                // Highlighted Action button
+                                Rectangle {
+                                    x: -4px;
+                                    y: 16px;
+                                    width: 5px;
+                                    height: 16px;
+                                    border-radius: 2px;
+                                    background: Theme.accent;
+                                }
+                                // Volume up & down
+                                Rectangle {
+                                    x: -3px;
+                                    y: 38px;
+                                    width: 3px;
+                                    height: 14px;
+                                    border-radius: 1.5px;
+                                    background: Theme.text-disabled;
+                                }
+                                Rectangle {
+                                    x: -3px;
+                                    y: 56px;
+                                    width: 3px;
+                                    height: 14px;
+                                    border-radius: 1.5px;
+                                    background: Theme.text-disabled;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text {
+                                    text: @tr("Bouton Action");
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                    color: Theme.accent;
+                                }
+                                Text {
+                                    text: @tr("Au-dessus du volume");
+                                    font-size: 13px;
+                                    color: Theme.text-hint;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.is-android : Rectangle {
+                        height: 112px;
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+
+                        HorizontalLayout {
+                            padding: 16px;
+                            spacing: 16px;
+                            alignment: center;
+
+                            // Stylized Android Quick Settings tile pill
+                            Rectangle {
+                                width: 136px;
+                                height: 52px;
+                                border-radius: 26px;
+                                background: Theme.accent;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    alignment: center;
+                                    VCenter {
+                                        Icon {
+                                            d: Icons.mic;
+                                            size: 18px;
+                                            color: Theme.accent-ink;
+                                        }
+                                    }
+                                    VCenter {
+                                        Text {
+                                            text: @tr("Dicter");
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: Theme.accent-ink;
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text {
+                                    text: @tr("Tuile rapide");
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                    color: Theme.accent;
+                                }
+                                Text {
+                                    text: @tr("Volet du haut");
+                                    font-size: 13px;
+                                    color: Theme.text-hint;
+                                }
+                            }
+                        }
+                    }
+
+                    // 3 numbered steps card
+                    Rectangle {
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 14px;
+                            NumberedStepRow {
+                                num: "1";
+                                heading: root.is-android
+                                    ? @tr("Balayez du haut de l'écran")
+                                    : @tr("Réglages › Bouton Action");
+                                detail: root.is-android
+                                    ? @tr("Ouvrez le volet des Paramètres rapides Android.")
+                                    : @tr("Balayez jusqu'à l'option Raccourci.");
+                            }
+                            Divider {}
+                            NumberedStepRow {
+                                num: "2";
+                                heading: root.is-android
+                                    ? @tr("Touchez l'icône Modifier (crayon)")
+                                    : @tr("Choisissez un raccourci");
+                                detail: root.is-android
+                                    ? @tr("Faites défiler jusqu'aux tuiles disponibles.")
+                                    : @tr("Recherchez « Munrel Dictate ».");
+                            }
+                            Divider {}
+                            NumberedStepRow {
+                                num: "3";
+                                heading: root.is-android
+                                    ? @tr("Ajoutez « Dicter avec Munrel »")
+                                    : @tr("Sélectionnez « Dicter avec Munrel »");
+                                detail: root.is-android
+                                    ? @tr("Un appui sur la tuile démarre ou arrête la dictée.")
+                                    : @tr("Un appui prolongé démarre ou arrête la dictée.");
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                if !root.is-android : MobileAltButton {
+                    horizontal-stretch: 1;
+                    label: @tr("Ouvrir Réglages");
+                    clicked => { root.open-ios-settings(); }
+                }
+                MobilePrimaryButton {
+                    horizontal-stretch: 1;
+                    label: @tr("C'est fait");
+                    clicked => { root.step = 7; }
+                }
+            }
+        }
+
+        // ============================================================
+        // M8 (step 7, 7/7): Munrel Keyboard (3 Steps)
+        // ============================================================
+        if root.step == 7 : VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 16px;
+            spacing: 12px;
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 16px;
+                    padding-bottom: 12px;
+
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("Installer le clavier Munrel");
+                            font-family: "Fraunces";
+                            font-size: 30px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("Insérez vos dictées directement dans Messages, Mail, Notes ou toute autre application.");
+                            font-size: 15px;
+                            color: Theme.text-tertiary;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    Rectangle {
+                        background: Theme.bg-surface;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        border-color: Theme.border-subtle;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 14px;
+                            NumberedStepRow {
+                                num: "1";
+                                heading: root.is-android
+                                    ? @tr("Paramètres › Clavier virtuel")
+                                    : @tr("Réglages › Munrel › Claviers");
+                                detail: root.is-android
+                                    ? @tr("Ouvrez les réglages des claviers virtuels Android ci-dessous.")
+                                    : @tr("Ouvrez les réglages de l'application Munrel.");
+                            }
+                            Divider {}
+                            NumberedStepRow {
+                                num: "2";
+                                heading: root.is-android
+                                    ? @tr("Activez « Munrel Dictate »")
+                                    : @tr("Activez Munrel et l'accès complet");
+                                detail: root.is-android
+                                    ? @tr("Cochez Munrel Dictate dans la liste des claviers disponibles.")
+                                    : @tr("L'accès complet sert uniquement au partage local avec l'app Munrel.");
+                            }
+                            Divider {}
+                            NumberedStepRow {
+                                num: "3";
+                                heading: root.is-android
+                                    ? @tr("Touchez l'icône clavier en bas à droite")
+                                    : @tr("Touchez le globe sur votre clavier");
+                                detail: @tr("Basculez sur Munrel pour dicter ou insérer vos dernières phrases.");
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                MobileAltButton {
+                    horizontal-stretch: 1;
+                    label: root.is-android ? @tr("Ouvrir Claviers") : @tr("Ouvrir Réglages");
+                    clicked => {
+                        if root.is-android {
+                            root.open-keyboard-settings();
+                        } else {
+                            root.open-ios-settings();
+                        }
+                    }
+                }
+                MobilePrimaryButton {
+                    horizontal-stretch: 1;
+                    label: @tr("Terminer");
+                    clicked => { root.finish-onboarding(); }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Shared data models for the mobile (iOS) interface of Munrel Dictate.
+
+export struct MobileDictationItem {
+    id: string,
+    preview: string,
+    full-text: string,
+    raw-text: string,
+    date: string,
+    duration: string,
+    language: string,
+    cleaned: bool,
+    version-count: int,
+    word-count: int,
+    selected: bool,
+}
+
+export struct MobileVersion {
+    id: string,
+    label: string,
+    meta: string,
+    text: string,
+    is-raw: bool,
+}
+
+export struct MobileModelRow {
+    id: string,
+    name: string,
+    // "stt" | "scribe"
+    kind: string,
+    meta: string,
+    languages: string,
+    installed: bool,
+    active: bool,
+    busy: bool,
+    percent: int,
+    can-remove: bool,
+    status-text: string,
+    speed-rating: int,
+    accuracy-rating: int,
+    recommended: bool,
+}
+
+export struct MobileDictionaryRow {
+    id: string,
+    source: string,
+    replacement: string,
+}
+
+export struct MobileWeekFigure {
+    value: string,
+    caption: string,
+}
+
+export struct MobileLanguageOption {
+    code: string,
+    label: string,
+}

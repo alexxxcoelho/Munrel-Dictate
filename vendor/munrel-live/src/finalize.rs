@@ -126,8 +126,14 @@ pub(crate) fn finalize(
     let language = decoded.language.as_deref().unwrap_or("auto");
     let too_short = !text.trim().is_empty() && !crate::scribe::worth_cleaning(&text);
     if too_short && !diarized && (post.scribe.is_some() || post.scribe_provider.is_some()) {
+        let words = text.split_whitespace().count();
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        eprintln!(
+            "[munrel-scribe] auto-clean skipped: {words} words < {} min",
+            crate::scribe::MIN_WORDS_FOR_CLEANUP
+        );
         tracing::info!(
-            words = text.split_whitespace().count(),
+            words,
             min_words = crate::scribe::MIN_WORDS_FOR_CLEANUP,
             "[Timing] Scribe skipped: the take is too short to be worth a pass"
         );
@@ -144,6 +150,12 @@ pub(crate) fn finalize(
     if let Some(scribe) = scribe.as_ref() {
         let language = scribe.language.as_deref().unwrap_or(language);
         let (cleaned, step) = crate::scribe::clean(scribe, &text, language);
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        eprintln!(
+            "[munrel-scribe] auto-clean: accepted={} changed={}",
+            step.is_some(),
+            cleaned != text
+        );
         if let Some(step) = step {
             if cleaned != text {
                 raw_text = Some(std::mem::replace(&mut text, cleaned));

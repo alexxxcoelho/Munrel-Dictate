@@ -14,19 +14,39 @@
 
 // Only used by the non-Windows/macOS stub below (the `gguf` module imports
 // its own).
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 use crate::error::LiveError;
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 use std::path::PathBuf;
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+))]
 pub use munrel_stt_v2::StreamFinishState;
 
 /// Mirrors `munrel_stt_v2::StreamFinishState`'s shape so
 /// `NativeSttSessionV2::finish_state` type-checks on platforms where
 /// transcribe.cpp is not linked. Never actually constructed there —
 /// `NativeSttSessionV2` is uninhabited on this cfg branch.
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct StreamFinishState {
     pub real_samples_received: usize,
@@ -38,7 +58,12 @@ pub struct StreamFinishState {
     pub completed: bool,
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+))]
 mod gguf {
     use crate::error::LiveError;
     use crate::types::TranscriptionResult;
@@ -201,9 +226,19 @@ mod gguf {
     }
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+))]
 pub use gguf::NativeSttSessionV2;
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+))]
 pub(crate) use gguf::V2NemotronEngine;
 
 /// Linux stub: `munrel-stt-v2` does not export the streaming transcoder
@@ -212,10 +247,20 @@ pub(crate) use gguf::V2NemotronEngine;
 /// `V2NemotronEngine::start_stream` never succeeds, so no value of this type
 /// can exist — which lets callers name the type without a real streaming
 /// session type existing on this platform.
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 pub enum NativeSttSessionV2 {}
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 impl NativeSttSessionV2 {
     pub fn push_audio(
         &mut self,
@@ -237,10 +282,20 @@ impl NativeSttSessionV2 {
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 pub struct V2NemotronEngine;
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+)))]
 impl V2NemotronEngine {
     pub(in crate::engine) fn load(model_path: PathBuf) -> Result<Self, LiveError> {
         Err(LiveError::stt(format!(

@@ -670,6 +670,10 @@ transcribe_status load_from_bin(const char *                                path
         }
     }
 
+    if (auto st = install_langid_labels_and_roles(*m); st != TRANSCRIBE_OK) {
+        return st;
+    }
+
     m->t_load_us = ggml_time_us() - t_load_start;
     *out_model   = m.release();
     return TRANSCRIBE_OK;

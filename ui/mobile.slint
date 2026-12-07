@@ -1,0 +1,452 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Mobile window (iOS): one native scene with iOS safe-area insets,
+// M1–M8 mobile onboarding, M9/M10 Dictate + full-screen Recording,
+// M12/M13 History + Detail, M14 Settings, and the #202020 MobTabBar.
+
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
+import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
+import {
+    MobileDictationItem,
+    MobileDictionaryRow,
+    MobileLanguageOption,
+    MobileModelRow,
+    MobileVersion,
+    MobileWeekFigure,
+} from "mobile/types.slint";
+import { MobileOnboarding } from "mobile/onboarding.slint";
+import { MobileDictateTab } from "mobile/dictate-tab.slint";
+import { MobileHistoryTab } from "mobile/history-tab.slint";
+import { MobileSettingsTab } from "mobile/settings-tab.slint";
+
+export {
+    MobileDictationItem,
+    MobileDictionaryRow,
+    MobileLanguageOption,
+    MobileModelRow,
+    MobileVersion,
+    MobileWeekFigure,
+}
+
+component TabButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active;
+    callback clicked();
+
+    height: 54px;
+    horizontal-stretch: 1;
+    background: transparent;
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                d: root.icon;
+                size: 20px;
+                color: root.active ? Theme.accent : #B0B0B0;
+            }
+        }
+        Text {
+            text: root.label;
+            font-size: 11px;
+            font-weight: root.active ? 600 : 500;
+            color: root.active ? Theme.accent : #B0B0B0;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component MobileWindow inherits Window {
+    title: @tr("Munrel Dictate");
+    default-font-family: Theme.font;
+    preferred-width: 390px;
+    preferred-height: 844px;
+    background: Theme.bg-base;
+
+    // iOS safe area insets (status bar / Dynamic Island + Home Indicator)
+    in property <length> safe-top: 52px;
+    in property <length> safe-bottom: 20px;
+
+    // Onboarding vs main app
+    in-out property <bool> onboarding-active: true;
+    in-out property <int> onboarding-step: 0;
+    in property <bool> is-android: false;
+
+    // Navigation & auth
+    in property <bool> signed-in: false;
+    in-out property <string> active-tab: "dictate";
+    in-out property <bool> register-mode: false;
+    in-out property <string> auth-email;
+    in-out property <string> auth-password;
+    in-out property <bool> auth-consent: true;
+    in property <bool> auth-busy: false;
+    in property <string> auth-error;
+    in property <string> account-email;
+    in-out property <bool> delete-account-confirm-open: false;
+    in property <bool> delete-account-busy: false;
+    in-out property <string> delete-account-error: "";
+
+    // Microphone permission ("pending" | "granted" | "denied")
+    in property <string> mic-permission: "pending";
+    in property <bool> mic-requesting: false;
+
+    // Dictation state
+    in property <string> phase: "idle";
+    in property <string> phase-label: @tr("Prêt");
+    in property <string> elapsed-label: "";
+    in property <float> audio-level: 0.0;
+    in property <[float]> wave-bars: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    in property <string> partial-text: "";
+    in property <string> status-note: "";
+    in property <bool> can-record: true;
+    in property <string> dictation-language: "auto";
+    in property <string> language-label: "Auto";
+    in property <[MobileLanguageOption]> language-options;
+    in property <[MobileWeekFigure]> week-figures;
+
+    // Latest dictation
+    in property <string> latest-id: "";
+    in property <string> latest-text: "";
+    in property <string> latest-raw-text: "";
+    in property <string> latest-meta: "";
+    in property <bool> latest-cleaned: false;
+    in property <bool> copied-feedback: false;
+    in property <bool> cleaning-now: false;
+
+    // History & Detail
+    in-out property <string> history-query;
+    in property <[MobileDictationItem]> history-items;
+    in-out property <string> selected-history-id: "";
+    in property <string> detail-date: "";
+    in property <string> detail-duration: "";
+    in property <string> detail-text: "";
+    in property <string> detail-raw-text: "";
+    in property <bool> detail-cleaned: false;
+    in property <bool> detail-has-audio: false;
+    in property <[MobileVersion]> detail-versions;
+    in-out property <int> detail-active-version: 0;
+    in property <bool> selection-mode: false;
+    in property <int> selected-count: 0;
+    in-out property <bool> editing-detail: false;
+    in-out property <string> edit-draft: "";
+    in property <bool> replace-prompt-open: false;
+    in property <string> replace-from: "";
+    in property <string> replace-to: "";
+    in property <bool> retranscribing: false;
+    in property <string> retranscribe-error: "";
+    in property <bool> import-available: false;
+    in property <string> import-status: "";
+
+    // Models & Settings
+    in property <string> model-label: "";
+    in property <string> active-model-id: "";
+    in property <bool> model-ready: false;
+    in property <bool> catalog-loading: false;
+    in-out property <string> picked-model-id: "";
+    in property <bool> downloading-any: false;
+    in property <string> downloading-name: "";
+    in property <int> downloading-percent: 0;
+    in property <[MobileModelRow]> speech-models;
+    in property <[MobileModelRow]> scribe-models;
+    in property <string> scribe-label: "";
+    in-out property <bool> scribe-enabled: true;
+    in property <bool> scribe-available: true;
+    in-out property <bool> auto-copy: true;
+    in-out property <bool> normalize-level: true;
+    in property <[MobileDictionaryRow]> dictionary-rows;
+    in property <string> dict-error: "";
+    in property <string> ui-language: "fr";
+    in property <string> app-version: "";
+
+    // Callbacks
+    callback sign-in-email(string, string);
+    callback register-email(string, string, bool);
+    callback sign-in-oauth(string, bool);
+    callback cancel-oauth();
+    callback sign-out();
+    callback delete-account();
+    callback request-microphone();
+    callback open-ios-settings();
+    callback open-keyboard-settings();
+    callback finish-onboarding();
+    callback replay-onboarding();
+
+    callback toggle-dictation();
+    callback toggle-pause();
+    callback cancel-dictation();
+    callback select-language(string);
+    callback copy-latest();
+    callback clean-latest();
+
+    callback history-query-changed(string);
+    callback open-history-item(string);
+    callback copy-item(string);
+    callback copy-text(string);
+    callback clean-history-item(string, string);
+    callback delete-item(string);
+    callback enter-selection-mode(string);
+    callback toggle-select-item(string);
+    callback select-all-items();
+    callback clear-selection();
+    callback delete-selected-items();
+    callback submit-edit(string, string);
+    callback apply-replace-scope(string);
+    callback cancel-replace-prompt();
+    callback retranscribe-item(string, string, string, bool);
+    callback import-file();
+    callback cancel-import();
+
+    callback refresh-catalog();
+    callback install-model(string);
+    callback cancel-model(string);
+    callback select-model(string);
+    callback remove-model(string);
+
+    callback toggle-scribe(bool);
+    callback toggle-auto-copy(bool);
+    callback toggle-normalize-level(bool);
+    callback add-dictionary(string, string);
+    callback remove-dictionary(string);
+    callback set-ui-language(string);
+
+    property <bool> in-onboarding: root.onboarding-active || !root.signed-in;
+    property <bool> is-recording-view: !root.in-onboarding
+        && root.active-tab == "dictate"
+        && (root.phase == "listening" || root.phase == "paused" || root.phase == "starting" || root.phase == "transcribing");
+    property <bool> show-tab-bar: !root.in-onboarding && !root.is-recording-view;
+
+    VerticalLayout {
+        // Top safe area spacer
+        Rectangle {
+            height: root.safe-top;
+            background: root.is-recording-view ? #141414 : Theme.bg-base;
+        }
+
+        // ONBOARDING FLOW (M1–M8)
+        if root.in-onboarding : MobileOnboarding {
+            vertical-stretch: 1;
+            step <=> root.onboarding-step;
+            ui-language: root.ui-language;
+            is-android: root.is-android;
+            signed-in: root.signed-in;
+            account-email: root.account-email;
+            auth-email <=> root.auth-email;
+            auth-password <=> root.auth-password;
+            auth-consent <=> root.auth-consent;
+            auth-busy: root.auth-busy;
+            auth-error: root.auth-error;
+            speech-models: root.speech-models;
+            picked-model-id <=> root.picked-model-id;
+            model-ready: root.model-ready;
+            catalog-loading: root.catalog-loading;
+            downloading-any: root.downloading-any;
+            downloading-name: root.downloading-name;
+            downloading-percent: root.downloading-percent;
+            dictation-language: root.dictation-language;
+            language-options: root.language-options;
+            scribe-enabled <=> root.scribe-enabled;
+            mic-permission: root.mic-permission;
+            mic-requesting: root.mic-requesting;
+
+            set-ui-language(lang) => { root.set-ui-language(lang); }
+            sign-in-email(email, pwd) => { root.sign-in-email(email, pwd); }
+            register-email(email, pwd, consent) => { root.register-email(email, pwd, consent); }
+            sign-in-oauth(provider, consent) => { root.sign-in-oauth(provider, consent); }
+            cancel-oauth => { root.cancel-oauth(); }
+            refresh-catalog => { root.refresh-catalog(); }
+            install-model(id) => { root.install-model(id); }
+            select-model(id) => { root.select-model(id); }
+            select-language(code) => { root.select-language(code); }
+            toggle-scribe(v) => { root.toggle-scribe(v); }
+            request-microphone => { root.request-microphone(); }
+            open-ios-settings => { root.open-ios-settings(); }
+            open-keyboard-settings => { root.open-keyboard-settings(); }
+            finish-onboarding => { root.finish-onboarding(); }
+        }
+
+        // MAIN 3-TAB APP (M9/M10, M12/M13, M14)
+        if !root.in-onboarding : VerticalLayout {
+            vertical-stretch: 1;
+
+            if root.active-tab == "dictate" : MobileDictateTab {
+                vertical-stretch: 1;
+                phase: root.phase;
+                phase-label: root.phase-label;
+                elapsed-label: root.elapsed-label;
+                audio-level: root.audio-level;
+                wave-bars: root.wave-bars;
+                partial-text: root.partial-text;
+                status-note: root.status-note;
+                can-record: root.can-record;
+                model-ready: root.model-ready;
+                model-label: root.model-label;
+                dictation-language: root.dictation-language;
+                language-label: root.language-label;
+                language-options: root.language-options;
+                speech-models: root.speech-models;
+                scribe-enabled: root.scribe-enabled;
+                latest-id: root.latest-id;
+                latest-text: root.latest-text;
+                latest-meta: root.latest-meta;
+                copied-feedback: root.copied-feedback;
+
+                toggle-dictation => { root.toggle-dictation(); }
+                toggle-pause => { root.toggle-pause(); }
+                cancel-dictation => { root.cancel-dictation(); }
+                select-language(code) => { root.select-language(code); }
+                select-model(id) => { root.select-model(id); }
+                toggle-scribe(v) => { root.toggle-scribe(v); }
+                copy-latest => { root.copy-latest(); }
+                open-latest => {
+                    if root.latest-id != "" {
+                        root.active-tab = "history";
+                        root.open-history-item(root.latest-id);
+                    }
+                }
+                open-models-settings => { root.active-tab = "settings"; }
+            }
+
+            if root.active-tab == "history" : MobileHistoryTab {
+                vertical-stretch: 1;
+                query <=> root.history-query;
+                items: root.history-items;
+                selected-id <=> root.selected-history-id;
+                detail-date: root.detail-date;
+                detail-duration: root.detail-duration;
+                detail-text: root.detail-text;
+                detail-raw-text: root.detail-raw-text;
+                detail-cleaned: root.detail-cleaned;
+                detail-has-audio: root.detail-has-audio;
+                detail-versions: root.detail-versions;
+                detail-active-version <=> root.detail-active-version;
+                scribe-available: root.scribe-available;
+                cleaning-now: root.cleaning-now;
+                copied-feedback: root.copied-feedback;
+                selection-mode: root.selection-mode;
+                selected-count: root.selected-count;
+                editing-detail <=> root.editing-detail;
+                edit-draft <=> root.edit-draft;
+                replace-prompt-open: root.replace-prompt-open;
+                replace-from: root.replace-from;
+                replace-to: root.replace-to;
+                speech-models: root.speech-models;
+                language-options: root.language-options;
+                default-model-id: root.active-model-id;
+                default-language: root.dictation-language;
+                default-scribe: root.scribe-enabled;
+                retranscribing: root.retranscribing;
+                retranscribe-error: root.retranscribe-error;
+                import-available: root.import-available;
+                import-status: root.import-status;
+
+                query-changed(q) => { root.history-query-changed(q); }
+                import-file => { root.import-file(); }
+                cancel-import => { root.cancel-import(); }
+                open-item(id) => { root.open-history-item(id); }
+                copy-item(id) => { root.copy-item(id); }
+                copy-text(t) => { root.copy-text(t); }
+                clean-item(id, ver) => { root.clean-history-item(id, ver); }
+                delete-item(id) => { root.delete-item(id); }
+                enter-selection-mode(id) => { root.enter-selection-mode(id); }
+                toggle-select-item(id) => { root.toggle-select-item(id); }
+                select-all-items => { root.select-all-items(); }
+                clear-selection => { root.clear-selection(); }
+                delete-selected-items => { root.delete-selected-items(); }
+                submit-edit(id, text) => { root.submit-edit(id, text); }
+                apply-replace-scope(scope) => { root.apply-replace-scope(scope); }
+                cancel-replace-prompt => { root.cancel-replace-prompt(); }
+                retranscribe-item(id, model, lang, use-scribe) => {
+                    root.retranscribe-item(id, model, lang, use-scribe);
+                }
+            }
+
+            if root.active-tab == "settings" : MobileSettingsTab {
+                vertical-stretch: 1;
+                is-android: root.is-android;
+                speech-models: root.speech-models;
+                scribe-models: root.scribe-models;
+                scribe-label: root.scribe-label;
+                catalog-loading: root.catalog-loading;
+                model-label: root.model-label;
+                dictation-language: root.dictation-language;
+                language-options: root.language-options;
+                scribe-enabled <=> root.scribe-enabled;
+                scribe-available: root.scribe-available;
+                auto-copy <=> root.auto-copy;
+                normalize-level <=> root.normalize-level;
+                dictionary-rows: root.dictionary-rows;
+                dict-error: root.dict-error;
+                account-email: root.account-email;
+                delete-account-confirm-open <=> root.delete-account-confirm-open;
+                delete-account-busy: root.delete-account-busy;
+                delete-account-error <=> root.delete-account-error;
+                ui-language: root.ui-language;
+                app-version: root.app-version;
+
+                refresh-catalog => { root.refresh-catalog(); }
+                install-model(id) => { root.install-model(id); }
+                cancel-model(id) => { root.cancel-model(id); }
+                select-model(id) => { root.select-model(id); }
+                remove-model(id) => { root.remove-model(id); }
+                select-language(code) => { root.select-language(code); }
+                toggle-scribe(v) => { root.toggle-scribe(v); }
+                toggle-auto-copy(v) => { root.toggle-auto-copy(v); }
+                toggle-normalize-level(v) => { root.toggle-normalize-level(v); }
+                add-dictionary(src, dst) => { root.add-dictionary(src, dst); }
+                remove-dictionary(id) => { root.remove-dictionary(id); }
+                open-guide-step(s) => {
+                    root.onboarding-step = s;
+                    root.onboarding-active = true;
+                }
+                set-ui-language(lang) => { root.set-ui-language(lang); }
+                replay-onboarding => { root.replay-onboarding(); }
+                sign-out => { root.sign-out(); }
+                delete-account => { root.delete-account(); }
+            }
+
+            // MobTabBar (#202020, hidden during M10 full-screen recording)
+            if root.show-tab-bar : Divider {}
+            if root.show-tab-bar : Rectangle {
+                height: 56px;
+                background: #202020;
+                HorizontalLayout {
+                    TabButton {
+                        label: @tr("Dicter");
+                        icon: Icons.mic;
+                        active: root.active-tab == "dictate";
+                        clicked => { root.active-tab = "dictate"; }
+                    }
+                    TabButton {
+                        label: @tr("Historique");
+                        icon: Icons.list;
+                        active: root.active-tab == "history";
+                        clicked => { root.active-tab = "history"; }
+                    }
+                    TabButton {
+                        label: @tr("Réglages");
+                        icon: Icons.settings;
+                        active: root.active-tab == "settings";
+                        clicked => { root.active-tab = "settings"; }
+                    }
+                }
+            }
+        }
+
+        // Bottom safe area spacer (iOS Home Indicator)
+        Rectangle {
+            height: root.safe-bottom;
+            background: root.show-tab-bar ? #202020
+                : root.is-recording-view ? #141414
+                : Theme.bg-base;
+        }
+    }
+}

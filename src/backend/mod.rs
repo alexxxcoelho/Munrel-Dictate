@@ -19,6 +19,7 @@ pub mod history;
 pub mod models;
 pub mod pipeline;
 pub mod scribe;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod shortcuts;
 pub mod telemetry;
 pub mod updates;
@@ -224,3 +225,19 @@ pub fn app_root() -> PathBuf {
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const ATTRIBUTION: &str = "Powered by Munrel";
+
+/// The progress line of an import event (pure).
+pub fn import_line(event: &munrel_live::LiveEvent) -> Option<String> {
+    use munrel_live::ImportEvent;
+    match event {
+        munrel_live::LiveEvent::Import(ImportEvent::Decoding { percent, .. }) => Some(crate::tr!(
+            "Décodage du fichier · {} %",
+            format!("{percent:.0}")
+        )),
+        munrel_live::LiveEvent::Import(ImportEvent::ChunkTranscribed { percent, .. }) => Some(
+            crate::tr!("Transcription du fichier · {} %", format!("{percent:.0}")),
+        ),
+        munrel_live::LiveEvent::Import(ImportEvent::Canceled) => Some(crate::tr!("Annulation…")),
+        _ => None,
+    }
+}

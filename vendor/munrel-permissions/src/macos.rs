@@ -43,7 +43,7 @@ pub(super) fn request_av_microphone() {
     }
 }
 
-#[cfg(feature = "direct-distribution")]
+#[cfg(all(target_os = "macos", feature = "direct-distribution"))]
 mod direct {
     use std::os::raw::c_void;
 
@@ -102,5 +102,25 @@ mod direct {
     }
 }
 
-#[cfg(feature = "direct-distribution")]
+#[cfg(all(target_os = "macos", feature = "direct-distribution"))]
 pub(super) use direct::{ax_request, ax_trusted};
+
+#[cfg(target_os = "ios")]
+pub(super) fn open_ios_app_settings() -> Result<bool, String> {
+    use objc2::{class, msg_send, runtime::AnyObject};
+    use objc2_foundation::{NSString, NSURL};
+
+    let url_str = NSString::from_str("app-settings:");
+    let Some(url) = NSURL::URLWithString(&url_str) else {
+        return Ok(false);
+    };
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+        if app.is_null() {
+            return Ok(false);
+        }
+        let nil: *const AnyObject = std::ptr::null();
+        let _: () = msg_send![app, openURL: &*url, options: nil, completionHandler: nil];
+    }
+    Ok(true)
+}

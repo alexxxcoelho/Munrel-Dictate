@@ -173,7 +173,11 @@ impl CloudError {
                 ),
                 _ => format!("Le serveur a refusé la demande ({status}) : {message}"),
             },
-            CloudError::Network(_) => "Pas de connexion au serveur Munrel.".to_owned(),
+            CloudError::Network(detail) => {
+                #[cfg(target_os = "android")]
+                crate::android_log(&format!("CloudError::Network: {detail}"));
+                "Pas de connexion au serveur Munrel.".to_owned()
+            }
             CloudError::Parse(detail) => format!("Réponse du serveur illisible ({detail})."),
             CloudError::Storage(_) => {
                 "Le trousseau du système a refusé l'accès : la session n'a pas pu être enregistrée."
@@ -351,7 +355,7 @@ impl Cloud {
         let request = LoginRequest {
             app_version: Some(env!("CARGO_PKG_VERSION").to_owned()),
             os_name: Some(std::env::consts::OS.to_owned()),
-            ..LoginRequest::new(email, password)
+            ..LoginRequest::new(email.trim(), password)
         };
         Ok(self.account.sign_in_email(&request).await?.into())
     }
@@ -392,6 +396,12 @@ impl Cloud {
             .sign_out(true)
             .await
             .map_err(|error| CloudError::Storage(error.0))
+    }
+
+    /// Permanently delete the signed-in account (`DELETE /auth/account`), then
+    /// clear the secret store and profile. On error, local tokens are kept.
+    pub async fn delete_account(&self) -> Result<(), CloudError> {
+        Ok(self.account.delete_account().await?)
     }
 
     /// Give the marketing consent of the signed-in account to the server.

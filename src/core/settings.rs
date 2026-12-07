@@ -55,11 +55,16 @@ pub fn gateway_for(env_url: Option<&str>, env_kind: Option<&str>, debug: bool) -
 }
 
 /// [`gateway_for`] with this process's environment and build.
+///
+/// Mobile targets default to production even in debug builds because
+/// `localhost:3080` is unreachable from a device or Android emulator.
 pub fn resolved_gateway() -> String {
+    let default_to_dev =
+        cfg!(debug_assertions) && !cfg!(any(target_os = "ios", target_os = "android"));
     gateway_for(
         std::env::var("MUNREL_GATEWAY_URL").ok().as_deref(),
         std::env::var("MUNREL_ENV").ok().as_deref(),
-        cfg!(debug_assertions),
+        default_to_dev,
     )
 }
 
@@ -93,6 +98,9 @@ pub struct Settings {
     pub activation_mode: String,
     /// `auto` or an ISO code; negotiated against the model's language list.
     pub language: String,
+    /// Last spoken dictation language remembered across takes (used as initial
+    /// Cohere language when `language == "auto"`).
+    pub last_spoken_language: Option<String>,
     /// « Nettoyage Scribe »: the local Scribe pass on every finished
     /// dictation, with the one fixed control line
     /// (`munrel_scribe_runtime::DICTATION_CONTROL`). Off until a Scribe
@@ -185,6 +193,7 @@ impl Default for Settings {
             pause_hotkey: munrel_shortcuts::DEFAULT_PAUSE.to_owned(),
             activation_mode: "toggle".to_owned(),
             language: "auto".to_owned(),
+            last_spoken_language: None,
             scribe_enabled: false,
             auto_copy: true,
             auto_paste: true,
@@ -284,6 +293,11 @@ impl Settings {
             _ => "toggle".to_owned(),
         };
         self.language = normalize_language(&self.language);
+        self.last_spoken_language = self
+            .last_spoken_language
+            .take()
+            .map(|lang| normalize_language(&lang))
+            .filter(|lang| lang != "auto");
         self.model_id = self
             .model_id
             .take()

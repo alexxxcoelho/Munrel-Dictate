@@ -529,6 +529,7 @@ DecoderBuild build_decoder_prefill_graph(ggml_context *         ctx,
     ggml_tensor * logits_raw = ggml_mul_mat(ctx, w.dec_top.token_embd_w, x);
     named(logits_raw, "dec.logits_raw");
     transcribe::debug::mark_tensor_for_dump(logits_raw);
+    ggml_set_output(logits_raw);
     db.dumps.logits_raw = logits_raw;
 
     ggml_tensor * logits = ggml_log(ctx, ggml_soft_max(ctx, logits_raw));

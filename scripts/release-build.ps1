@@ -156,7 +156,11 @@ function Invoke-BuildStage {
             if ([System.IO.Path]::IsPathRooted($path)) { Stop-Release "-Handoff needs the target folder inside the repository" }
         }
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Handoff) | Out-Null
-        & $Tar -cf $Handoff @paths
+        # -h: archive what links point to. ort links its DLLs (DirectML.dll,
+        # onnxruntime.dll) into target\release from its download cache; packed
+        # as links, they dangle on the package runner (0.2.4: « Could not find
+        # a part of the path …\DirectML.dll »).
+        & $Tar -chf $Handoff @paths
         Assert-Exit "tar (handoff)"
         Write-Step "handoff: $Handoff"
     }

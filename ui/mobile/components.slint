@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Shared mobile design-system atoms (Munrel mark, 5-square rating meter,
+// 52px primary/secondary touch buttons, numbered step badges).
+
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
+
+export component MunrelMark inherits Path {
+    in property <color> ink: #000000;
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 277;
+    viewbox-height: 352;
+    fill: root.ink;
+    fill-rule: evenodd;
+    commands: "M0.0 56.2 L0.0 333.8 L85.8 268.2 L85.5 212.2 L46.2 242.0 L43.5 242.2 L43.8 141.8 L115.8 196.8 L116.2 350.2 L117.0 351.8 L157.2 351.8 L157.8 198.5 L232.2 141.0 L233.0 242.8 L231.0 243.0 L189.2 211.8 L189.0 267.2 L275.5 336.0 L275.8 56.5 L137.8 161.2 Z M137.5 0.0 L84.8 53.0 L129.5 101.5 L137.0 132.0 L138.5 133.5 L145.8 102.5 L191.0 52.0 L139.0 0.0 Z";
+}
+
+export component RatingSquares inherits HorizontalLayout {
+    in property <string> caption;
+    in property <int> score: 4;
+
+    spacing: 6px;
+    alignment: start;
+
+    Text {
+        text: root.caption;
+        font-size: 12px;
+        color: Theme.text-hint;
+        vertical-alignment: center;
+    }
+
+    HorizontalLayout {
+        spacing: 3px;
+        alignment: start;
+        for idx in [1, 2, 3, 4, 5] : Rectangle {
+            width: 8px;
+            height: 8px;
+            y: 3px;
+            border-radius: 2px;
+            background: idx <= root.score ? Theme.accent : #FFFFFF24;
+        }
+    }
+}
+
+export component MobilePrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: true;
+    callback clicked();
+
+    height: 52px;
+    border-radius: 14px;
+    background: !root.active ? #3A3420
+        : ta.pressed ? Theme.accent-hover
+        : Theme.accent;
+
+    ta := TouchArea {
+        enabled: root.active;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        font-size: 16px;
+        font-weight: 600;
+        color: root.active ? Theme.accent-ink : Theme.text-hint;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MobileAltButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: true;
+    callback clicked();
+
+    height: 52px;
+    border-radius: 14px;
+    background: ta.pressed ? Theme.bg-active : Theme.bg-control;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    ta := TouchArea {
+        enabled: root.active;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        font-size: 15px;
+        font-weight: 500;
+        color: root.active ? Theme.text-primary : Theme.text-disabled;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MobileGhostButton inherits Rectangle {
+    in property <string> label;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 12px;
+    background: ta.pressed ? Theme.bg-control : transparent;
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        font-size: 15px;
+        font-weight: 500;
+        color: Theme.text-tertiary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Compact pill with an icon and a label (header actions, e.g. « Importer »).
+export component MobileIconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> active: true;
+    callback clicked();
+
+    height: 36px;
+    width: row.preferred-width;
+    border-radius: 18px;
+    background: ta.pressed && root.active ? Theme.bg-control : Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    ta := TouchArea {
+        enabled: root.active;
+        clicked => { root.clicked(); }
+    }
+
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 6px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Icon { d: root.icon; size: 16px; color: root.active ? Theme.accent : Theme.text-disabled; }
+        }
+        Text {
+            text: root.label;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.active ? Theme.text-primary : Theme.text-disabled;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component StepBadge inherits Rectangle {
+    in property <string> num;
+
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: Theme.accent;
+
+    Text {
+        text: root.num;
+        font-size: 12px;
+        font-weight: 700;
+        color: Theme.accent-ink;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MobileInput inherits Rectangle {
+    in-out property <string> value: "";
+    in property <string> placeholder: "";
+    in property <bool> secret: false;
+    in property <bool> active: true;
+    callback edited(string);
+
+    height: 48px;
+    border-radius: 14px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.border-subtle;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            if root.value == "" : Text {
+                text: root.placeholder;
+                font-size: 15px;
+                color: Theme.text-hint;
+                vertical-alignment: center;
+                x: 0px;
+                height: parent.height;
+            }
+
+            ti := TextInput {
+                text <=> root.value;
+                font-size: 15px;
+                color: Theme.text-primary;
+                single-line: true;
+                enabled: root.active;
+                input-type: root.secret ? InputType.password : InputType.text;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+                edited => { root.edited(self.text); }
+            }
+        }
+    }
+}
+
+export component LanguageSwitch inherits Rectangle {
+    in property <string> current: "fr";
+    callback changed(string);
+
+    height: 32px;
+    border-radius: 10px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+
+        Rectangle {
+            width: 68px;
+            border-radius: 7px;
+            background: root.current != "en" ? #2A271C : transparent;
+            TouchArea { clicked => { root.changed("fr"); } }
+            Text {
+                text: "Français";
+                font-size: 12px;
+                font-weight: root.current != "en" ? 600 : 500;
+                color: root.current != "en" ? Theme.accent : Theme.text-hint;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            width: 62px;
+            border-radius: 7px;
+            background: root.current == "en" ? #2A271C : transparent;
+            TouchArea { clicked => { root.changed("en"); } }
+            Text {
+                text: "English";
+                font-size: 12px;
+                font-weight: root.current == "en" ? 600 : 500;
+                color: root.current == "en" ? Theme.accent : Theme.text-hint;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

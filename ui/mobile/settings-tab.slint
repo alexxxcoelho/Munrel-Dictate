@@ -1,0 +1,875 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Settings tab (M14): grouped iOS sections — Dictée (model + 5-square ratings +
+// language + toggles), Texte (Scribe + Dictionary), Raccourcis (Action Button &
+// Munrel Keyboard guides), Compte & Application.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
+import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
+import { Progress } from "@munrel-first-run/munrel/atoms/progress.slint";
+import { Switch } from "@munrel-first-run/munrel/atoms/switch.slint";
+import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
+import { VCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
+import { Caption, Small } from "@munrel-first-run/munrel/atoms/text.slint";
+import {
+    MobileDictionaryRow,
+    MobileLanguageOption,
+    MobileModelRow,
+} from "types.slint";
+import { RatingSquares, MobileInput, LanguageSwitch, MobileAltButton } from "components.slint";
+
+component SectionHeader inherits Text {
+    font-size: 11px;
+    font-weight: 600;
+    color: Theme.text-hint;
+}
+
+component SettingsCard inherits Rectangle {
+    background: Theme.bg-surface;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: Theme.border-subtle;
+    clip: true;
+}
+
+component NavRow inherits Rectangle {
+    in property <string> icon-d;
+    in property <string> heading;
+    in property <string> trailing: "";
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 52px;
+    background: ta.pressed ? Theme.bg-hover : transparent;
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 14px;
+        spacing: 12px;
+        alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            if root.icon-d != "" : VCenter {
+                Icon {
+                    d: root.icon-d;
+                    size: 18px;
+                    color: root.danger ? Theme.error : Theme.accent;
+                }
+            }
+            Text {
+                text: root.heading;
+                font-size: 15px;
+                font-weight: 500;
+                color: root.danger ? Theme.error : Theme.text-primary;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: end;
+            horizontal-stretch: 1;
+            if root.trailing != "" : Text {
+                horizontal-stretch: 1;
+                text: root.trailing;
+                font-size: 14px;
+                color: Theme.text-hint;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            VCenter {
+                Icon {
+                    d: Icons.chevron-right;
+                    size: 16px;
+                    color: Theme.text-disabled;
+                }
+            }
+        }
+    }
+}
+
+export component MobileSettingsTab inherits Rectangle {
+    in property <bool> is-android: false;
+    in property <[MobileModelRow]> speech-models;
+    in property <[MobileModelRow]> scribe-models;
+    in property <string> scribe-label: "";
+    in property <bool> catalog-loading: false;
+    in property <string> model-label: "";
+    in property <string> dictation-language: "auto";
+    in property <[MobileLanguageOption]> language-options;
+    in-out property <bool> scribe-enabled: true;
+    in property <bool> scribe-available: true;
+    in-out property <bool> auto-copy: true;
+    in-out property <bool> normalize-level: true;
+    in property <[MobileDictionaryRow]> dictionary-rows;
+    in property <string> dict-error: "";
+    in property <string> account-email: "";
+    in-out property <bool> delete-account-confirm-open: false;
+    in property <bool> delete-account-busy: false;
+    in-out property <string> delete-account-error: "";
+    in property <string> ui-language: "fr";
+    in property <string> app-version: "";
+
+    callback refresh-catalog();
+    callback install-model(string);
+    callback cancel-model(string);
+    callback select-model(string);
+    callback remove-model(string);
+    callback select-language(string);
+    callback toggle-scribe(bool);
+    callback toggle-auto-copy(bool);
+    callback toggle-normalize-level(bool);
+    callback add-dictionary(string, string);
+    callback remove-dictionary(string);
+    callback open-guide-step(int);
+    callback set-ui-language(string);
+    callback replay-onboarding();
+    callback sign-out();
+    callback delete-account();
+
+    property <bool> models-expanded: false;
+    property <bool> scribe-models-expanded: false;
+    property <bool> dictionary-expanded: false;
+    property <string> draft-source: "";
+    property <string> draft-replacement: "";
+
+    background: Theme.bg-base;
+
+    VerticalLayout {
+        // Header
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            Text {
+                text: @tr("Réglages");
+                font-family: "Fraunces";
+                font-size: 30px;
+                font-weight: 600;
+                color: Theme.text-primary;
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: root.width;
+            VerticalLayout {
+                width: root.width;
+                alignment: start;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 6px;
+                padding-bottom: 24px;
+                spacing: 20px;
+
+                // ====================================================
+                // SECTION 1: DICTÉE
+                // ====================================================
+                VerticalLayout {
+                    spacing: 8px;
+                    SectionHeader { text: @tr("DICTÉE"); }
+
+                    SettingsCard {
+                        VerticalLayout {
+                            // Modèle vocal row (toggles catalogue)
+                            NavRow {
+                                icon-d: Icons.chip;
+                                heading: @tr("Modèle vocal");
+                                trailing: root.model-label != "" ? root.model-label : @tr("Choisir");
+                                clicked => { root.models-expanded = !root.models-expanded; }
+                            }
+
+                            if root.models-expanded : VerticalLayout {
+                                Divider {}
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Small {
+                                            text: @tr("Modèles locaux sur l'appareil");
+                                            color: Theme.text-hint;
+                                            vertical-alignment: center;
+                                        }
+                                        SmallButton {
+                                            text: root.catalog-loading ? @tr("Chargement…") : @tr("Actualiser");
+                                            kind: "ghost";
+                                            enabled: !root.catalog-loading;
+                                            clicked => { root.refresh-catalog(); }
+                                        }
+                                    }
+
+                                    for item in root.speech-models : Rectangle {
+                                        background: item.active ? #2A271C : Theme.bg-control;
+                                        border-radius: 10px;
+                                        border-width: 1px;
+                                        border-color: item.active ? Theme.accent : Theme.border-subtle;
+
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 8px;
+
+                                            HorizontalLayout {
+                                                alignment: space-between;
+                                                Text {
+                                                    text: item.name;
+                                                    font-size: 14px;
+                                                    font-weight: 600;
+                                                    color: Theme.text-primary;
+                                                }
+                                                if item.active : Text {
+                                                    text: @tr("Actif");
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
+                                                }
+                                            }
+
+                                            Caption { text: item.meta; color: Theme.text-hint; }
+
+                                            HorizontalLayout {
+                                                spacing: 14px;
+                                                RatingSquares {
+                                                    caption: @tr("Vitesse");
+                                                    score: item.speed-rating;
+                                                }
+                                                RatingSquares {
+                                                    caption: @tr("Précision");
+                                                    score: item.accuracy-rating;
+                                                }
+                                            }
+
+                                            if item.busy : VerticalLayout {
+                                                spacing: 4px;
+                                                Progress { progress: item.percent / 100.0; }
+                                                HorizontalLayout {
+                                                    alignment: space-between;
+                                                    Caption { text: item.percent + " %"; color: Theme.accent; }
+                                                    SmallButton {
+                                                        text: @tr("Annuler");
+                                                        kind: "ghost";
+                                                        clicked => { root.cancel-model(item.id); }
+                                                    }
+                                                }
+                                            }
+
+                                            if !item.busy : HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: start;
+                                                if !item.installed : SmallButton {
+                                                    text: @tr("Télécharger");
+                                                    kind: "primary";
+                                                    clicked => { root.install-model(item.id); }
+                                                }
+                                                if item.installed && !item.active : SmallButton {
+                                                    text: @tr("Utiliser");
+                                                    kind: "primary";
+                                                    clicked => { root.select-model(item.id); }
+                                                }
+                                                if item.installed && item.can-remove : SmallButton {
+                                                    text: @tr("Supprimer");
+                                                    kind: "ghost";
+                                                    clicked => { root.remove-model(item.id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Divider {}
+
+                            // Dictation language picker
+                            VerticalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                spacing: 10px;
+
+                                Text {
+                                    text: @tr("Langue de dictée");
+                                    font-size: 15px;
+                                    font-weight: 500;
+                                    color: Theme.text-primary;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for opt in root.language-options : Rectangle {
+                                        height: 32px;
+                                        horizontal-stretch: 1;
+                                        border-radius: 8px;
+                                        background: root.dictation-language == opt.code ? Theme.accent : Theme.bg-control;
+                                        TouchArea {
+                                            clicked => { root.select-language(opt.code); }
+                                        }
+                                        Text {
+                                            text: opt.code == "auto" ? "Auto"
+                                                : opt.code == "fr" ? "FR"
+                                                : opt.code == "en" ? "EN"
+                                                : opt.code == "de" ? "DE"
+                                                : opt.code == "es" ? "ES"
+                                                : opt.code == "it" ? "IT"
+                                                : opt.label;
+                                            font-size: 12px;
+                                            font-weight: 600;
+                                            color: root.dictation-language == opt.code ? Theme.accent-ink : Theme.text-secondary;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            Divider {}
+
+                            // Auto-copy toggle
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                spacing: 12px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: @tr("Copier automatiquement");
+                                        font-size: 15px;
+                                        font-weight: 500;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+                                    Caption {
+                                        text: @tr("Place chaque dictée dans le presse-papiers.");
+                                        color: Theme.text-hint;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                VCenter {
+                                    Switch {
+                                        checked <=> root.auto-copy;
+                                        toggled(v) => { root.toggle-auto-copy(v); }
+                                    }
+                                }
+                            }
+
+                            Divider {}
+
+                            // Normalize volume toggle
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                spacing: 12px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: @tr("Normaliser le niveau audio");
+                                        font-size: 15px;
+                                        font-weight: 500;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+                                    Caption {
+                                        text: @tr("Améliore la reconnaissance à voix basse.");
+                                        color: Theme.text-hint;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                VCenter {
+                                    Switch {
+                                        checked <=> root.normalize-level;
+                                        toggled(v) => { root.toggle-normalize-level(v); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ====================================================
+                // SECTION 2: TEXTE (Scribe + Dictionnaire)
+                // ====================================================
+                VerticalLayout {
+                    spacing: 8px;
+                    SectionHeader { text: @tr("TEXTE"); }
+
+                    SettingsCard {
+                        VerticalLayout {
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: @tr("Amélioration Scribe");
+                                        font-size: 15px;
+                                        font-weight: 500;
+                                        color: Theme.text-primary;
+                                    }
+                                    Caption {
+                                        text: @tr("Ponctuation, orthographe et suppression des hésitations.");
+                                        color: Theme.text-hint;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                VCenter {
+                                    Switch {
+                                        checked <=> root.scribe-enabled;
+                                        toggled(v) => { root.toggle-scribe(v); }
+                                    }
+                                }
+                            }
+
+                            Divider {}
+
+                            // Modèles Scribe row (toggles Scribe language catalogue)
+                            NavRow {
+                                icon-d: Icons.sparkles;
+                                heading: @tr("Modèles Scribe");
+                                trailing: root.scribe-label != "" ? root.scribe-label : @tr("Télécharger");
+                                clicked => { root.scribe-models-expanded = !root.scribe-models-expanded; }
+                            }
+
+                            if root.scribe-models-expanded : VerticalLayout {
+                                Divider {}
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 12px;
+
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Small {
+                                            text: @tr("Langues de nettoyage locales");
+                                            color: Theme.text-hint;
+                                            vertical-alignment: center;
+                                        }
+                                        SmallButton {
+                                            text: root.catalog-loading ? @tr("Chargement…") : @tr("Actualiser");
+                                            kind: "ghost";
+                                            enabled: !root.catalog-loading;
+                                            clicked => { root.refresh-catalog(); }
+                                        }
+                                    }
+
+                                    if !root.scribe-available : Caption {
+                                        text: @tr("Le moteur Scribe local n'est pas encore disponible sur cet appareil.");
+                                        color: Theme.warning;
+                                        wrap: word-wrap;
+                                    }
+
+                                    if root.scribe-models.length == 0 : Caption {
+                                        text: root.catalog-loading
+                                            ? @tr("Chargement du catalogue Scribe…")
+                                            : @tr("Aucun modèle Scribe trouvé. Touchez Actualiser pour réessayer.");
+                                        color: Theme.text-hint;
+                                        wrap: word-wrap;
+                                    }
+
+                                    for item in root.scribe-models : Rectangle {
+                                        background: item.installed ? #2A271C : Theme.bg-control;
+                                        border-radius: 10px;
+                                        border-width: 1px;
+                                        border-color: item.installed ? Theme.accent : Theme.border-subtle;
+
+                                        VerticalLayout {
+                                            padding: 12px;
+                                            spacing: 8px;
+
+                                            HorizontalLayout {
+                                                alignment: space-between;
+                                                Text {
+                                                    text: item.name;
+                                                    font-size: 14px;
+                                                    font-weight: 600;
+                                                    color: Theme.text-primary;
+                                                }
+                                                if item.installed : Text {
+                                                    text: @tr("Installé");
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
+                                                }
+                                            }
+
+                                            if item.meta != "" : Caption {
+                                                text: item.meta;
+                                                color: Theme.text-hint;
+                                                wrap: word-wrap;
+                                            }
+
+                                            if item.busy : VerticalLayout {
+                                                spacing: 4px;
+                                                Progress { progress: item.percent / 100.0; }
+                                                HorizontalLayout {
+                                                    alignment: space-between;
+                                                    Caption { text: item.percent + " %"; color: Theme.accent; }
+                                                    SmallButton {
+                                                        text: @tr("Annuler");
+                                                        kind: "ghost";
+                                                        clicked => { root.cancel-model(item.id); }
+                                                    }
+                                                }
+                                            }
+
+                                            if !item.busy : HorizontalLayout {
+                                                spacing: 8px;
+                                                alignment: start;
+                                                if !item.installed : SmallButton {
+                                                    text: @tr("Télécharger");
+                                                    kind: "primary";
+                                                    clicked => { root.install-model(item.id); }
+                                                }
+                                                if item.installed && item.can-remove : SmallButton {
+                                                    text: @tr("Supprimer");
+                                                    kind: "ghost";
+                                                    clicked => { root.remove-model(item.id); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Divider {}
+
+                            NavRow {
+                                icon-d: Icons.doc;
+                                heading: @tr("Dictionnaire personnel");
+                                trailing: root.dictionary-rows.length + "";
+                                clicked => { root.dictionary-expanded = !root.dictionary-expanded; }
+                            }
+
+                            if root.dictionary-expanded : VerticalLayout {
+                                Divider {}
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        MobileInput {
+                                            horizontal-stretch: 1;
+                                            height: 38px;
+                                            value <=> root.draft-source;
+                                            placeholder: @tr("Mot entendu");
+                                        }
+                                        MobileInput {
+                                            horizontal-stretch: 1;
+                                            height: 38px;
+                                            value <=> root.draft-replacement;
+                                            placeholder: @tr("Correction");
+                                        }
+                                        VCenter {
+                                            SmallButton {
+                                                text: "+";
+                                                kind: "primary";
+                                                enabled: root.draft-source != "" && root.draft-replacement != "";
+                                                clicked => {
+                                                    root.add-dictionary(root.draft-source, root.draft-replacement);
+                                                    root.draft-source = "";
+                                                    root.draft-replacement = "";
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if root.dict-error != "" : Caption {
+                                        text: root.dict-error;
+                                        color: Theme.error;
+                                    }
+
+                                    for entry in root.dictionary-rows : HorizontalLayout {
+                                        spacing: 8px;
+                                        alignment: space-between;
+                                        Text {
+                                            text: entry.source + "  →  " + entry.replacement;
+                                            font-size: 14px;
+                                            color: Theme.text-secondary;
+                                            vertical-alignment: center;
+                                        }
+                                        SmallButton {
+                                            text: @tr("Supprimer");
+                                            kind: "ghost";
+                                            clicked => { root.remove-dictionary(entry.id); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ====================================================
+                // SECTION 3: RACCOURCIS (M7 Action Button, M8 Keyboard)
+                // ====================================================
+                VerticalLayout {
+                    spacing: 8px;
+                    SectionHeader { text: @tr("RACCOURCIS"); }
+
+                    SettingsCard {
+                        VerticalLayout {
+                            NavRow {
+                                icon-d: Icons.zap;
+                                heading: root.is-android ? @tr("Tuile rapide") : @tr("Bouton Action");
+                                trailing: @tr("Guide");
+                                clicked => { root.open-guide-step(6); }
+                            }
+                            Divider {}
+                            NavRow {
+                                icon-d: Icons.keyboard;
+                                heading: @tr("Clavier Munrel");
+                                trailing: @tr("Guide");
+                                clicked => { root.open-guide-step(7); }
+                            }
+                        }
+                    }
+                }
+
+                // ====================================================
+                // SECTION 4: COMPTE & APPLICATION
+                // ====================================================
+                VerticalLayout {
+                    spacing: 8px;
+                    SectionHeader { text: @tr("COMPTE"); }
+
+                    SettingsCard {
+                        VerticalLayout {
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                alignment: space-between;
+                                Text {
+                                    text: @tr("Adresse e-mail");
+                                    font-size: 15px;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.account-email;
+                                    font-size: 14px;
+                                    color: Theme.text-hint;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Divider {}
+
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 10px;
+                                padding-bottom: 10px;
+                                alignment: space-between;
+                                Text {
+                                    text: @tr("Langue de l'interface");
+                                    font-size: 15px;
+                                    color: Theme.text-primary;
+                                    vertical-alignment: center;
+                                }
+                                LanguageSwitch {
+                                    current: root.ui-language;
+                                    changed(lang) => { root.set-ui-language(lang); }
+                                }
+                            }
+
+                            Divider {}
+
+                            NavRow {
+                                icon-d: Icons.refresh;
+                                heading: @tr("Revoir l'accueil");
+                                clicked => { root.replay-onboarding(); }
+                            }
+
+                            Divider {}
+
+                            NavRow {
+                                icon-d: Icons.close;
+                                heading: @tr("Se déconnecter");
+                                danger: true;
+                                clicked => { root.sign-out(); }
+                            }
+
+                            Divider {}
+
+                            NavRow {
+                                icon-d: Icons.trash;
+                                heading: @tr("Supprimer le compte");
+                                danger: true;
+                                clicked => {
+                                    root.delete-account-error = "";
+                                    root.delete-account-confirm-open = true;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Munrel Dictate " + root.app-version;
+                    font-size: 12px;
+                    color: Theme.text-disabled;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    // ================================================================
+    // ACCOUNT DELETION CONFIRMATION SHEET
+    // ================================================================
+    if root.delete-account-confirm-open : Rectangle {
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+
+        TouchArea {
+            clicked => {
+                if !root.delete-account-busy {
+                    root.delete-account-confirm-open = false;
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: end;
+            padding: 12px;
+
+            Rectangle {
+                background: #222222;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                TouchArea {}
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: @tr("Supprimer le compte");
+                            font-size: 17px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 14px;
+                            background: Theme.bg-control;
+                            TouchArea {
+                                enabled: !root.delete-account-busy;
+                                clicked => { root.delete-account-confirm-open = false; }
+                            }
+                            Icon {
+                                d: Icons.close;
+                                size: 14px;
+                                color: Theme.text-secondary;
+                                x: 7px;
+                                y: 7px;
+                            }
+                        }
+                    }
+
+                    Divider {}
+
+                    Text {
+                        text: @tr("Votre compte Munrel sera définitivement supprimé du serveur. Cette action est irréversible.");
+                        font-size: 14px;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+
+                    Text {
+                        text: @tr("Vos dictées et modèles enregistrés localement sur cet appareil seront conservés.");
+                        font-size: 13px;
+                        color: Theme.text-hint;
+                        wrap: word-wrap;
+                    }
+
+                    if root.delete-account-error != "" : Rectangle {
+                        background: #34191C;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: Theme.error.with-alpha(0.5);
+                        VerticalLayout {
+                            padding: 12px;
+                            Text {
+                                text: root.delete-account-error;
+                                font-size: 13px;
+                                color: #FF8080;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        spacing: 8px;
+
+                        Rectangle {
+                            height: 50px;
+                            border-radius: 14px;
+                            background: !root.delete-account-busy
+                                ? (del-confirm-ta.pressed ? #B52A37 : Theme.error)
+                                : #5A2328;
+
+                            del-confirm-ta := TouchArea {
+                                enabled: !root.delete-account-busy;
+                                clicked => { root.delete-account(); }
+                            }
+
+                            Text {
+                                text: root.delete-account-busy ? @tr("Suppression…") : @tr("Supprimer définitivement");
+                                font-size: 15px;
+                                font-weight: 600;
+                                color: !root.delete-account-busy ? #FFFFFF : Theme.text-hint;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        MobileAltButton {
+                            label: @tr("Annuler");
+                            active: !root.delete-account-busy;
+                            clicked => {
+                                if !root.delete-account-busy {
+                                    root.delete-account-confirm-open = false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

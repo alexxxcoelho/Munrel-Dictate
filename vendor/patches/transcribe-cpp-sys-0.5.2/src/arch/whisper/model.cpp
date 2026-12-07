@@ -52,6 +52,7 @@ extern const Arch arch;
 
 static_assert(std::is_base_of_v<transcribe_model, WhisperModel>);
 static_assert(std::is_base_of_v<transcribe_session, WhisperSession>);
+static_assert(std::is_base_of_v<transcribe_langid_session, WhisperLangidSession>);
 
 WhisperModel::~WhisperModel() {
     if (ctx_meta != nullptr) {
@@ -74,6 +75,14 @@ WhisperSession::~WhisperSession() {
 
 // Base release_scratch has freed sched/compute_ctx; drop what pointed into them.
 void WhisperSession::on_scratch_released() noexcept {
+    compute_ctx_size = 0;
+}
+
+WhisperLangidSession::~WhisperLangidSession() {
+    enc_out.free();
+}
+
+void WhisperLangidSession::on_scratch_released() noexcept {
     compute_ctx_size = 0;
 }
 
@@ -264,30 +273,34 @@ namespace {
 
 constexpr const char k_default_variant[] = "whisper";
 
-// Prepare cc->compute_ctx for a graph build of capacity at most `mem`. If a
+// Prepare core->compute_ctx for a graph build of capacity at most `mem`. If a
 // context already exists and is large enough, ggml_reset clears its metadata
 // in-place (cheap); only a too-small context triggers ggml_free + ggml_init.
-bool ensure_compute_ctx(WhisperSession * cc, size_t mem) {
-    if (cc->compute_ctx != nullptr) {
-        if (cc->compute_ctx_size >= mem) {
-            ggml_reset(cc->compute_ctx);
+bool ensure_compute_ctx_on(transcribe::SessionCore * core, size_t & compute_ctx_size, size_t mem) {
+    if (core->compute_ctx != nullptr) {
+        if (compute_ctx_size >= mem) {
+            ggml_reset(core->compute_ctx);
             return true;
         }
-        ggml_free(cc->compute_ctx);
-        cc->compute_ctx      = nullptr;
-        cc->compute_ctx_size = 0;
+        ggml_free(core->compute_ctx);
+        core->compute_ctx = nullptr;
+        compute_ctx_size  = 0;
     }
 
     ggml_init_params p{};
-    p.mem_size      = mem;
-    p.mem_buffer    = nullptr;
-    p.no_alloc      = true;
-    cc->compute_ctx = ggml_init(p);
-    if (cc->compute_ctx == nullptr) {
+    p.mem_size        = mem;
+    p.mem_buffer      = nullptr;
+    p.no_alloc        = true;
+    core->compute_ctx = ggml_init(p);
+    if (core->compute_ctx == nullptr) {
         return false;
     }
-    cc->compute_ctx_size = mem;
+    compute_ctx_size = mem;
     return true;
+}
+
+bool ensure_compute_ctx(WhisperSession * cc, size_t mem) {
+    return ensure_compute_ctx_on(cc, cc->compute_ctx_size, mem);
 }
 
 // Print the per-stage performance summary collected during the most
@@ -377,6 +390,25 @@ void print_whisper_perf(const WhisperPerf & p) {
 bool whisper_perf_enabled() {
     return transcribe::env::flag("TRANSCRIBE_PERF_DEBUG");
 }
+
+}  // namespace
+
+transcribe_status install_langid_labels_and_roles(WhisperModel & model) {
+    if (model.caps.supports_language_detect && !model.lang_codes.empty() &&
+        model.lang_codes.size() == model.lang_token_ids.size()) {
+        if (const transcribe_status st =
+                transcribe::build_langid_labels(model.lang_codes, model.lang_codes, {}, "whisper", model.langid_labels);
+            st != TRANSCRIBE_OK) {
+            return st;
+        }
+        model.roles = TRANSCRIBE_ROLE_ASR | TRANSCRIBE_ROLE_LANGID;
+    } else {
+        model.roles = TRANSCRIBE_ROLE_ASR;
+    }
+    return TRANSCRIBE_OK;
+}
+
+namespace {
 
 // load
 transcribe_status whisper_load(Loader &                             loader,
@@ -536,6 +568,10 @@ transcribe_status whisper_load(Loader &                             loader,
         }
     }
 
+    if (const transcribe_status st = install_langid_labels_and_roles(*m); st != TRANSCRIBE_OK) {
+        return st;
+    }
+
     m->t_load_us = ggml_time_us() - t_load_start;
     *out_model   = m.release();
     return TRANSCRIBE_OK;
@@ -567,33 +603,87 @@ transcribe_status whisper_init_context(transcribe_model *                model,
 
 namespace {
 
-// Run the encoder on one mel window, leaving the output in the backend-resident
-// cc->enc_out.tensor (F32 [d_enc, T_enc]) that downstream graphs read via views
-// (no host roundtrip). cc->enc_host is populated on demand only for language
-// detection's prefill graph. Publishes T_enc on the context.
-//
-// mel_data is in encoder layout [n_mels, n_mel_frames] (n_mels innermost).
-// Shipped variants use n_mel_frames=3000; shorter long-form windows must be
-// zero-padded on the right before calling.
-//
-// allow_dumps gates encoder-intermediate emission: true for the first chunk
-// (and short-form), false afterwards so the long-form loop doesn't overwrite
-// the first chunk's dumps.
-transcribe_status run_whisper_encoder_on_window(WhisperSession * cc,
-                                                WhisperModel *   cm,
-                                                const float *    mel_data,
-                                                int              n_mels,
-                                                int              n_mel_frames,
-                                                bool             allow_dumps,
-                                                int &            out_T_enc) {
+transcribe_status compute_whisper_mel(const WhisperModel * cm,
+                                      const float *        pcm,
+                                      int                  n_samples,
+                                      std::vector<float> & mel_buf,
+                                      int &                out_total_mel_frames,
+                                      int64_t &            out_t_mel_us) {
+    const int n_mels                 = cm->hparams.enc_num_mel_bins;
+    const int n_mel_frames_per_chunk = cm->hparams.fe_nb_max_frames > 0 ? cm->hparams.fe_nb_max_frames : 3000;
+    const int n_samples_per_chunk    = cm->hparams.fe_n_samples > 0 ? cm->hparams.fe_n_samples : 480000;
+    const bool is_short_form         = (n_samples <= n_samples_per_chunk);
+
+    const int64_t t_mel_start = ggml_time_us();
+    if (!cm->mel.has_value()) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
+                "whisper run: model has no MelFrontend "
+                "(load skipped?)");
+        return TRANSCRIBE_ERR_GGUF;
+    }
+
+    std::vector<float> pcm_work;
+    const float *      pcm_in   = pcm;
+    size_t             pcm_in_n = static_cast<size_t>(n_samples);
+    if (is_short_form) {
+        pcm_work.assign(static_cast<size_t>(n_samples_per_chunk), 0.0f);
+        const int n_copy = std::min(n_samples, n_samples_per_chunk);
+        std::memcpy(pcm_work.data(), pcm, static_cast<size_t>(n_copy) * sizeof(float));
+        pcm_in   = pcm_work.data();
+        pcm_in_n = pcm_work.size();
+    }
+
+    int                mel_n_mels = 0, mel_n_frames = 0;
+    std::vector<float> mel_mn;  // [n_mels, n_frames] (MelFrontend layout)
+    if (const transcribe_status mst = cm->mel->compute(pcm_in, pcm_in_n, mel_mn, mel_n_mels, mel_n_frames);
+        mst != TRANSCRIBE_OK) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: MelFrontend::compute failed (%d)", static_cast<int>(mst));
+        return mst;
+    }
+    if (mel_n_mels != n_mels) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: mel n_mels %d != expected %d", mel_n_mels, n_mels);
+        return TRANSCRIBE_ERR_GGUF;
+    }
+    if (is_short_form && mel_n_frames != n_mel_frames_per_chunk) {
+        log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
+                "whisper run: short-form mel has %d frames, "
+                "expected %d",
+                mel_n_frames, n_mel_frames_per_chunk);
+        return TRANSCRIBE_ERR_GGUF;
+    }
+
+    // Transpose [n_mels, n_frames] -> [n_frames, n_mels] so each chunk slice
+    // is a contiguous row span.
+    mel_buf.resize(static_cast<size_t>(mel_n_mels) * static_cast<size_t>(mel_n_frames));
+    for (int t = 0; t < mel_n_frames; ++t) {
+        for (int m = 0; m < mel_n_mels; ++m) {
+            mel_buf[static_cast<size_t>(t) * mel_n_mels + m] = mel_mn[static_cast<size_t>(m) * mel_n_frames + t];
+        }
+    }
+    out_total_mel_frames = mel_n_frames;
+    out_t_mel_us         = ggml_time_us() - t_mel_start;
+    return TRANSCRIBE_OK;
+}
+
+transcribe_status run_whisper_encoder_core(transcribe::SessionCore & core,
+                                           size_t &                  compute_ctx_size,
+                                           WhisperEncOut &           enc_out,
+                                           WhisperModel *            cm,
+                                           const float *             mel_data,
+                                           int                       n_mels,
+                                           int                       n_mel_frames,
+                                           bool                      encoder_use_flash,
+                                           bool                      allow_dumps,
+                                           int &                     out_T_enc,
+                                           WhisperPerf *             perf) {
     const int64_t t_enc_build_start = ggml_time_us();
-    if (!ensure_compute_ctx(cc, 8 * 1024 * 1024)) {
+    if (!ensure_compute_ctx_on(&core, compute_ctx_size, 8 * 1024 * 1024)) {
         log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: ensure_compute_ctx (encoder) failed");
         return TRANSCRIBE_ERR_OOM;
     }
 
-    EncoderBuild eb = build_encoder_graph(cc->compute_ctx, cm->weights, cm->hparams, n_mel_frames,
-                                          cc->encoder_use_flash, cm->backend.c_str());
+    EncoderBuild eb = build_encoder_graph(core.compute_ctx, cm->weights, cm->hparams, n_mel_frames, encoder_use_flash,
+                                          cm->backend.c_str());
     if (eb.mel_in == nullptr || eb.out == nullptr || eb.graph == nullptr) {
         return TRANSCRIBE_ERR_GGUF;
     }
@@ -601,40 +691,38 @@ transcribe_status run_whisper_encoder_on_window(WhisperSession * cc,
     // Backend-resident encoder output: allocate the persistent F32 tensor once
     // (re-allocate on T_enc / d_model change), then append a ggml_cpy from
     // eb.out into a view of it — a single intra-backend memcpy that stays off
-    // the host. Subsequent graphs read cc->enc_out.tensor directly.
+    // the host.
     {
         const int d_enc_g = static_cast<int>(eb.out->ne[0]);
         const int T_enc_g = static_cast<int>(eb.out->ne[1]);
-        if (cc->enc_out.tensor == nullptr || cc->enc_out.d_model != d_enc_g || cc->enc_out.T_enc != T_enc_g) {
-            if (!enc_out_init(cc->enc_out, cm->plan.primary, d_enc_g, T_enc_g)) {
+        if (enc_out.tensor == nullptr || enc_out.d_model != d_enc_g || enc_out.T_enc != T_enc_g) {
+            if (!enc_out_init(enc_out, cm->plan.primary, d_enc_g, T_enc_g)) {
                 log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: enc_out_init failed");
                 return TRANSCRIBE_ERR_OOM;
             }
         }
         ggml_tensor * enc_out_view =
-            ggml_view_2d(cc->compute_ctx, cc->enc_out.tensor, d_enc_g, T_enc_g, cc->enc_out.tensor->nb[1], 0);
-        ggml_build_forward_expand(eb.graph, ggml_cpy(cc->compute_ctx, eb.out, enc_out_view));
+            ggml_view_2d(core.compute_ctx, enc_out.tensor, d_enc_g, T_enc_g, enc_out.tensor->nb[1], 0);
+        ggml_build_forward_expand(eb.graph, ggml_cpy(core.compute_ctx, eb.out, enc_out_view));
     }
-    cc->perf.enc_build.add(ggml_time_us() - t_enc_build_start);
+    if (perf != nullptr) {
+        perf->enc_build.add(ggml_time_us() - t_enc_build_start);
+    }
 
     // Allocate + compute encoder graph.
     const int64_t t_enc_alloc_start = ggml_time_us();
-    if (cc->sched == nullptr) {
-        cc->sched = ggml_backend_sched_new(cm->plan.scheduler_list.data(), nullptr,
-                                           static_cast<int>(cm->plan.scheduler_list.size()), 16384, false, true);
-        if (cc->sched == nullptr) {
+    if (core.sched == nullptr) {
+        core.sched = ggml_backend_sched_new(cm->plan.scheduler_list.data(), nullptr,
+                                            static_cast<int>(cm->plan.scheduler_list.size()), 16384, false, true);
+        if (core.sched == nullptr) {
             log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: ggml_backend_sched_new failed");
             return TRANSCRIBE_ERR_BACKEND;
         }
 
-        // Apply the caller's CPU thread count once at sched creation; it
-        // persists across the reused encoder/decoder graphs. GPU backends
-        // ignore it, CPU/BLAS use it. Without this, compute ran at ggml's
-        // default count regardless of params.n_threads.
-        transcribe::configure_sched_n_threads(cc->sched, cc->n_threads);
+        transcribe::configure_sched_n_threads(core.sched, core.n_threads);
     }
-    ggml_backend_sched_reset(cc->sched);
-    if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(cc->sched, eb.graph, "whisper")) {
+    ggml_backend_sched_reset(core.sched);
+    if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(core.sched, eb.graph, "whisper")) {
         log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
                 "whisper run: ggml_backend_sched_alloc_graph failed "
                 "(encoder)");
@@ -644,18 +732,20 @@ transcribe_status run_whisper_encoder_on_window(WhisperSession * cc,
     // Upload mel.
     const size_t mel_bytes = static_cast<size_t>(n_mels) * static_cast<size_t>(n_mel_frames) * sizeof(float);
     ggml_backend_tensor_set(eb.mel_in, mel_data, 0, mel_bytes);
-    cc->perf.enc_alloc.add(ggml_time_us() - t_enc_alloc_start);
+    if (perf != nullptr) {
+        perf->enc_alloc.add(ggml_time_us() - t_enc_alloc_start);
+    }
 
     // Compute.
     const int64_t t_enc_compute_start = ggml_time_us();
-    if (const ggml_status gs = ggml_backend_sched_graph_compute(cc->sched, eb.graph); gs != GGML_STATUS_SUCCESS) {
+    if (const ggml_status gs = ggml_backend_sched_graph_compute(core.sched, eb.graph); gs != GGML_STATUS_SUCCESS) {
         log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: encoder graph compute failed (%d)", static_cast<int>(gs));
         return TRANSCRIBE_ERR_BACKEND;
     }
-    cc->perf.enc_compute.add(ggml_time_us() - t_enc_compute_start);
+    if (perf != nullptr) {
+        perf->enc_compute.add(ggml_time_us() - t_enc_compute_start);
+    }
 
-    // Dumps. Only the first (or only) chunk emits intermediates so the
-    // reference comparison sees stable output.
     if (allow_dumps) {
         auto try_dump = [](const char * name, ggml_tensor * t, const char * stage) {
             if (t != nullptr) {
@@ -676,12 +766,81 @@ transcribe_status run_whisper_encoder_on_window(WhisperSession * cc,
         try_dump("enc.final", eb.dumps.final_out, "encoder.final");
     }
 
-    // enc_out is now populated; cross-KV reads it directly. Lang-detect
-    // materializes to enc_host lazily (see chunk loop).
-    const int d_enc = static_cast<int>(eb.out->ne[0]);
-    out_T_enc       = static_cast<int>(eb.out->ne[1]);
-    cc->enc_T       = out_T_enc;
-    (void) d_enc;
+    out_T_enc = static_cast<int>(eb.out->ne[1]);
+    return TRANSCRIBE_OK;
+}
+
+transcribe_status run_whisper_sot_prefill_logits(transcribe::SessionCore & core,
+                                                 size_t &                  compute_ctx_size,
+                                                 const WhisperEncOut &     enc_out,
+                                                 std::vector<float> &      enc_host,
+                                                 const WhisperModel *      cm,
+                                                 int                       T_enc_local,
+                                                 bool                      decoder_use_flash,
+                                                 std::vector<float> &      out_vocab_logits) {
+    const int d_enc_lang = enc_out.d_model;
+    const int T_enc_lang = enc_out.T_enc;
+    enc_host.resize(static_cast<size_t>(d_enc_lang) * static_cast<size_t>(T_enc_lang));
+    ggml_backend_tensor_get(enc_out.tensor, enc_host.data(), 0, enc_host.size() * sizeof(float));
+
+    if (!ensure_compute_ctx_on(&core, compute_ctx_size, 16 * 1024 * 1024)) {
+        return TRANSCRIBE_ERR_OOM;
+    }
+    DecoderBuild det_db = build_decoder_prefill_graph(core.compute_ctx, cm->weights, cm->hparams,
+                                                      /*seq_len=*/1, T_enc_local, decoder_use_flash);
+    if (det_db.out == nullptr || det_db.graph == nullptr || det_db.dumps.logits_raw == nullptr) {
+        return TRANSCRIBE_ERR_GGUF;
+    }
+    if (core.sched == nullptr) {
+        return TRANSCRIBE_ERR_BACKEND;
+    }
+    ggml_backend_sched_reset(core.sched);
+    if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(core.sched, det_db.graph, "whisper")) {
+        return TRANSCRIBE_ERR_OOM;
+    }
+    const int32_t sot = cm->hparams.decoder_start_token_id;
+    ggml_backend_tensor_set(det_db.token_ids_in, &sot, 0, sizeof(int32_t));
+    ggml_backend_tensor_set(det_db.encoder_out_in, enc_host.data(), 0, enc_host.size() * sizeof(float));
+    if (det_db.causal_mask_in != nullptr) {
+        const float zero = 0.0f;
+        ggml_backend_tensor_set(det_db.causal_mask_in, &zero, 0, sizeof(float));
+    }
+    if (ggml_backend_sched_graph_compute(core.sched, det_db.graph) != GGML_STATUS_SUCCESS) {
+        return TRANSCRIBE_ERR_BACKEND;
+    }
+    const size_t vocab_size = static_cast<size_t>(cm->hparams.dec_vocab_size);
+    out_vocab_logits.resize(vocab_size);
+    const size_t row_bytes = vocab_size * sizeof(float);
+    ggml_backend_tensor_get(det_db.dumps.logits_raw, out_vocab_logits.data(), 0, row_bytes);
+    return TRANSCRIBE_OK;
+}
+
+// Run the encoder on one mel window, leaving the output in the backend-resident
+// cc->enc_out.tensor (F32 [d_enc, T_enc]) that downstream graphs read via views
+// (no host roundtrip). cc->enc_host is populated on demand only for language
+// detection's prefill graph. Publishes T_enc on the context.
+//
+// mel_data is in encoder layout [n_mels, n_mel_frames] (n_mels innermost).
+// Shipped variants use n_mel_frames=3000; shorter long-form windows must be
+// zero-padded on the right before calling.
+//
+// allow_dumps gates encoder-intermediate emission: true for the first chunk
+// (and short-form), false afterwards so the long-form loop doesn't overwrite
+// the first chunk's dumps.
+transcribe_status run_whisper_encoder_on_window(WhisperSession * cc,
+                                                WhisperModel *   cm,
+                                                const float *    mel_data,
+                                                int              n_mels,
+                                                int              n_mel_frames,
+                                                bool             allow_dumps,
+                                                int &            out_T_enc) {
+    if (const transcribe_status st =
+            run_whisper_encoder_core(*cc, cc->compute_ctx_size, cc->enc_out, cm, mel_data, n_mels, n_mel_frames,
+                                     cc->encoder_use_flash, allow_dumps, out_T_enc, &cc->perf);
+        st != TRANSCRIBE_OK) {
+        return st;
+    }
+    cc->enc_T = out_T_enc;
     return TRANSCRIBE_OK;
 }
 
@@ -1318,12 +1477,6 @@ transcribe_status whisper_run(transcribe_session *          session,
     //        3000-frame windows and zero-pads the trailing short window.
     const int  n_mels                 = cm->hparams.enc_num_mel_bins;
     const int  n_mel_frames_per_chunk = cm->hparams.fe_nb_max_frames > 0 ? cm->hparams.fe_nb_max_frames : 3000;
-    const int  n_samples_per_chunk    = cm->hparams.fe_n_samples > 0 ? cm->hparams.fe_n_samples : 480000;
-    // Short-form = fits a single 30s window. Controls PCM padding only (HF's
-    // processor pads short-form PCM to 30s before the mel, long-form does
-    // not); the seek loop below is unified across both forms, matching HF's
-    // generate(), which since 5.x runs one seek loop for every input length.
-    const bool is_short_form          = (n_samples <= n_samples_per_chunk);
 
     const int64_t t_mel_start      = ggml_time_us();
     int           total_mel_frames = 0;
@@ -1339,56 +1492,14 @@ transcribe_status whisper_run(transcribe_session *          session,
     }
 #endif
     if (!mel_from_ref) {
-        if (!cm->mel.has_value()) {
-            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
-                    "whisper run: model has no MelFrontend "
-                    "(load skipped?)");
-            return TRANSCRIBE_ERR_GGUF;
-        }
-
-        std::vector<float> pcm_work;
-        const float *      pcm_in   = pcm;
-        size_t             pcm_in_n = static_cast<size_t>(n_samples);
-        if (is_short_form) {
-            pcm_work.assign(static_cast<size_t>(n_samples_per_chunk), 0.0f);
-            const int n_copy = std::min(n_samples, n_samples_per_chunk);
-            std::memcpy(pcm_work.data(), pcm, static_cast<size_t>(n_copy) * sizeof(float));
-            pcm_in   = pcm_work.data();
-            pcm_in_n = pcm_work.size();
-        }
-
-        int                mel_n_mels = 0, mel_n_frames = 0;
-        std::vector<float> mel_mn;  // [n_mels, n_frames] (MelFrontend layout)
-        if (const transcribe_status mst = cm->mel->compute(pcm_in, pcm_in_n, mel_mn, mel_n_mels, mel_n_frames);
+        if (const transcribe_status mst =
+                compute_whisper_mel(cm, pcm, n_samples, cc->mel_buf, total_mel_frames, cc->t_mel_us);
             mst != TRANSCRIBE_OK) {
-            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: MelFrontend::compute failed (%d)", static_cast<int>(mst));
             return mst;
         }
-        if (mel_n_mels != n_mels) {
-            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper run: mel n_mels %d != expected %d", mel_n_mels, n_mels);
-            return TRANSCRIBE_ERR_GGUF;
-        }
-        if (is_short_form && mel_n_frames != n_mel_frames_per_chunk) {
-            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR,
-                    "whisper run: short-form mel has %d frames, "
-                    "expected %d",
-                    mel_n_frames, n_mel_frames_per_chunk);
-            return TRANSCRIBE_ERR_GGUF;
-        }
-
-        // Transpose [n_mels, n_frames] → [n_frames, n_mels] so that the
-        // slice for chunk k is a contiguous row span
-        //   mel_buf[k*3000*n_mels : (k+1)*3000*n_mels).
-        cc->mel_buf.resize(static_cast<size_t>(mel_n_mels) * static_cast<size_t>(mel_n_frames));
-        for (int t = 0; t < mel_n_frames; ++t) {
-            for (int m = 0; m < mel_n_mels; ++m) {
-                cc->mel_buf[static_cast<size_t>(t) * mel_n_mels + m] =
-                    mel_mn[static_cast<size_t>(m) * mel_n_frames + t];
-            }
-        }
-        total_mel_frames = mel_n_frames;
+    } else {
+        cc->t_mel_us = ggml_time_us() - t_mel_start;
     }
-    cc->t_mel_us = ggml_time_us() - t_mel_start;
 
     if (total_mel_frames <= 0) {
         return TRANSCRIBE_ERR_GGUF;
@@ -1764,38 +1875,12 @@ transcribe_status whisper_run(transcribe_session *          session,
         // Language detection: once, first chunk, only if no hint and the model
         // has language tokens (.en has none, so it's skipped automatically).
         if (is_first_chunk && is_multilingual && lang_token < 0 && !cm->lang_token_ids.empty()) {
-            // Lazily materialize encoder output to host for the prefill
-            // graph's encoder_out_in input (one-shot per run; the hot path
-            // reads cc->enc_out.tensor directly).
-            const int d_enc_lang = cc->enc_out.d_model;
-            const int T_enc_lang = cc->enc_out.T_enc;
-            cc->enc_host.resize(static_cast<size_t>(d_enc_lang) * static_cast<size_t>(T_enc_lang));
-            ggml_backend_tensor_get(cc->enc_out.tensor, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
-
-            if (!new_compute_ctx(16 * 1024 * 1024)) {
-                return TRANSCRIBE_ERR_OOM;
+            if (const transcribe_status lst =
+                    run_whisper_sot_prefill_logits(*cc, cc->compute_ctx_size, cc->enc_out, cc->enc_host, cm,
+                                                   T_enc_local, cc->decoder_use_flash, last_logits);
+                lst != TRANSCRIBE_OK) {
+                return lst;
             }
-            DecoderBuild det_db = build_decoder_prefill_graph(cc->compute_ctx, cm->weights, cm->hparams,
-                                                              /*seq_len=*/1, T_enc_local, cc->decoder_use_flash);
-            if (det_db.out == nullptr || det_db.graph == nullptr) {
-                return TRANSCRIBE_ERR_GGUF;
-            }
-            ggml_backend_sched_reset(cc->sched);
-            if (!TRANSCRIBE_ALLOC_SCHED_GRAPH(cc->sched, det_db.graph, "whisper")) {
-                return TRANSCRIBE_ERR_OOM;
-            }
-            const int32_t sot = cm->hparams.decoder_start_token_id;
-            ggml_backend_tensor_set(det_db.token_ids_in, &sot, 0, sizeof(int32_t));
-            ggml_backend_tensor_set(det_db.encoder_out_in, cc->enc_host.data(), 0, cc->enc_host.size() * sizeof(float));
-            if (det_db.causal_mask_in != nullptr) {
-                const float zero = 0.0f;
-                ggml_backend_tensor_set(det_db.causal_mask_in, &zero, 0, sizeof(float));
-            }
-            if (ggml_backend_sched_graph_compute(cc->sched, det_db.graph) != GGML_STATUS_SUCCESS) {
-                return TRANSCRIBE_ERR_BACKEND;
-            }
-            const size_t row_bytes = static_cast<size_t>(vocab_size) * sizeof(float);
-            ggml_backend_tensor_get(det_db.dumps.logits_raw, last_logits.data(), 0, row_bytes);
 
             float best       = -INFINITY;
             int   best_index = -1;
@@ -3556,6 +3641,92 @@ static transcribe_status whisper_run_validate(const transcribe_session * ctx, co
     return TRANSCRIBE_OK;
 }
 
+const transcribe::LangidLabels & whisper_langid_labels(const transcribe_model * model) {
+    return static_cast<const WhisperModel *>(model)->langid_labels;
+}
+
+transcribe_langid_session * whisper_langid_new_session() {
+    auto * s = new WhisperLangidSession();
+    transcribe::flash::apply_env_overrides(s->encoder_use_flash, s->decoder_use_flash);
+    return s;
+}
+
+transcribe_status whisper_langid_run(transcribe_langid_session * session,
+                                     const float *               pcm,
+                                     int                         n_samples,
+                                     std::vector<float> &        logits) {
+    if (session == nullptr || pcm == nullptr || n_samples <= 0) {
+        return TRANSCRIBE_ERR_INVALID_ARG;
+    }
+    auto * s  = static_cast<WhisperLangidSession *>(session);
+    auto * cm = static_cast<WhisperModel *>(session->model);
+    if (cm == nullptr || cm->plan.scheduler_list.empty()) {
+        return TRANSCRIBE_ERR_INVALID_ARG;
+    }
+    if (!cm->caps.supports_language_detect || cm->lang_token_ids.empty() ||
+        cm->lang_token_ids.size() != cm->langid_labels.codes.size()) {
+        return TRANSCRIBE_ERR_UNSUPPORTED_ROLE;
+    }
+    if (s->poll_abort()) {
+        return TRANSCRIBE_ERR_ABORTED;
+    }
+
+    const int n_mels                 = cm->hparams.enc_num_mel_bins;
+    const int n_mel_frames_per_chunk = cm->hparams.fe_nb_max_frames > 0 ? cm->hparams.fe_nb_max_frames : 3000;
+    int       total_mel_frames       = 0;
+    if (const transcribe_status mst =
+            compute_whisper_mel(cm, pcm, n_samples, s->mel_buf, total_mel_frames, s->t_mel_us);
+        mst != TRANSCRIBE_OK) {
+        return mst;
+    }
+    if (total_mel_frames < n_mel_frames_per_chunk) {
+        return TRANSCRIBE_ERR_GGUF;
+    }
+    if (s->poll_abort()) {
+        return TRANSCRIBE_ERR_ABORTED;
+    }
+
+    int           T_enc_local = 0;
+    const int64_t t_enc_start = ggml_time_us();
+    if (const transcribe_status est =
+            run_whisper_encoder_core(*s, s->compute_ctx_size, s->enc_out, cm, s->mel_buf.data(), n_mels,
+                                     n_mel_frames_per_chunk, s->encoder_use_flash, /*allow_dumps=*/false,
+                                     T_enc_local, /*perf=*/nullptr);
+        est != TRANSCRIBE_OK) {
+        return est;
+    }
+    if (s->poll_abort()) {
+        return TRANSCRIBE_ERR_ABORTED;
+    }
+    if (const transcribe_status lst =
+            run_whisper_sot_prefill_logits(*s, s->compute_ctx_size, s->enc_out, s->enc_host, cm, T_enc_local,
+                                           s->decoder_use_flash, s->last_logits);
+        lst != TRANSCRIBE_OK) {
+        return lst;
+    }
+    s->t_encode_us = ggml_time_us() - t_enc_start;
+    s->t_decode_us = 0;
+
+    const int64_t vocab_size = cm->hparams.dec_vocab_size;
+    const size_t  n_langs    = cm->lang_token_ids.size();
+    logits.resize(n_langs);
+    for (size_t i = 0; i < n_langs; ++i) {
+        const int32_t id = cm->lang_token_ids[i];
+        if (id < 0 || id >= vocab_size || static_cast<size_t>(id) >= s->last_logits.size()) {
+            log_msg(TRANSCRIBE_LOG_LEVEL_ERROR, "whisper langid: language token id %d out of vocab", id);
+            return TRANSCRIBE_ERR_GGUF;
+        }
+        logits[i] = s->last_logits[static_cast<size_t>(id)];
+    }
+    return TRANSCRIBE_OK;
+}
+
+const transcribe::LangidOps k_whisper_langid_ops = {
+    whisper_langid_labels,
+    whisper_langid_new_session,
+    whisper_langid_run,
+};
+
 }  // namespace
 
 extern const Arch arch = {
@@ -3571,6 +3742,8 @@ extern const Arch arch = {
     /* .stream_reset     = */ nullptr,
     /* .accepts_ext_kind = */ whisper_accepts_ext_kind,
     /* .run_validate     = */ whisper_run_validate,
+    /* .diarize          = */ nullptr,
+    /* .langid           = */ &k_whisper_langid_ops,
 };
 
 }  // namespace transcribe::whisper

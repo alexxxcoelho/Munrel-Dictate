@@ -133,6 +133,11 @@ pub fn clean(
     }
     match result {
         Ok(outcome) if outcome.fallback => {
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            eprintln!(
+                "[munrel-scribe] output rejected: reason={:?}",
+                outcome.fallback_reason
+            );
             tracing::warn!(reason = ?outcome.fallback_reason, "[Scribe] output rejected; original retained");
             (text.to_owned(), None)
         }
@@ -149,6 +154,8 @@ pub fn clean(
             (outcome.output, Some(step))
         }
         Err(error) => {
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            eprintln!("[munrel-scribe] inference error: {error}");
             tracing::warn!(%error, "[Scribe] cleanup failed; original retained");
             (text.to_owned(), None)
         }
@@ -560,7 +567,11 @@ impl ScribeHost {
         language: &str,
         fallback: &str,
     ) -> Result<ScribeCleanup, ScribeUnavailable> {
-        let server = find_server().ok_or(ScribeUnavailable::NoRuntime)?;
+        let server = if cfg!(any(target_os = "ios", target_os = "android")) {
+            PathBuf::new()
+        } else {
+            find_server().ok_or(ScribeUnavailable::NoRuntime)?
+        };
         let models = installed_models(service);
         let model = model_for_language(&models, language, fallback)
             .cloned()

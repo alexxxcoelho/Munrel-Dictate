@@ -36,7 +36,7 @@ fn default_output() -> Result<AudioDeviceID, AudioError> {
     // SAFETY: the out pointer is a live AudioDeviceID of the size passed.
     let status = unsafe {
         AudioObjectGetPropertyData(
-            kAudioObjectSystemObject as u32,
+            kAudioObjectSystemObject,
             &address,
             0,
             std::ptr::null(),
@@ -119,7 +119,7 @@ fn device_for_uid(uid: &str) -> Option<AudioDeviceID> {
     // SAFETY: the qualifier is a CFStringRef of the size passed.
     let status = unsafe {
         AudioObjectGetPropertyData(
-            kAudioObjectSystemObject as u32,
+            kAudioObjectSystemObject,
             &address,
             std::mem::size_of::<CFStringRef>() as UInt32,
             &uid_ref as *const CFStringRef as *const c_void,

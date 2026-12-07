@@ -544,13 +544,11 @@ fn wire_model_card(g: ModelsData<'_>) {
     MODEL_POLL.with(|p| *p.borrow_mut() = Some(timer));
 }
 
-/// The recommended row: the catalogue's Parakeet v3, by name.
-fn is_recommended(name: &str) -> bool {
-    let Ok(spec) = crate::core::default_model::spec() else {
-        return false;
-    };
-    let (name, wanted) = (name.to_lowercase(), spec.name.to_lowercase());
-    name.contains(&wanted) || wanted.contains(&name)
+/// The recommended speech model row: Cohere Transcribe.
+fn is_recommended(row: &models::ModelRow) -> bool {
+    row.family.to_lowercase().contains("cohere")
+        || row.id.to_lowercase().contains("cohere")
+        || row.name.to_lowercase().contains("cohere")
 }
 
 fn refresh_model_card() {
@@ -593,7 +591,7 @@ fn refresh_model_card() {
         .iter()
         .position(|r| r.active)
         .or_else(|| rows.iter().position(|r| r.installed))
-        .or_else(|| rows.iter().position(|r| is_recommended(&r.name)))
+        .or_else(|| rows.iter().position(is_recommended))
         .unwrap_or(0);
     let choices: Vec<ModelChoice> = rows
         .iter()
@@ -606,7 +604,7 @@ fn refresh_model_card() {
                 String::new()
             })
             .into(),
-            recommended: is_recommended(&r.name),
+            recommended: is_recommended(r),
             installed: r.installed,
             busy: r.busy,
             percent: r.percent,

@@ -37,6 +37,34 @@ const SORTFORMER_BYTES: u64 = 139_310_336;
 /// Guard against truncated downloads.
 pub const SORTFORMER_MIN_BYTES: u64 = 130_000_000;
 
+// --- VoxLingua107 language identification -----------------------------------
+
+/// Stable id of the VoxLingua107 spoken language identification companion model.
+pub const VOXLINGUA_LANGID_ID: &str = "lang-id-voxlingua107-ecapa";
+pub const VOXLINGUA_LANGID_FILE_NAME: &str = "lang-id-voxlingua107-ecapa-Q8_0.gguf";
+const VOXLINGUA_LANGID_URL: &str = "https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf/resolve/main/lang-id-voxlingua107-ecapa-Q8_0.gguf";
+const VOXLINGUA_LANGID_SHA256: &str =
+    "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a";
+/// Exact published size.
+pub const VOXLINGUA_LANGID_BYTES: u64 = 26_693_632;
+/// Guard against truncated downloads.
+pub const VOXLINGUA_LANGID_MIN_BYTES: u64 = 26_000_000;
+
+// --- Whisper Tiny language identification -----------------------------------
+
+/// Stable id of the built-in Whisper Tiny companion used for spoken language
+/// identification via `TRANSCRIBE_ROLE_LANGID`.
+pub const WHISPER_TINY_LANGID_ID: &str = "whisper-tiny-langid";
+pub const WHISPER_TINY_LANGID_FILE_NAME: &str = "whisper-tiny-Q8_0.gguf";
+const WHISPER_TINY_LANGID_URL: &str =
+    "https://huggingface.co/handy-computer/whisper-tiny-gguf/resolve/main/whisper-tiny-Q8_0.gguf";
+const WHISPER_TINY_LANGID_SHA256: &str =
+    "325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834";
+/// Exact published size.
+pub const WHISPER_TINY_LANGID_BYTES: u64 = 45_981_088;
+/// Guard against truncated downloads.
+pub const WHISPER_TINY_LANGID_MIN_BYTES: u64 = 45_000_000;
+
 /// The voice-activity detector. Small (~2.3 MB) and hash-pinned, so a
 /// truncated or replaced file is caught before it is committed.
 pub fn silero_vad(roots: &ModelRoots) -> ModelDescriptor {
@@ -137,10 +165,128 @@ pub fn sortformer_diarizer(roots: &ModelRoots) -> ModelDescriptor {
     }
 }
 
+/// VoxLingua107 ECAPA-TDNN on transcribe.cpp's GGUF container — spoken language
+/// identification over 107 languages.
+pub fn voxlingua_langid(roots: &ModelRoots) -> ModelDescriptor {
+    let target = roots
+        .family_dir(ModelKind::Stt)
+        .join(VOXLINGUA_LANGID_FILE_NAME);
+    let checksum = Checksum::sha256(VOXLINGUA_LANGID_SHA256);
+    let mut artifact =
+        ArtifactDescriptor::new("model", VOXLINGUA_LANGID_URL, VOXLINGUA_LANGID_FILE_NAME)
+            .with_expected_size(VOXLINGUA_LANGID_BYTES);
+    if let Some(checksum) = checksum.clone() {
+        artifact = artifact.with_checksum(checksum);
+    }
+
+    ModelDescriptor {
+        id: VOXLINGUA_LANGID_ID.to_string(),
+        display_name: "VoxLingua107 language identification".to_string(),
+        kind: ModelKind::Stt,
+        provider: None,
+        family: Some("LangId".to_string()),
+        capabilities: vec![
+            ModelCapability::Companion,
+            ModelCapability::Gpu,
+            ModelCapability::Cpu,
+        ],
+        resource: ResourceDescriptor {
+            resource_id: VOXLINGUA_LANGID_ID.to_string(),
+            display_name: "VoxLingua107 language identification".to_string(),
+            artifacts: vec![artifact],
+            target: InstallTarget::file(target),
+            strategy: InstallationStrategy::Plan {
+                plan: InstallPlan::new(vec![
+                    InstallStep::Move {
+                        from: PathRef::artifact("model"),
+                        to: PathRef::target_root(),
+                    },
+                    InstallStep::VerifyFile {
+                        path: PathRef::target_root(),
+                        min_size: Some(VOXLINGUA_LANGID_MIN_BYTES),
+                        checksum,
+                    },
+                ]),
+            },
+            metadata: serde_json::json!({
+                "kind": ModelKind::Stt,
+                "family": "LangId",
+                "modelId": VOXLINGUA_LANGID_ID,
+            }),
+        },
+        runtime: RuntimeDescriptor::new("LangId"),
+        size_bytes: Some(VOXLINGUA_LANGID_BYTES),
+        companion_ids: Vec::new(),
+    }
+}
+
+/// OpenAI Whisper Tiny (`Q8_0`) on transcribe.cpp's GGUF container — used
+/// via `TRANSCRIBE_ROLE_LANGID` for multilingual spoken language identification.
+pub fn whisper_tiny_langid(roots: &ModelRoots) -> ModelDescriptor {
+    let target = roots
+        .family_dir(ModelKind::Stt)
+        .join(WHISPER_TINY_LANGID_FILE_NAME);
+    let checksum = Checksum::sha256(WHISPER_TINY_LANGID_SHA256);
+    let mut artifact = ArtifactDescriptor::new(
+        "model",
+        WHISPER_TINY_LANGID_URL,
+        WHISPER_TINY_LANGID_FILE_NAME,
+    )
+    .with_expected_size(WHISPER_TINY_LANGID_BYTES);
+    if let Some(checksum) = checksum.clone() {
+        artifact = artifact.with_checksum(checksum);
+    }
+
+    ModelDescriptor {
+        id: WHISPER_TINY_LANGID_ID.to_string(),
+        display_name: "Whisper Tiny language identification".to_string(),
+        kind: ModelKind::Stt,
+        provider: None,
+        family: Some("LangId".to_string()),
+        capabilities: vec![
+            ModelCapability::Companion,
+            ModelCapability::Gpu,
+            ModelCapability::Cpu,
+        ],
+        resource: ResourceDescriptor {
+            resource_id: WHISPER_TINY_LANGID_ID.to_string(),
+            display_name: "Whisper Tiny language identification".to_string(),
+            artifacts: vec![artifact],
+            target: InstallTarget::file(target),
+            strategy: InstallationStrategy::Plan {
+                plan: InstallPlan::new(vec![
+                    InstallStep::Move {
+                        from: PathRef::artifact("model"),
+                        to: PathRef::target_root(),
+                    },
+                    InstallStep::VerifyFile {
+                        path: PathRef::target_root(),
+                        min_size: Some(WHISPER_TINY_LANGID_MIN_BYTES),
+                        checksum,
+                    },
+                ]),
+            },
+            metadata: serde_json::json!({
+                "kind": ModelKind::Stt,
+                "family": "LangId",
+                "modelId": WHISPER_TINY_LANGID_ID,
+            }),
+        },
+        runtime: RuntimeDescriptor::new("LangId"),
+        size_bytes: Some(WHISPER_TINY_LANGID_BYTES),
+        companion_ids: Vec::new(),
+    }
+}
+
 /// The built-ins every app should register before serving model states, so
 /// companions resolve and adoption can see them.
 pub fn defaults(roots: &ModelRoots) -> Vec<ModelDescriptor> {
-    let mut descriptors = vec![silero_vad(roots), sortformer_diarizer(roots)];
+    let mut descriptors = vec![
+        silero_vad(roots),
+        sortformer_diarizer(roots),
+        voxlingua_langid(roots),
+        whisper_tiny_langid(roots),
+    ];
     descriptors.extend(pocket_language_packs(roots));
     descriptors
 }
@@ -191,5 +337,67 @@ mod tests {
         let artifact = &descriptor.resource.artifacts[0];
         assert_eq!(artifact.expected_size, Some(139_310_336));
         assert!(artifact.checksum.is_some());
+    }
+
+    #[test]
+    fn the_langid_model_keeps_its_pinned_size_and_digest() {
+        let descriptor = voxlingua_langid(&ModelRoots::new("/models"));
+        assert_eq!(descriptor.id, VOXLINGUA_LANGID_ID);
+        assert!(descriptor.is_companion());
+        assert_eq!(
+            descriptor.resource.target,
+            InstallTarget::file("/models/stt/lang-id-voxlingua107-ecapa-Q8_0.gguf")
+        );
+        let artifact = &descriptor.resource.artifacts[0];
+        assert_eq!(artifact.expected_size, Some(26_693_632));
+        assert_eq!(
+            artifact.checksum,
+            Checksum::sha256("063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a")
+        );
+        let InstallationStrategy::Plan { plan } = &descriptor.resource.strategy else {
+            panic!("the langid model installs through a plan");
+        };
+        assert!(matches!(
+            plan.steps.last(),
+            Some(InstallStep::VerifyFile {
+                min_size: Some(VOXLINGUA_LANGID_MIN_BYTES),
+                checksum: Some(_),
+                ..
+            })
+        ));
+        assert!(defaults(&ModelRoots::new("/models"))
+            .iter()
+            .any(|d| d.id == VOXLINGUA_LANGID_ID));
+    }
+
+    #[test]
+    fn the_whisper_tiny_langid_model_keeps_its_pinned_size_and_digest() {
+        let descriptor = whisper_tiny_langid(&ModelRoots::new("/models"));
+        assert_eq!(descriptor.id, WHISPER_TINY_LANGID_ID);
+        assert!(descriptor.is_companion());
+        assert_eq!(
+            descriptor.resource.target,
+            InstallTarget::file("/models/stt/whisper-tiny-Q8_0.gguf")
+        );
+        let artifact = &descriptor.resource.artifacts[0];
+        assert_eq!(artifact.expected_size, Some(45_981_088));
+        assert_eq!(
+            artifact.checksum,
+            Checksum::sha256("325b9c7997cd1eff81ef709d55766565e71be696130cc3a3d444713798706834")
+        );
+        let InstallationStrategy::Plan { plan } = &descriptor.resource.strategy else {
+            panic!("the whisper-tiny langid model installs through a plan");
+        };
+        assert!(matches!(
+            plan.steps.last(),
+            Some(InstallStep::VerifyFile {
+                min_size: Some(WHISPER_TINY_LANGID_MIN_BYTES),
+                checksum: Some(_),
+                ..
+            })
+        ));
+        assert!(defaults(&ModelRoots::new("/models"))
+            .iter()
+            .any(|d| d.id == WHISPER_TINY_LANGID_ID));
     }
 }

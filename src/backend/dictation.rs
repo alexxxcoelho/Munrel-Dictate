@@ -216,6 +216,10 @@ pub fn start() -> bool {
     if busy() {
         return false;
     }
+    // On mobile, release Scribe before starting speech recognition so the two
+    // models do not compete for RAM.
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    scribe::shutdown();
     let settings = backend.settings();
     // The paste target is the app in front now, before any window of ours
     // appears or the take changes anything.
@@ -272,9 +276,17 @@ fn open(take: u64, options: TakeOptions) {
     let mut config = LiveConfig::new(engine_slot(), Some(spec));
     config.language = options.language.clone();
     config.device_id = options.input_device.clone();
+    config.observe_language = true;
+    config.langid_model = models::langid_model_path();
     // Réglages › Dictée › Avancé › « Silence maximal conservé ».
     if let Some(backend) = super::get() {
-        config.silence_trim_secs = backend.settings().silence_trim_secs;
+        let settings = backend.settings();
+        config.silence_trim_secs = settings.silence_trim_secs;
+        config.last_spoken_language = settings.last_spoken_language.clone();
+        config.fallback_language = Some(crate::i18n::resolve(&settings.ui_language).to_owned());
+    }
+    if config.langid_model.is_none() {
+        models::ensure_langid_companion();
     }
     // « Égaliser le niveau du micro » (Réglages › Dictée).
     config.normalization = if options.normalize_level {
@@ -402,6 +414,15 @@ fn finish(take: u64, options: TakeOptions, record: Record) {
         clock: std::time::Instant::now(),
     };
     let finished = pipeline::finish(&ports, &options, Recognised::from(record));
+    if !finished.text.trim().is_empty() {
+        let lang = finished.language.trim().to_ascii_lowercase();
+        if !lang.is_empty()
+            && lang != "auto"
+            && backend.settings().last_spoken_language.as_deref() != Some(lang.as_str())
+        {
+            let _ = backend.update_settings(|s| s.last_spoken_language = Some(lang));
+        }
+    }
     if sound_effects() && !finished.text.trim().is_empty() {
         munrel_live::cues::play(munrel_live::cues::Cue::Complete);
     }

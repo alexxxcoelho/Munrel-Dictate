@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(munrel_scribe_ios_native LANGUAGES C CXX)
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  message(FATAL_ERROR "This private embedded backend is iOS-only")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Android")
+  message(FATAL_ERROR "This private embedded backend is iOS/Android-only")
 endif()
 if(NOT DEFINED SCRIBE_ISOLATED_SOURCE)
   message(FATAL_ERROR "SCRIBE_ISOLATED_SOURCE must point to the verified generated source copy")
@@ -25,7 +25,12 @@ set(GGML_SOURCES ggml.c ggml-alloc.c ggml-backend.cpp ggml-opt.cpp
 list(TRANSFORM GGML_SOURCES PREPEND "${V}/ggml/src/")
 add_library(munrel_scribe_ios_native STATIC bridge.cpp ${LLAMA_SOURCES} ${GGML_SOURCES})
 target_compile_features(munrel_scribe_ios_native PRIVATE c_std_11 cxx_std_17)
-target_compile_definitions(munrel_scribe_ios_native PRIVATE GGML_USE_CPU GGML_SCHED_MAX_COPIES=4 _DARWIN_C_SOURCE)
+target_compile_definitions(munrel_scribe_ios_native PRIVATE GGML_USE_CPU GGML_SCHED_MAX_COPIES=4)
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  target_compile_definitions(munrel_scribe_ios_native PRIVATE _DARWIN_C_SOURCE)
+else()
+  target_compile_definitions(munrel_scribe_ios_native PRIVATE _GNU_SOURCE)
+endif()
 target_include_directories(munrel_scribe_ios_native PRIVATE
   "${V}" "${V}/include" "${V}/src" "${V}/ggml/include" "${V}/ggml/src" "${V}/ggml/src/ggml-cpu")
 set_target_properties(munrel_scribe_ios_native PROPERTIES

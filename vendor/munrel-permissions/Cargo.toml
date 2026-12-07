@@ -16,13 +16,18 @@ direct-distribution = []
 [dependencies]
 serde = { workspace = true }
 tracing = { workspace = true }
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 # Opens the settings pane URL (MIT).
 open = "5"
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSString"] }
+objc2-foundation = { version = "0.3", features = ["NSString", "NSURL"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3", features = ["UIApplication"] }
 
 [dev-dependencies]
 serde_json = { workspace = true }

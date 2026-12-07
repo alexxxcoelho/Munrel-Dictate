@@ -181,7 +181,7 @@ mod macos {
         let mut data_size: UInt32 = 0;
         let err = unsafe {
             AudioObjectGetPropertyDataSize(
-                kAudioObjectSystemObject as u32,
+                kAudioObjectSystemObject,
                 &address as *const _,
                 0,
                 ptr::null(),
@@ -209,7 +209,7 @@ mod macos {
         let mut device_ids = vec![0u32; device_count];
         let err = unsafe {
             AudioObjectGetPropertyData(
-                kAudioObjectSystemObject as u32,
+                kAudioObjectSystemObject,
                 &address as *const _,
                 0,
                 ptr::null(),
@@ -275,7 +275,7 @@ mod macos {
         let mut data_size: UInt32 = std::mem::size_of::<AudioDeviceID>() as UInt32;
         let err = unsafe {
             AudioObjectGetPropertyData(
-                kAudioObjectSystemObject as u32,
+                kAudioObjectSystemObject,
                 &address as *const _,
                 0,
                 ptr::null(),

@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.2.4"
+version = "0.2.5"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
@@ -22,16 +22,16 @@ build = "build.rs"
 [lib]
 name = "munrel_dictate_app"
 path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "munrel-dictate"
 path = "src/main.rs"
 
 [dependencies]
-# UI. Skia draws glyphs with subpixel precision (femtovg snapped letters up and
-# down inside words). unstable-winit-030 on every desktop: the Windows bubble
-# drags through winit's move loop (src/notch.rs, on_drag_window).
-slint = { version = "=1.19.1", features = ["renderer-skia", "unstable-winit-030"] }
+# UI. Desktop targets add `renderer-skia` and `unstable-winit-030` below;
+# mobile targets use Slint's native platform backend.
+slint = { version = "=1.19.1" }
 
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "7"
@@ -49,10 +49,9 @@ uuid = { version = "1", features = ["v4"] }
 # the rest of the suite.
 munrel-account-core = { path = "vendor/munrel-account-core" }
 # Sign-in and onboarding windows of the Munrel apps (Slint sources compiled by
-# build.rs, their logic linked here).
-# `direct-distribution`: Dictate ships outside the stores, so the onboarding's
-# Accessibility step (AXIsProcessTrusted, the settings pane) is compiled in.
-munrel-first-run = { path = "vendor/munrel-first-run", features = ["account-core", "direct-distribution", "host", "chrome"] }
+# build.rs, their logic linked here). Desktop targets enable `direct-distribution`
+# (Accessibility) and `chrome` (custom window frame / winit attributes).
+munrel-first-run = { path = "vendor/munrel-first-run", features = ["account-core", "host"] }
 # The dictation history shared by the Munrel apps (history.db: list, record,
 # versions, delivery, weekly dashboard) and its store.
 munrel-history = { path = "vendor/munrel-history" }
@@ -62,12 +61,32 @@ munrel-live = { path = "vendor/munrel-live" }
 munrel-model-install = { path = "vendor/munrel-model-install" }
 munrel-models = { path = "vendor/munrel-models" }
 munrel-paths = { path = "vendor/munrel-paths" }
+munrel-permissions = { path = "vendor/munrel-permissions", default-features = false }
 munrel-scribe-runtime = { path = "vendor/munrel-scribe-runtime" }
 munrel-shortcuts = { path = "vendor/munrel-shortcuts" }
-munrel-tray = { path = "vendor/munrel-tray" }
 # Self-update: signed manifest, verified download, in-place install, relaunch
 # (channel and key in src/core/updates.rs).
 munrel-updater = { path = "vendor/munrel-updater" }
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+# Skia draws glyphs with subpixel precision (femtovg snapped letters up and down
+# inside words); unstable-winit-030 drives desktop window attributes and drag.
+slint = { version = "=1.19.1", features = ["renderer-skia", "unstable-winit-030"] }
+munrel-first-run = { path = "vendor/munrel-first-run", features = ["direct-distribution", "chrome"] }
+munrel-tray = { path = "vendor/munrel-tray" }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+# Static Metal backend for iOS (matches munrel-stt-v2's `transcribe-cpp-metal-static`).
+transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal"] }
+# App Group container lookup (`group.ch.munrel.dictate`) and OAuth browser launch.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSString", "NSURL"] }
+objc2-ui-kit = { version = "0.3", features = ["UIApplication"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", features = ["backend-android-activity-06", "renderer-femtovg"] }
+transcribe-cpp = { version = "=0.5.2", default-features = false }
+jni-sys = "0.4"
 
 # macOS: the onboarding opens as a splash screen (no title, no traffic lights)
 # through the winit window-attributes hook (src/lib.rs, `as_splash`).

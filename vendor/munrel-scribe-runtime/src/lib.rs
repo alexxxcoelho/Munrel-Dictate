@@ -14,7 +14,7 @@ mod local;
 mod runtime;
 mod server;
 pub use local::supports_mobile_model_file;
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "android"))]
 mod ios_runtime;
 
 pub use chunk_cache::{chunk_key, stable_chunks, ChunkCache, ChunkPlan, CACHE_CAPACITY};
@@ -28,9 +28,9 @@ pub use embed::{
     EmbeddingServerSpec, EMBEDDING_CONTEXT_TOKENS,
 };
 pub use guard::{verify, verify_for_language, verify_with_terms, Fault, FaultKind, Severity};
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", target_os = "android"))]
 pub use ios_runtime::ScribeRuntime;
-#[cfg(not(target_os = "ios"))]
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub use runtime::ScribeRuntime;
 pub use runtime::{group_blocks, ScribeError, ScribeRuntimeConfig, INPUT_BUDGET_BYTES};
 pub use server::{server_args, LlamaServerProcess, ServerError};

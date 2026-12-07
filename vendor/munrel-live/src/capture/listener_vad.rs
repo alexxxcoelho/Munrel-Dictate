@@ -7,10 +7,13 @@
 
 use std::path::Path;
 
-use munrel_stt_v2::{EnergyVad, SileroVad, VadObservation, VoiceActivityDetector};
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+use munrel_stt_v2::SileroVad;
+use munrel_stt_v2::{EnergyVad, VadObservation, VoiceActivityDetector};
 
 pub enum ListenerVad {
     Energy(EnergyVad),
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     Silero(Box<SileroVad>),
 }
 
@@ -27,6 +30,7 @@ impl ListenerVad {
     pub fn backend_name(&self) -> &'static str {
         match self {
             Self::Energy(_) => "energy-v2",
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             Self::Silero(_) => "silero-v2",
         }
     }
@@ -35,22 +39,30 @@ impl ListenerVad {
     /// anything else = auto). Silero when its model file loads, the RMS gate
     /// otherwise — a missing model never blocks a recording.
     pub fn from_setting(setting: &str, silero_model: Option<&Path>, volume_threshold: f32) -> Self {
-        if setting == "rms" {
-            return Self::energy(volume_threshold);
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        {
+            let _ = (setting, silero_model);
+            Self::energy(volume_threshold)
         }
-        let Some(path) = silero_model.filter(|path| path.is_file()) else {
-            if setting == "silero" {
-                tracing::warn!(
-                    "live_vad_backend=silero but the model is not on disk; using the RMS gate"
-                );
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            if setting == "rms" {
+                return Self::energy(volume_threshold);
             }
-            return Self::energy(volume_threshold);
-        };
-        match SileroVad::load(path) {
-            Ok(vad) => Self::Silero(Box::new(vad)),
-            Err(error) => {
-                tracing::warn!(%error, "Silero VAD unavailable; falling back to the RMS gate for this session");
-                Self::energy(volume_threshold)
+            let Some(path) = silero_model.filter(|path| path.is_file()) else {
+                if setting == "silero" {
+                    tracing::warn!(
+                        "live_vad_backend=silero but the model is not on disk; using the RMS gate"
+                    );
+                }
+                return Self::energy(volume_threshold);
+            };
+            match SileroVad::load(path) {
+                Ok(vad) => Self::Silero(Box::new(vad)),
+                Err(error) => {
+                    tracing::warn!(%error, "Silero VAD unavailable; falling back to the RMS gate for this session");
+                    Self::energy(volume_threshold)
+                }
             }
         }
     }
@@ -60,6 +72,7 @@ impl VoiceActivityDetector for ListenerVad {
     fn observe(&mut self, audio: &[f32]) -> VadObservation {
         match self {
             Self::Energy(vad) => vad.observe(audio),
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
             Self::Silero(vad) => vad.observe(audio),
         }
     }

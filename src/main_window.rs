@@ -24,9 +24,9 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::backend::{self, dictation, history, models};
 use crate::core::imports::{self, Imported};
 use crate::{
-    CaptureBackend, CaptureRecord, CaptureShare, CaptureTurn, CaptureVersion, Icons, LiveCapture,
-    MainWindow, PickerLayout, PickerOption, PickerSlot, PickerText, RecordWaveform, RollGlyph,
-    TreeNode, WeekFigure,
+    CaptureBackend, CaptureRecord, CaptureShare, CaptureText, CaptureTurn, CaptureVersion, Icons,
+    LiveCapture, MainWindow, PickerLayout, PickerOption, PickerSlot, PickerText, RecordWaveform,
+    RollGlyph, TreeNode, WeekFigure,
 };
 
 thread_local! {
@@ -714,6 +714,7 @@ fn wire(w: &MainWindow) {
     // « Appliquer » is a Picker: its list is laid out by munrel_first_run::picker,
     // wired on every window (without it the list is always empty).
     munrel_first_run::install_picker_text!(w; PickerText, PickerOption, PickerLayout, PickerSlot, RollGlyph);
+    munrel_first_run::install_capture_text!(w; CaptureText);
     w.global::<LiveCapture>().on_cancel_import(cancel_import);
     // The player's waveform, as in Munrel: `bars` peaks of the record's audio.
     w.global::<RecordWaveform>().on_load(|record, bars| {
@@ -1118,7 +1119,7 @@ fn run_import(paths: &[PathBuf], cancel: Arc<AtomicBool>) -> Result<munrel_live:
         ..munrel_live::PostProcess::default()
     };
     munrel_live::transcribe_files(paths, config, |event| {
-        if let Some(line) = import_line(&event) {
+        if let Some(line) = backend::import_line(&event) {
             backend::ui(move || {
                 with_window(|w| w.global::<LiveCapture>().set_import_status(line.into()))
             });
@@ -1128,22 +1129,6 @@ fn run_import(paths: &[PathBuf], cancel: Arc<AtomicBool>) -> Result<munrel_live:
         munrel_live::LiveError::Canceled => crate::tr!("Import annulé"),
         other => crate::tr!("Import impossible : {}", other),
     })
-}
-
-/// The progress line of an import event (pure).
-fn import_line(event: &munrel_live::LiveEvent) -> Option<String> {
-    use munrel_live::ImportEvent;
-    match event {
-        munrel_live::LiveEvent::Import(ImportEvent::Decoding { percent, .. }) => Some(crate::tr!(
-            "Décodage du fichier · {} %",
-            format!("{percent:.0}")
-        )),
-        munrel_live::LiveEvent::Import(ImportEvent::ChunkTranscribed { percent, .. }) => Some(
-            crate::tr!("Transcription du fichier · {} %", format!("{percent:.0}")),
-        ),
-        munrel_live::LiveEvent::Import(ImportEvent::Canceled) => Some(crate::tr!("Annulation…")),
-        _ => None,
-    }
 }
 
 fn cancel_import() {

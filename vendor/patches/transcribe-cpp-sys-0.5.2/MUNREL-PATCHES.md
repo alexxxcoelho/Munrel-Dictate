@@ -22,5 +22,14 @@ One macOS runtime fix:
    ggml's static device list is destroyed, and the assert aborted every quit
    (« quit unexpectedly », Dictate 0.2.0). At exit the sets are left to the OS.
 
+One Whisper language identification addition:
+
+4. `src/arch/whisper/{whisper.h,model.cpp,decoder.cpp,bin_load.cpp}` — expose
+   `TRANSCRIBE_ROLE_LANGID` alongside `TRANSCRIBE_ROLE_ASR` on multilingual
+   Whisper checkpoints (`.en` checkpoints stay `ASR`-only). Running through
+   `transcribe_langid_run` computes Whisper log-mel, runs the encoder, and runs
+   a single `<|sot|>` decoder prefill step to return language-token logits
+   without decoding text.
+
 To re-vendor: extract the new crate here, re-apply the three hunks (grep for
 "Munrel patch" / `CMAKE_MAKE_PROGRAM`).

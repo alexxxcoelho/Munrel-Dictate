@@ -96,6 +96,47 @@ pub async fn init() -> Result<(), String> {
 
 // ---------------------------------------------------------------- VAD
 
+/// Returns the installed Whisper Tiny language ID companion path when ready on disk.
+pub fn langid_model_path() -> Option<PathBuf> {
+    use munrel_model_install::builtin::{
+        WHISPER_TINY_LANGID_FILE_NAME, WHISPER_TINY_LANGID_ID, WHISPER_TINY_LANGID_MIN_BYTES,
+    };
+    if let Some(path) = service().and_then(|s| s.installed_path(WHISPER_TINY_LANGID_ID)) {
+        let ok = fs::metadata(&path)
+            .map(|m| m.len() >= WHISPER_TINY_LANGID_MIN_BYTES)
+            .unwrap_or(false);
+        if ok {
+            return Some(path);
+        }
+    }
+    let fallback = paths::models_root()
+        .join("stt")
+        .join(WHISPER_TINY_LANGID_FILE_NAME);
+    let ok = fs::metadata(&fallback)
+        .map(|m| m.len() >= WHISPER_TINY_LANGID_MIN_BYTES)
+        .unwrap_or(false);
+    ok.then_some(fallback)
+}
+
+/// Ensures the built-in Whisper Tiny language ID companion model is downloaded
+/// and verified in the background (non-fatal, idempotent).
+pub fn ensure_langid_companion() {
+    let Some(backend) = crate::backend::get() else {
+        return;
+    };
+    let Some(service) = service() else {
+        return;
+    };
+    backend.spawn(async move {
+        if let Err(error) = service
+            .ensure_installed(munrel_model_install::builtin::WHISPER_TINY_LANGID_ID)
+            .await
+        {
+            tracing::warn!(%error, "Whisper Tiny lang-id companion install failed (non-fatal)");
+        }
+    });
+}
+
 /// The Silero voice-activity detector shipped in the bundle, verified against
 /// its pin (hashed once). `None` in a development build without it: the
 /// engine then uses a copy in the shared models tree, or its energy gate.
@@ -246,6 +287,7 @@ async fn refresh_catalog_inner() -> Result<usize, String> {
     save_cache(&rows, &retired, &now);
     publish(&rows, &retired);
     adopt_present().await;
+    ensure_langid_companion();
     Ok(count)
 }
 
@@ -546,6 +588,7 @@ pub async fn install(id: &str) -> Result<(), String> {
         .install_model(id)
         .await
         .map_err(|e| model_error(&e.to_string()))?;
+    ensure_langid_companion();
     Ok(())
 }
 
@@ -709,11 +752,43 @@ fn unique_destination(dir: &Path, file_name: &str, source: &Path) -> Result<Path
 async fn download_to(url: &str, destination: &Path) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
 
-    let client = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60 * 30))
-        .user_agent(concat!("munrel-dictate/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| format!("client HTTP : {e}"))?;
+        .user_agent(concat!("munrel-dictate/", env!("CARGO_PKG_VERSION")));
+    #[cfg(target_os = "android")]
+    {
+        let dir = if std::path::Path::new("/apex/com.android.conscrypt/cacerts").is_dir() {
+            "/apex/com.android.conscrypt/cacerts"
+        } else {
+            "/system/etc/security/cacerts"
+        };
+        let mut certs = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                if let Ok(bytes) = std::fs::read(entry.path()) {
+                    if let Ok(parsed) = reqwest::Certificate::from_pem_bundle(&bytes) {
+                        certs.extend(parsed);
+                    }
+                }
+            }
+        }
+        if reqwest::Client::builder()
+            .tls_certs_only(certs.clone())
+            .build()
+            .is_err()
+        {
+            certs.retain(|c| {
+                reqwest::Client::builder()
+                    .tls_certs_only(std::iter::once(c.clone()))
+                    .build()
+                    .is_ok()
+            });
+        }
+        if !certs.is_empty() {
+            builder = builder.tls_certs_only(certs);
+        }
+    }
+    let client = builder.build().map_err(|e| format!("client HTTP : {e}"))?;
     let response = client
         .get(url)
         .send()

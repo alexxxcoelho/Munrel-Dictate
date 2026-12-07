@@ -1,0 +1,1095 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// History tab (M12 list with swipe left/right to delete & long-press multi-select
+// + M13 dictation detail with Original | Scribe switch, inline editing with
+// occurrence/entry/dictionary replacement prompt, and Retranscribe bottom sheet).
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
+import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
+import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
+import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
+import { Switch } from "@munrel-first-run/munrel/atoms/switch.slint";
+import { VCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
+import {
+    MobileDictationItem,
+    MobileLanguageOption,
+    MobileModelRow,
+    MobileVersion,
+} from "types.slint";
+import { MobilePrimaryButton, MobileAltButton, MobileIconButton } from "components.slint";
+
+component HistoryCard inherits Rectangle {
+    in property <MobileDictationItem> entry;
+    in property <bool> selection-mode: false;
+
+    callback tapped();
+    callback long-pressed();
+    callback swiped-delete();
+
+    property <length> drag-dx: 0px;
+    property <bool> is-dragging: false;
+    property <bool> long-press-fired: false;
+
+    height: card-body.preferred-height;
+    border-radius: 14px;
+    clip: true;
+    background: Math.abs(root.drag-dx / 1px) > 10 ? #C62828 : transparent;
+
+    // Red swipe-delete backdrop icons (left & right)
+    if Math.abs(root.drag-dx / 1px) > 10 : HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        alignment: space-between;
+        VCenter { Icon { d: Icons.trash; size: 20px; color: #FFFFFF; } }
+        VCenter { Icon { d: Icons.trash; size: 20px; color: #FFFFFF; } }
+    }
+
+    // Long-press timer (450ms hold without dragging enters multi-select)
+    lp-timer := Timer {
+        interval: 450ms;
+        running: !root.selection-mode && card-ta.pressed && !root.is-dragging && !root.long-press-fired;
+        triggered => {
+            root.long-press-fired = true;
+            root.long-pressed();
+        }
+    }
+
+    // Foreground sliding card
+    Rectangle {
+        x: root.drag-dx;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        border-radius: 14px;
+        background: root.entry.selected ? #2A271C
+            : card-ta.pressed ? Theme.bg-hover
+            : Theme.bg-surface;
+        border-width: root.entry.selected ? 1.5px : 1px;
+        border-color: root.entry.selected ? Theme.accent : Theme.border-subtle;
+
+        animate x { duration: 140ms; easing: ease-out; }
+
+        card-ta := TouchArea {
+            moved => {
+                if !root.selection-mode && self.pressed {
+                    let dx = self.mouse-x - self.pressed-x;
+                    let dy = self.mouse-y - self.pressed-y;
+                    if Math.abs(dx / 1px) > 14 && Math.abs(dx / 1px) > Math.abs(dy / 1px) {
+                        root.is-dragging = true;
+                    }
+                    if root.is-dragging {
+                        root.drag-dx = dx;
+                    }
+                }
+            }
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.down {
+                    root.long-press-fired = false;
+                    root.is-dragging = false;
+                    root.drag-dx = 0px;
+                } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                    if root.is-dragging {
+                        if Math.abs(root.drag-dx / 1px) > 84 {
+                            root.drag-dx = 0px;
+                            root.is-dragging = false;
+                            root.swiped-delete();
+                        } else {
+                            root.drag-dx = 0px;
+                            root.is-dragging = false;
+                        }
+                    } else if ev.kind == PointerEventKind.up && !root.long-press-fired {
+                        root.tapped();
+                    }
+                }
+            }
+        }
+
+        card-body := HorizontalLayout {
+            padding: 14px;
+            spacing: 12px;
+
+            if root.selection-mode : VCenter {
+                Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: root.entry.selected ? Theme.accent : transparent;
+                    border-width: root.entry.selected ? 0px : 1.5px;
+                    border-color: Theme.border;
+                    if root.entry.selected : Icon {
+                        d: Icons.check;
+                        size: 13px;
+                        color: Theme.accent-ink;
+                        x: 4.5px;
+                        y: 4.5px;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+
+                Text {
+                    text: root.entry.preview != "" ? root.entry.preview : root.entry.full-text;
+                    font-size: 15px;
+                    color: Theme.text-primary;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: root.entry.date;
+                            font-size: 13px;
+                            color: Theme.text-hint;
+                            vertical-alignment: center;
+                        }
+                        if root.entry.version-count > 1 || root.entry.cleaned : Rectangle {
+                            height: 20px;
+                            border-radius: 6px;
+                            background: #2A271C;
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 7px;
+                                Text {
+                                    text: root.entry.version-count > 2
+                                        ? (root.entry.version-count + " " + @tr("versions"))
+                                        : @tr("Scribe");
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    color: Theme.accent;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.entry.duration != "" : Text {
+                        text: root.entry.duration;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MobileHistoryTab inherits Rectangle {
+    in-out property <string> query: "";
+    in property <[MobileDictationItem]> items;
+    in-out property <string> selected-id: "";
+    in property <string> detail-date: "";
+    in property <string> detail-duration: "";
+    in property <string> detail-text: "";
+    in property <string> detail-raw-text: "";
+    in property <bool> detail-cleaned: false;
+    in property <bool> detail-has-audio: false;
+    in property <[MobileVersion]> detail-versions;
+    in-out property <int> detail-active-version: 0;
+    in property <bool> scribe-available: true;
+    in property <bool> cleaning-now: false;
+    in property <bool> copied-feedback: false;
+
+    // Multi-select state (M12)
+    in property <bool> selection-mode: false;
+    in property <int> selected-count: 0;
+
+    // Edit & replacement scope prompt state (M13)
+    in-out property <bool> editing-detail: false;
+    in-out property <string> edit-draft: "";
+    in property <bool> replace-prompt-open: false;
+    in property <string> replace-from: "";
+    in property <string> replace-to: "";
+
+    // Retranscribe configuration & state (M13)
+    in property <[MobileModelRow]> speech-models;
+    in property <[MobileLanguageOption]> language-options;
+    in property <string> default-model-id: "";
+    in property <string> default-language: "auto";
+    in property <bool> default-scribe: true;
+    in property <bool> retranscribing: false;
+    in property <string> retranscribe-error: "";
+
+    // « Importer » (audio or video file → a new dictation): shown where the
+    // system has a file picker; `import-status` = the progress line ("" = idle).
+    in property <bool> import-available: false;
+    in property <string> import-status: "";
+
+    callback query-changed(string);
+    callback import-file();
+    callback cancel-import();
+    callback open-item(string);
+    callback copy-item(string);
+    callback copy-text(string);
+    callback clean-item(string, string);
+    callback delete-item(string);
+    callback enter-selection-mode(string);
+    callback toggle-select-item(string);
+    callback select-all-items();
+    callback clear-selection();
+    callback delete-selected-items();
+    callback submit-edit(string, string);
+    callback apply-replace-scope(string);
+    callback cancel-replace-prompt();
+    callback retranscribe-item(string, string, string, bool);
+
+    property <bool> show-raw: false;
+    property <bool> retranscribe-sheet-open: false;
+    property <string> rt-model-id: "";
+    property <string> rt-language: "auto";
+    property <bool> rt-scribe: true;
+    property <string> current-detail-text:
+        (root.detail-versions.length > 0 && root.detail-active-version >= 0 && root.detail-active-version < root.detail-versions.length)
+            ? root.detail-versions[root.detail-active-version].text
+            : ((root.show-raw && root.detail-raw-text != "") ? root.detail-raw-text : root.detail-text);
+    property <string> current-version-id:
+        (root.detail-versions.length > 0 && root.detail-active-version >= 0 && root.detail-active-version < root.detail-versions.length)
+            ? root.detail-versions[root.detail-active-version].id
+            : "";
+    property <string> current-version-meta:
+        (root.detail-versions.length > 0 && root.detail-active-version >= 0 && root.detail-active-version < root.detail-versions.length)
+            ? root.detail-versions[root.detail-active-version].meta
+            : "";
+
+    background: Theme.bg-base;
+
+    // ================================================================
+    // M12: HISTORY LIST (Swipe L/R to delete + Long-press multi-select)
+    // ================================================================
+    if root.selected-id == "" : VerticalLayout {
+        // Header (normal vs selection mode)
+        if !root.selection-mode : HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 8px;
+            padding-bottom: 10px;
+            alignment: space-between;
+            Text {
+                text: @tr("Historique");
+                font-family: "Fraunces";
+                font-size: 30px;
+                font-weight: 600;
+                color: Theme.text-primary;
+            }
+            if root.import-available : VerticalLayout {
+                alignment: center;
+                MobileIconButton {
+                    icon: Icons.upload;
+                    label: @tr("Importer");
+                    active: root.import-status == "";
+                    clicked => { root.import-file(); }
+                }
+            }
+        }
+
+        // Import in progress: what it does, and « Annuler ».
+        if !root.selection-mode && root.import-status != "" : HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 12px;
+            Rectangle {
+                height: 40px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: Theme.bg-surface;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 4px;
+                    spacing: 8px;
+                    VCenter { Icon { d: Icons.upload; size: 16px; color: Theme.accent; } }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.import-status;
+                        font-size: 14px;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        width: cancel-label.preferred-width + 20px;
+                        TouchArea { clicked => { root.cancel-import(); } }
+                        cancel-label := Text {
+                            text: @tr("Annuler");
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: Theme.text-tertiary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.selection-mode : HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            alignment: space-between;
+
+            Rectangle {
+                height: 36px;
+                background: transparent;
+                TouchArea { clicked => { root.clear-selection(); } }
+                Text {
+                    text: @tr("Annuler");
+                    font-size: 15px;
+                    font-weight: 500;
+                    color: Theme.text-secondary;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: root.selected-count + " " + @tr("sélectionné(s)");
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                height: 36px;
+                background: transparent;
+                TouchArea { clicked => { root.select-all-items(); } }
+                Text {
+                    text: @tr("Tout");
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.accent;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Rounded 40px search bar (hidden in selection mode)
+        if !root.selection-mode : HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-bottom: 12px;
+
+            Rectangle {
+                height: 40px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: Theme.bg-surface;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 8px;
+                    spacing: 8px;
+
+                    VCenter { Icon { d: Icons.search; size: 16px; color: Theme.text-hint; } }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        clip: true;
+
+                        if root.query == "" : Text {
+                            text: @tr("Rechercher dans vos dictées…");
+                            font-size: 14px;
+                            color: Theme.text-hint;
+                            vertical-alignment: center;
+                            x: 0px;
+                            height: parent.height;
+                        }
+
+                        TextInput {
+                            text <=> root.query;
+                            font-size: 14px;
+                            color: Theme.text-primary;
+                            single-line: true;
+                            vertical-alignment: center;
+                            width: parent.width;
+                            height: parent.height;
+                            edited => { root.query-changed(self.text); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.items.length == 0 : VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: center;
+                Icon { d: Icons.list; size: 28px; color: Theme.text-disabled; }
+            }
+            Text {
+                text: root.query == ""
+                    ? @tr("Aucune dictée enregistrée")
+                    : @tr("Aucun résultat");
+                font-size: 16px;
+                font-weight: 600;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.query == ""
+                    ? @tr("Vos dictées apparaîtront ici automatiquement.")
+                    : @tr("Essayez un autre mot-clé.");
+                font-size: 14px;
+                color: Theme.text-hint;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.items.length > 0 : ScrollView {
+            vertical-stretch: 1;
+            content-width: root.width;
+            content-height: list-col.preferred-height;
+            list-col := VerticalLayout {
+                width: root.width;
+                alignment: start;
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-bottom: 16px;
+                spacing: 10px;
+
+                for entry in root.items : HistoryCard {
+                    entry: entry;
+                    selection-mode: root.selection-mode;
+                    tapped => {
+                        if root.selection-mode {
+                            root.toggle-select-item(entry.id);
+                        } else {
+                            root.show-raw = false;
+                            root.editing-detail = false;
+                            root.retranscribe-sheet-open = false;
+                            root.open-item(entry.id);
+                        }
+                    }
+                    long-pressed => {
+                        root.enter-selection-mode(entry.id);
+                    }
+                    swiped-delete => {
+                        root.delete-item(entry.id);
+                    }
+                }
+            }
+        }
+
+        // Bulk delete bar when in selection mode
+        if root.selection-mode : Divider {}
+        if root.selection-mode : HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+
+            Rectangle {
+                height: 48px;
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: root.selected-count > 0
+                    ? (bulk-ta.pressed ? #B71C1C : #DC3545)
+                    : Theme.bg-control;
+
+                bulk-ta := TouchArea {
+                    enabled: root.selected-count > 0;
+                    clicked => { root.delete-selected-items(); }
+                }
+
+                Text {
+                    text: @tr("Supprimer") + " (" + root.selected-count + ")";
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: root.selected-count > 0 ? #FFFFFF : Theme.text-disabled;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // ================================================================
+    // M13: DICTATION DETAIL (with Edit + Retranscribe)
+    // ================================================================
+    if root.selected-id != "" : VerticalLayout {
+        // Top nav: < Historique | Edit + Delete
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 16px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            alignment: space-between;
+
+            Rectangle {
+                height: 36px;
+                background: transparent;
+                TouchArea {
+                    clicked => {
+                        root.editing-detail = false;
+                        root.retranscribe-sheet-open = false;
+                        root.selected-id = "";
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    VCenter { Icon { d: Icons.chevron-left; size: 20px; color: Theme.accent; } }
+                    Text {
+                        text: @tr("Historique");
+                        font-size: 16px;
+                        font-weight: 500;
+                        color: Theme.accent;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+
+                // Edit button
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 10px;
+                    background: root.editing-detail ? #2A271C
+                        : edit-ta.pressed ? Theme.bg-hover
+                        : transparent;
+                    edit-ta := TouchArea {
+                        clicked => {
+                            if root.editing-detail {
+                                root.editing-detail = false;
+                            } else {
+                                root.edit-draft = root.current-detail-text;
+                                root.editing-detail = true;
+                            }
+                        }
+                    }
+                    Icon {
+                        d: Icons.edit;
+                        size: 18px;
+                        color: root.editing-detail ? Theme.accent : Theme.text-secondary;
+                        x: 9px;
+                        y: 9px;
+                    }
+                }
+
+                // Delete button
+                Rectangle {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 10px;
+                    background: del-ta.pressed ? #3A1C1F : transparent;
+                    del-ta := TouchArea {
+                        clicked => {
+                            root.editing-detail = false;
+                            root.retranscribe-sheet-open = false;
+                            root.delete-item(root.selected-id);
+                            root.selected-id = "";
+                        }
+                    }
+                    Icon {
+                        d: Icons.trash;
+                        size: 18px;
+                        color: Theme.error;
+                        x: 9px;
+                        y: 9px;
+                    }
+                }
+            }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: root.width;
+            content-height: detail-col.preferred-height;
+            detail-col := VerticalLayout {
+                width: root.width;
+                alignment: start;
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 4px;
+                padding-bottom: 20px;
+                spacing: 16px;
+
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: @tr("Dictée");
+                        font-family: "Fraunces";
+                        font-size: 26px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: root.detail-date;
+                            font-size: 13px;
+                            color: Theme.text-hint;
+                        }
+                        if root.detail-duration != "" : Text {
+                            text: "·  " + root.detail-duration;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.accent;
+                        }
+                    }
+                }
+
+                // Multi-version switcher (Original, Scribe, retranscriptions) + Scribe clean-up action
+                if !root.editing-detail && (root.detail-versions.length > 1 || root.scribe-available) : VerticalLayout {
+                    spacing: 8px;
+
+                    if root.detail-versions.length > 1 : Flickable {
+                        height: 40px;
+                        content-width: max(self.width, ver-row.preferred-width);
+                        content-height: 40px;
+                        interactive: ver-row.preferred-width > self.width;
+
+                        ver-row := HorizontalLayout {
+                            height: 40px;
+                            spacing: 6px;
+                            alignment: start;
+
+                            for ver[idx] in root.detail-versions : Rectangle {
+                                height: 36px;
+                                y: 2px;
+                                width: ver-pill.preferred-width;
+                                border-radius: 10px;
+                                background: root.detail-active-version == idx
+                                    ? (ver.is-raw ? Theme.bg-active : #2A271C)
+                                    : Theme.bg-surface;
+                                border-width: 1px;
+                                border-color: root.detail-active-version == idx
+                                    ? (ver.is-raw ? Theme.border : Theme.accent)
+                                    : Theme.border-subtle;
+
+                                TouchArea {
+                                    clicked => { root.detail-active-version = idx; }
+                                }
+
+                                ver-pill := HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: ver.label;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        color: root.detail-active-version == idx
+                                            ? (ver.is-raw ? Theme.text-primary : Theme.accent)
+                                            : Theme.text-tertiary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        spacing: 8px;
+
+                        if root.current-version-meta != "" : Text {
+                            text: root.current-version-meta;
+                            font-size: 12px;
+                            color: Theme.text-hint;
+                            vertical-alignment: center;
+                        }
+                        if root.current-version-meta == "" : Rectangle { horizontal-stretch: 1; }
+
+                        if root.scribe-available : Rectangle {
+                            height: 30px;
+                            width: clean-pill.preferred-width;
+                            border-radius: 8px;
+                            background: clean-ta.pressed ? Theme.bg-hover : Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+
+                            clean-ta := TouchArea {
+                                enabled: !root.cleaning-now && !root.retranscribing;
+                                clicked => {
+                                    root.clean-item(root.selected-id, root.current-version-id);
+                                }
+                            }
+
+                            clean-pill := HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 5px;
+                                VCenter {
+                                    Icon {
+                                        d: Icons.sparkles;
+                                        size: 13px;
+                                        color: root.cleaning-now ? Theme.text-hint : Theme.accent;
+                                    }
+                                }
+                                Text {
+                                    text: root.cleaning-now ? @tr("Nettoyage…") : @tr("Nettoyer avec Scribe");
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: root.cleaning-now ? Theme.text-hint : Theme.text-primary;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.retranscribe-error != "" : Rectangle {
+                    background: #34191C;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: Theme.error.with-alpha(0.5);
+                    VerticalLayout {
+                        padding: 12px;
+                        Text {
+                            text: root.retranscribe-error;
+                            font-size: 13px;
+                            color: #FF8080;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Read-only full text body (17px)
+                if !root.editing-detail : Rectangle {
+                    background: Theme.bg-surface;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    border-color: Theme.border-subtle;
+                    VerticalLayout {
+                        padding: 16px;
+                        Text {
+                            text: root.current-detail-text;
+                            font-size: 17px;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Editable body (multiline TextInput)
+                if root.editing-detail : Rectangle {
+                    min-height: 180px;
+                    background: Theme.bg-surface;
+                    border-radius: 14px;
+                    border-width: 1.5px;
+                    border-color: Theme.accent;
+                    VerticalLayout {
+                        padding: 14px;
+                        TextInput {
+                            text <=> root.edit-draft;
+                            font-size: 17px;
+                            color: Theme.text-primary;
+                            wrap: word-wrap;
+                            single-line: false;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pinned bottom bar: Save/Cancel in edit mode OR Retranscrire/Copier in view mode
+        Divider {}
+        if root.editing-detail : HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+
+            MobileAltButton {
+                horizontal-stretch: 1;
+                label: @tr("Annuler");
+                clicked => { root.editing-detail = false; }
+            }
+            MobilePrimaryButton {
+                horizontal-stretch: 1;
+                label: @tr("Enregistrer");
+                active: root.edit-draft != "" && root.edit-draft != root.detail-text;
+                clicked => {
+                    root.submit-edit(root.selected-id, root.edit-draft);
+                }
+            }
+        }
+
+        if !root.editing-detail : HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+
+            MobileAltButton {
+                horizontal-stretch: 1;
+                label: root.retranscribing ? @tr("Retranscription…") : @tr("Retranscrire");
+                active: root.detail-has-audio && !root.retranscribing;
+                clicked => {
+                    root.rt-model-id = root.default-model-id;
+                    root.rt-language = root.default-language;
+                    root.rt-scribe = root.default-scribe;
+                    root.retranscribe-sheet-open = true;
+                }
+            }
+            MobilePrimaryButton {
+                horizontal-stretch: 1;
+                label: root.copied-feedback ? @tr("Copié") : @tr("Copier");
+                clicked => { root.copy-text(root.current-detail-text); }
+            }
+        }
+    }
+
+    // ================================================================
+    // REPLACEMENT SCOPE BOTTOM SHEET (once / entry / always + dictionary)
+    // ================================================================
+    if root.selected-id != "" && root.replace-prompt-open : Rectangle {
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+
+        TouchArea {
+            clicked => { root.cancel-replace-prompt(); }
+        }
+
+        VerticalLayout {
+            alignment: end;
+            padding: 12px;
+
+            Rectangle {
+                background: #222222;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                TouchArea {}
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    Text {
+                        text: @tr("Appliquer le remplacement");
+                        font-size: 17px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                    }
+
+                    Text {
+                        text: "« " + root.replace-from + " »  →  « " + root.replace-to + " »";
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: Theme.accent;
+                        wrap: word-wrap;
+                    }
+
+                    Divider {}
+
+                    MobileAltButton {
+                        label: @tr("Uniquement cette occurrence");
+                        clicked => { root.apply-replace-scope("once"); }
+                    }
+
+                    MobileAltButton {
+                        label: @tr("Partout dans cette dictée");
+                        clicked => { root.apply-replace-scope("entry"); }
+                    }
+
+                    MobilePrimaryButton {
+                        label: @tr("Toujours (ajouter au dictionnaire)");
+                        clicked => { root.apply-replace-scope("always"); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================================================================
+    // RETRANSCRIBE BOTTOM SHEET OVERLAY
+    // ================================================================
+    if root.selected-id != "" && root.retranscribe-sheet-open : Rectangle {
+        width: root.width;
+        height: root.height;
+        background: #00000099;
+
+        TouchArea {
+            clicked => { root.retranscribe-sheet-open = false; }
+        }
+
+        VerticalLayout {
+            alignment: end;
+            padding: 12px;
+
+            Rectangle {
+                background: #222222;
+                border-radius: 18px;
+                border-width: 1px;
+                border-color: Theme.border;
+                clip: true;
+
+                TouchArea {}
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: @tr("Retranscrire");
+                            font-size: 17px;
+                            font-weight: 600;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 14px;
+                            background: Theme.bg-control;
+                            TouchArea { clicked => { root.retranscribe-sheet-open = false; } }
+                            Icon {
+                                d: Icons.close;
+                                size: 14px;
+                                color: Theme.text-secondary;
+                                x: 7px;
+                                y: 7px;
+                            }
+                        }
+                    }
+
+                    Divider {}
+
+                    // 1. Model choice (installed models)
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("MODÈLE VOCAL");
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-hint;
+                        }
+                        Rectangle {
+                            background: Theme.bg-surface;
+                            border-radius: 12px;
+                            border-width: 1px;
+                            border-color: Theme.border-subtle;
+                            clip: true;
+
+                            VerticalLayout {
+                                for item in root.speech-models : VerticalLayout {
+                                    if item.installed : Rectangle {
+                                        height: 46px;
+                                        background: rt-mod-ta.pressed ? Theme.bg-hover : transparent;
+                                        rt-mod-ta := TouchArea {
+                                            clicked => { root.rt-model-id = item.id; }
+                                        }
+                                        HorizontalLayout {
+                                            padding-left: 14px;
+                                            padding-right: 14px;
+                                            alignment: space-between;
+                                            Text {
+                                                text: item.name;
+                                                font-size: 14px;
+                                                font-weight: root.rt-model-id == item.id ? 600 : 400;
+                                                color: root.rt-model-id == item.id ? Theme.accent : Theme.text-primary;
+                                                vertical-alignment: center;
+                                            }
+                                            if root.rt-model-id == item.id : VCenter {
+                                                Icon { d: Icons.check; size: 15px; color: Theme.accent; }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Language choice
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: @tr("LANGUE");
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: Theme.text-hint;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for opt in root.language-options : Rectangle {
+                                height: 34px;
+                                horizontal-stretch: 1;
+                                border-radius: 8px;
+                                background: root.rt-language == opt.code ? Theme.accent : Theme.bg-control;
+                                TouchArea {
+                                    clicked => { root.rt-language = opt.code; }
+                                }
+                                Text {
+                                    text: opt.code == "auto" ? "Auto"
+                                        : opt.code == "fr" ? "FR"
+                                        : opt.code == "en" ? "EN"
+                                        : opt.code == "de" ? "DE"
+                                        : opt.code == "es" ? "ES"
+                                        : opt.code == "it" ? "IT"
+                                        : opt.label;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: root.rt-language == opt.code ? Theme.accent-ink : Theme.text-secondary;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Scribe toggle
+                    HorizontalLayout {
+                        alignment: space-between;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: @tr("Activer Scribe");
+                                font-size: 15px;
+                                font-weight: 500;
+                                color: Theme.text-primary;
+                            }
+                            Text {
+                                text: @tr("Nettoyage et ponctuation après transcription.");
+                                font-size: 12px;
+                                color: Theme.text-hint;
+                            }
+                        }
+                        VCenter {
+                            Switch {
+                                checked <=> root.rt-scribe;
+                            }
+                        }
+                    }
+
+                    MobilePrimaryButton {
+                        label: @tr("Lancer la retranscription");
+                        active: root.rt-model-id != "" && !root.retranscribing;
+                        clicked => {
+                            root.retranscribe-sheet-open = false;
+                            root.retranscribe-item(root.selected-id, root.rt-model-id, root.rt-language, root.rt-scribe);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -21,7 +21,12 @@ pub mod slot;
 // Windows links transcribe.cpp with Vulkan, macOS with Metal, iOS with the
 // CPU-only backend (per-target `munrel-stt-v2` features); Linux waits on its
 // Vulkan toolchain deps.
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+))]
 mod transcribe_cpp;
 
 use crate::engine::family::ModelFamily;
@@ -32,7 +37,12 @@ use munrel_stt_v2::{
 };
 use nemotron::V2NemotronEngine;
 use std::path::{Path, PathBuf};
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android"
+))]
 use transcribe_cpp::V2TranscribeCppEngine;
 
 // The one native-streaming session type lives with its engine; re-exported so
@@ -49,7 +59,12 @@ pub enum UnifiedSttEngine {
     /// Granite, Voxtral, Qwen3-ASR, Canary-Qwen). The GGUF's own
     /// architecture — and, for Parakeet, its streaming capability — picks
     /// the descriptor; the adapter never branches on which family it is.
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))]
     TranscribeCpp(V2TranscribeCppEngine),
 }
 
@@ -70,7 +85,12 @@ impl UnifiedSttEngine {
             // while another decoded silence.
             // Cohere too: it is one more arch (`cohere_asr`) of the generic
             // runtime, with its own language rule enforced there.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             ModelFamily::Whisper
             | ModelFamily::Parakeet
             | ModelFamily::TranscribeCpp
@@ -78,7 +98,12 @@ impl UnifiedSttEngine {
                 V2TranscribeCppEngine::load(model_path).map(Self::TranscribeCpp)
             }
             ModelFamily::Nemotron => V2NemotronEngine::load(model_path).map(Self::Nemotron),
-            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            #[cfg(not(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            )))]
             ModelFamily::Whisper
             | ModelFamily::Parakeet
             | ModelFamily::TranscribeCpp
@@ -91,17 +116,32 @@ impl UnifiedSttEngine {
                  Settings › Models.",
                 model_path.display()
             ))),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             ModelFamily::Unknown if is_gguf_file(&model_path) => {
                 V2TranscribeCppEngine::load(model_path).map(Self::TranscribeCpp)
             }
             // Anything else with no usable family: let the engine say why —
             // its `.bin` message names the fix (re-download as GGUF).
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             ModelFamily::Unknown => {
                 V2TranscribeCppEngine::load(model_path).map(Self::TranscribeCpp)
             }
-            #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+            #[cfg(not(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            )))]
             ModelFamily::Unknown => Err(LiveError::stt(
                 "Local speech models need a transcribe.cpp build (Windows/macOS/iOS today)",
             )),
@@ -126,7 +166,12 @@ impl UnifiedSttEngine {
     /// the vocabulary prompt.
     pub fn set_text_context(&mut self, previous_text: &str) {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.set_text_context(previous_text),
             _ => {}
         }
@@ -138,7 +183,12 @@ impl UnifiedSttEngine {
         window: DecodeWindow,
     ) -> Result<Vec<TimedWord>, LiveError> {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             // `decode` applies the vocabulary prompt (`set_vocabulary_prompt`)
             // before each window; calling the runtime directly would skip it.
             Self::TranscribeCpp(engine) => engine.decode(audio, window),
@@ -206,10 +256,20 @@ impl UnifiedSttEngine {
     /// recording loop) — the handle stays valid and lock-free for
     /// the rest of the take, which is what makes it usable to interrupt a
     /// decode that is holding that very lock.
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))]
     pub fn cancel_handle(&self) -> Option<munrel_stt_v2::CancelHandle> {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => Some(engine.cancel_handle()),
             _ => None,
         }
@@ -218,14 +278,24 @@ impl UnifiedSttEngine {
     pub fn model_path(&self) -> &Path {
         match self {
             Self::Nemotron(engine) => engine.model_path(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.model_path(),
         }
     }
 
     pub fn warmup(&mut self) {
         let warmed = match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.warmup(),
             _ => Ok(()),
         };
@@ -237,7 +307,12 @@ impl UnifiedSttEngine {
     pub fn engine_type(&self) -> &'static str {
         match self {
             Self::Nemotron(engine) => engine.engine_type(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.engine_type(),
         }
     }
@@ -252,7 +327,12 @@ impl UnifiedSttEngine {
     /// its own path.
     pub fn uses_vad_batch_previews(&self) -> bool {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(_) => true,
             _ => false,
         }
@@ -265,7 +345,12 @@ impl UnifiedSttEngine {
     /// indistinguishable from a stabilizer bug unless this is recorded.
     pub fn last_decoded_language(&self) -> Option<&str> {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.last_language(),
             _ => None,
         }
@@ -279,7 +364,12 @@ impl UnifiedSttEngine {
     pub fn descriptor(&self) -> &'static munrel_stt_v2::TranscoderDescriptor {
         match self {
             Self::Nemotron(engine) => engine.descriptor(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.descriptor(),
         }
     }
@@ -293,12 +383,22 @@ impl UnifiedSttEngine {
     /// the take.
     pub fn max_decode_samples(&self) -> Option<u64> {
         let declared = self.descriptor().max_decode_samples;
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         let runtime_limit = match self {
             Self::TranscribeCpp(engine) => engine.max_decode_samples(),
             _ => None,
         };
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         let runtime_limit = None;
         match (declared, runtime_limit) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -311,7 +411,12 @@ impl UnifiedSttEngine {
     /// the caller never has to know which is which.
     fn chunk_has_speech(&mut self, chunk: &[f32]) -> bool {
         match self {
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.has_speech(chunk),
             _ => true,
         }
@@ -429,15 +534,40 @@ impl UnifiedSttEngine {
     pub fn backend_name(&self) -> &str {
         match self {
             Self::Nemotron(engine) => engine.backend_name(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.backend_name(),
         }
+    }
+
+    /// True when the loaded engine runs Cohere ASR (strict per-call language
+    /// selection, no native `"auto"` detection).
+    pub fn is_cohere(&self) -> bool {
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
+        if let Self::TranscribeCpp(engine) = self {
+            return engine.runtime.arch() == munrel_stt_v2::ARCH_COHERE;
+        }
+        false
     }
 
     pub fn set_language(&mut self, language: &str) {
         match self {
             Self::Nemotron(engine) => engine.set_language(language),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => {
                 // Cohere cannot autodetect: its language must be a concrete
                 // one of its 14. A refused value is logged loudly and the
@@ -467,43 +597,83 @@ impl UnifiedSttEngine {
     pub fn language(&self) -> Option<String> {
         match self {
             Self::Nemotron(engine) => engine.language(),
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.language(),
         }
     }
 
     pub fn set_enable_timestamps(&mut self, enabled: bool) {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         if let Self::TranscribeCpp(engine) = self {
             engine.timestamps_enabled = enabled;
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         let _ = enabled;
     }
 
     pub fn timestamps_enabled(&self) -> bool {
         match self {
             Self::Nemotron(_) => false,
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            #[cfg(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            ))]
             Self::TranscribeCpp(engine) => engine.timestamps_enabled,
         }
     }
 
     pub fn set_word_timestamps(&mut self, enabled: bool) {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         if let Self::TranscribeCpp(engine) = self {
             engine.word_timestamps_enabled = enabled;
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         let _ = enabled;
     }
 
     pub fn word_timestamps_enabled(&self) -> bool {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         {
             matches!(self, Self::TranscribeCpp(engine) if engine.word_timestamps_enabled)
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         {
             false
         }
@@ -512,18 +682,33 @@ impl UnifiedSttEngine {
     /// The `stt_*` tuning knobs. Every GGUF family loads through one engine,
     /// so the knobs reach every family.
     pub fn apply_tuning(&mut self, tuning: &crate::types::SttTuning) {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         if let Self::TranscribeCpp(engine) = self {
             engine.apply_tuning(tuning);
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         let _ = tuning;
     }
 
     /// The user's vocabulary terms, handed to whisper-family decodes as the
     /// `initial_prompt`. Other families ignore it.
     pub fn set_vocabulary_prompt(&mut self, prompt: Option<String>) {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         if let Self::TranscribeCpp(engine) = self {
             engine.set_vocabulary_prompt(prompt);
             return;
@@ -532,7 +717,12 @@ impl UnifiedSttEngine {
     }
 
     pub fn set_vad_model_path(&mut self, path: Option<PathBuf>) {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         if let Self::TranscribeCpp(engine) = self {
             engine.vad_model_path = path;
             return;
@@ -541,11 +731,21 @@ impl UnifiedSttEngine {
     }
 
     pub fn is_vad_enabled(&self) -> bool {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         {
             matches!(self, Self::TranscribeCpp(engine) if engine.vad_model_path.as_ref().is_some_and(|path| path.is_file()))
         }
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         {
             false
         }
@@ -586,7 +786,12 @@ impl EngineSupport {
     /// [`UnifiedSttEngine::from_model_family_and_path`] dispatches on.
     pub const fn current() -> Self {
         Self {
-            transcribe_cpp: cfg!(any(target_os = "windows", target_os = "macos")),
+            transcribe_cpp: cfg!(any(
+                target_os = "windows",
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "android"
+            )),
             onnx_stack: cfg!(any(target_os = "windows", target_os = "macos")),
         }
     }
@@ -811,9 +1016,19 @@ mod runnable_tests {
     /// so the two never drift.
     #[test]
     fn current_matches_the_platform_constant() {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         assert_eq!(EngineSupport::current(), EngineSupport::FULL);
-        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        #[cfg(not(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        )))]
         assert_eq!(EngineSupport::current(), EngineSupport::NONE);
     }
 }

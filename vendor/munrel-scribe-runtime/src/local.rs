@@ -2,7 +2,7 @@
 //! Shared normalization contract for the on-device Qwen3 Scribe models.
 // Ces éléments ne servent qu'au runtime iOS (et aux tests) : on les compile
 // seulement là pour ne pas laisser de code mort sur les autres plateformes.
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 use crate::{
     runtime::request_chunks, verify_for_language, ScribeError, ScribeOutcome, ScribeRequest,
     Severity, SYSTEM_PROMPT,
@@ -10,9 +10,9 @@ use crate::{
 
 /// Aborting the async caller cancels only its inference, leaving the reusable
 /// model runtime available for the next take. The worker still owns admission.
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 pub(crate) struct CancelOnDrop(pub std::sync::Arc<std::sync::atomic::AtomicBool>);
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -35,14 +35,14 @@ pub fn supports_mobile_model_file(name: &str, bytes: u64) -> bool {
 
 /// Matches the training tokenizer's enable_thinking=false prompt. Only the published Qwen3 Scribe family is
 /// admitted by the mobile model catalog; this is not a generic LLM template.
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 pub(crate) fn qwen3_prompt(request: &ScribeRequest) -> String {
     format!("<|im_start|>system\n{SYSTEM_PROMPT}<|im_end|>\n<|im_start|>user\n{}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", request.user_prompt())
 }
 
 /// Each chunk uses the same controls, terms and language. A rejected chunk
 /// retains the ENTIRE original, never a mixture of raw and cleaned pieces.
-#[cfg(any(target_os = "ios", test))]
+#[cfg(any(target_os = "ios", target_os = "android", test))]
 pub(crate) fn normalize_generated(
     request: ScribeRequest,
     mut generate: impl FnMut(&ScribeRequest) -> Result<String, ScribeError>,

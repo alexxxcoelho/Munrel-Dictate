@@ -108,8 +108,12 @@ fn main() {
         )
         .with_bundled_translations(lang)
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
-    slint_build::compile_with_config("ui/app.slint", config)
-        .expect("compile the Munrel Dictate UI");
+    let entry = if target_os == "ios" || target_os == "android" {
+        "ui/mobile.slint"
+    } else {
+        "ui/app.slint"
+    };
+    slint_build::compile_with_config(entry, config).expect("compile the Munrel Dictate UI");
     println!("cargo:rerun-if-changed=ui");
 }
 

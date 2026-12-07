@@ -26,6 +26,10 @@ export global CaptureText {
     pure callback count-all([string] /* blocks */, string /* word */) -> int;
     // Every whole-word occurrence of `from` replaced by `to`, in place, in every block.
     callback replace-all([string] /* blocks */, string /* from */, string /* to */);
+    // Joins blocks[from..=to] (inclusive) with blank lines for cross-block copy.
+    pure callback join-range([string] /* blocks */, int /* from */, int /* to */) -> string;
+    // Writes text directly to the system clipboard (independent of TextInput focus).
+    callback copy-text(string);
 }
 
 // The inline field that replaces a word while it is corrected (SidebarNavEditField
@@ -93,6 +97,15 @@ export component TranscriptText inherits Rectangle {
     in property <int> copy-block: -1;
     // The page's confirmation is open on this block: keep the word highlighted.
     in property <bool> pending;
+    // Cross-block drag selection (driven by RecordDetail when dragging across paragraphs/turns).
+    in property <bool> band-selected;
+    in property <bool> drag-active;
+    in property <length> press-y;
+    in property <length> drag-y;
+    callback press-band(length /* top */, length /* bottom */, length /* press-y */);
+    callback drag-anchor(int);
+    callback drag-head(int);
+    callback copy-band();
 
     // A word (or run) was edited: original → next, and where the word sits
     // (window coordinates: left, line top, line bottom) for the confirmation card.
@@ -118,8 +131,32 @@ export component TranscriptText inherits Rectangle {
     property <length> line: root.font-size * 1.21 * root.line-height-factor;
     property <bool> has-selection: input.has-selection;
 
+    property <bool> pointer-here: root.drag-active
+        && root.drag-y >= root.absolute-position.y
+        && root.drag-y < root.absolute-position.y + root.height;
+
     height: input.preferred-height;
 
+    changed band-selected => {
+        if (root.band-selected) {
+            input.select-all();
+        } else {
+            input.clear-selection();
+        }
+    }
+    changed press-y => {
+        if (root.height > 0px
+            && root.press-y >= root.absolute-position.y
+            && root.press-y < root.absolute-position.y + root.height) {
+            root.press-band(root.absolute-position.y, root.absolute-position.y + root.height, root.press-y);
+            root.drag-anchor(root.block);
+        }
+    }
+    changed pointer-here => {
+        if (root.pointer-here) {
+            root.drag-head(root.block);
+        }
+    }
     changed request-serial => {
         if (root.request-block == root.block && root.editable) {
             root.open(root.request-start, root.request-end, -1);
@@ -136,7 +173,7 @@ export component TranscriptText inherits Rectangle {
         if (!root.pending) { input.clear-selection(); }
     }
     changed has-selection => {
-        if (!root.has-selection && !root.editing && !root.pending) {
+        if (!root.has-selection && !root.editing && !root.pending && !root.band-selected) {
             root.unselected(root.block);
         }
     }
@@ -164,7 +201,7 @@ export component TranscriptText inherits Rectangle {
     }
     // A pointer gesture has settled: a selection, or a click on a word.
     function settled() {
-        if (root.editing) { return; }
+        if (root.editing || root.band-selected || root.drag-active) { return; }
         if (input.has-selection) {
             root.selected(root.block,
                 min(input.anchor-position-byte-offset, input.cursor-position-byte-offset),
@@ -219,6 +256,28 @@ export component TranscriptText inherits Rectangle {
         // The real selection reads as an accent highlight.
         selection-background-color: Theme.accent.with-alpha(root.pending ? 0.14 : 0.6);
         accessible-label: root.text;
+        key-pressed(event) => {
+            if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && (event.text == "c" || event.text == "C" || event.text == "\u{0003}")) {
+                if (root.band-selected) {
+                    root.copy-band();
+                    return accept;
+                }
+                if (input.has-selection) {
+                    let a = min(input.anchor-position-byte-offset, input.cursor-position-byte-offset);
+                    let b = max(input.anchor-position-byte-offset, input.cursor-position-byte-offset);
+                    let picked = CaptureText.slice(root.text, a, b);
+                    if (picked != "") {
+                        CaptureText.copy-text(picked);
+                    } else {
+                        input.copy();
+                    }
+                    root.copied();
+                    return accept;
+                }
+            }
+            return reject;
+        }
         cursor-position-changed(point) => {
             if (root.want-start) {
                 root.want-start = false;

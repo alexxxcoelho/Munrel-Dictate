@@ -12,6 +12,7 @@ pub mod channel_turns;
 pub mod chunking;
 pub mod devices;
 pub mod endpoint;
+pub mod langid;
 pub mod long_form;
 pub mod model;
 pub mod quality;
@@ -45,6 +46,14 @@ pub use endpoint::{
     EndpointConfig, EndpointReason, EndpointSignal, EndpointTracker, EnergyVad, VadObservation,
     VoiceActivityDetector,
 };
+#[cfg(any(
+    feature = "transcribe-cpp-vulkan",
+    feature = "transcribe-cpp-metal",
+    feature = "transcribe-cpp-metal-static",
+    feature = "transcribe-cpp-cpu"
+))]
+pub use langid::LangIdDetector;
+pub use langid::{outside_cohere_probability, LangIdCandidateScore, LangIdOutput};
 pub use long_form::{
     blocks, chunk_budgets, chunk_window, decode_long_form, decode_long_form_reporting,
     decode_planned_chunk, join_previous_sentence, limit_is_plannable, own_words_after_seam,

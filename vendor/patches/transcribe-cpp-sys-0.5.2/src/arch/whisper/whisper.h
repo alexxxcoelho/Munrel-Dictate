@@ -7,6 +7,7 @@
 #include "ggml-backend.h"
 #include "ggml.h"
 #include "transcribe-backend.h"
+#include "transcribe-langid.h"
 #include "transcribe-load-common.h"
 #include "transcribe-mel.h"
 #include "transcribe-model.h"
@@ -278,6 +279,10 @@ struct WhisperModel final : public transcribe_model {
     std::vector<std::string> lang_codes;  // owned copy; lifetime matches the model
     std::vector<int32_t>     lang_token_ids;
 
+    // Label table exposed when the model serves TRANSCRIBE_ROLE_LANGID
+    // (multilingual checkpoints only; empty for .en models).
+    transcribe::LangidLabels langid_labels;
+
     // C++ mel frontend (per_utterance / hann_periodic / reflect / Slaney).
     // Built from the filterbank + window baked into the GGUF. Optional so a
     // load failure still surfaces a model object for inspection.
@@ -288,6 +293,10 @@ struct WhisperModel final : public transcribe_model {
 
     const transcribe::Tokenizer * tokenizer() const override { return &tok; }
 };
+
+// Populates langid_labels and sets TRANSCRIBE_ROLE_LANGID alongside
+// TRANSCRIBE_ROLE_ASR for multilingual Whisper checkpoints.
+transcribe_status install_langid_labels_and_roles(WhisperModel & model);
 
 struct WhisperSession final : public transcribe_session {
     // Currently-allocated capacity of compute_ctx (mem_size). Used by
@@ -329,6 +338,22 @@ struct WhisperSession final : public transcribe_session {
 
     WhisperSession() = default;
     ~WhisperSession() override;
+    void on_scratch_released() noexcept override;
+};
+
+struct WhisperLangidSession final : public transcribe_langid_session {
+    size_t compute_ctx_size = 0;
+
+    WhisperEncOut      enc_out;
+    std::vector<float> enc_host;
+    std::vector<float> mel_buf;
+    std::vector<float> last_logits;
+
+    bool encoder_use_flash = true;
+    bool decoder_use_flash = true;
+
+    WhisperLangidSession() = default;
+    ~WhisperLangidSession() override;
     void on_scratch_released() noexcept override;
 };
 

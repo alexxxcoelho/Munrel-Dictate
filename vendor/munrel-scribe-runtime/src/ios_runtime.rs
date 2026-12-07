@@ -112,6 +112,15 @@ impl ScribeRuntime {
         .await
         .map_err(|error| ScribeError::Inference(error.to_string()))?
     }
+    pub async fn prefetch(&self, _request: ScribeRequest) -> Result<(), ScribeError> {
+        // On-device iOS runtime runs in-process without a chunk cache.
+        Ok(())
+    }
+
+    pub fn cached_chunks(&self) -> usize {
+        0
+    }
+
     pub async fn normalize_blocks(
         &self,
         blocks: &[String],

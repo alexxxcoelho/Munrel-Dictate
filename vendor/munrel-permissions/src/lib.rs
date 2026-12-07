@@ -20,7 +20,7 @@
 //! the microphone answers granted (Windows' own privacy switch shows up as a
 //! device error when the capture opens) and synthetic keystrokes need no grant.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 mod macos;
 
 /// A permission whose settings pane the app can open.
@@ -72,11 +72,11 @@ pub fn microphone_gate_error(status: MicrophonePermission) -> Option<&'static st
 
 /// Current microphone permission. Never prompts.
 pub fn microphone_status() -> MicrophonePermission {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         microphone_from_av_status(macos::av_microphone_status())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     {
         MicrophonePermission::Granted
     }
@@ -85,10 +85,10 @@ pub fn microphone_status() -> MicrophonePermission {
 /// Show the microphone dialog when not determined yet, then wait (polling,
 /// at most 30 s) for the user's answer. **Blocking**: call it from a worker
 /// thread, never from the UI thread. Already granted / denied answers
-/// immediately — macOS never prompts again after a denial; offer
+/// immediately — macOS/iOS never prompts again after a denial; offer
 /// [`open_settings`] instead.
 pub fn request_microphone() -> MicrophonePermission {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         let current = microphone_status();
         if current != MicrophonePermission::Pending {
@@ -109,7 +109,7 @@ pub fn request_microphone() -> MicrophonePermission {
         );
         status
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     {
         MicrophonePermission::Granted
     }
@@ -217,11 +217,26 @@ pub fn needs_user_grant(os: SettingsOs, permission: Permission, direct: bool) ->
 /// Open the permission's settings pane. `Ok(false)` when this system has no
 /// such pane (nothing opened).
 pub fn open_settings(permission: Permission) -> Result<bool, String> {
-    match settings_url(permission) {
-        Some(url) => open::that_detached(url)
-            .map(|()| true)
-            .map_err(|e| e.to_string()),
-        None => Ok(false),
+    #[cfg(target_os = "ios")]
+    {
+        match permission {
+            Permission::Microphone | Permission::Notifications => macos::open_ios_app_settings(),
+            Permission::Accessibility => Ok(false),
+        }
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = permission;
+        Ok(false)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        match settings_url(permission) {
+            Some(url) => open::that_detached(url)
+                .map(|()| true)
+                .map_err(|e| e.to_string()),
+            None => Ok(false),
+        }
     }
 }
 

@@ -47,10 +47,10 @@ pub fn deliver(text: &str, options: DeliveryOptions) -> DeliveryOutcome {
         return outcome;
     }
     // A paste reads the clipboard, so auto-paste implies the copy.
-    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(text.to_owned())) {
+    match copy_text(text) {
         Ok(()) => outcome.copied = true,
         Err(error) => {
-            outcome.error = Some(format!("clipboard: {error}"));
+            outcome.error = Some(error);
             return outcome;
         }
     }
@@ -85,29 +85,36 @@ pub fn deliver_preserving_clipboard(text: &str, options: DeliveryOptions) -> Del
     if text.trim().is_empty() || !keeps_clipboard(options) {
         return deliver(text, options);
     }
-    let mut clipboard = match arboard::Clipboard::new() {
-        Ok(clipboard) => clipboard,
-        Err(error) => {
-            return DeliveryOutcome {
-                error: Some(format!("clipboard: {error}")),
-                ..Default::default()
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    {
+        deliver(text, options)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        let mut clipboard = match arboard::Clipboard::new() {
+            Ok(clipboard) => clipboard,
+            Err(error) => {
+                return DeliveryOutcome {
+                    error: Some(format!("clipboard: {error}")),
+                    ..Default::default()
+                }
+            }
+        };
+        let saved = Saved::read(&mut clipboard);
+        let mut outcome = deliver(text, options);
+        if !outcome.copied {
+            return outcome;
+        }
+        std::thread::sleep(RESTORE_AFTER_PASTE);
+        let current = clipboard.get_text().ok();
+        if should_restore(outcome.pasted, current.as_deref(), text) {
+            match saved.write(&mut clipboard) {
+                Ok(()) => outcome.copied = false,
+                Err(error) => tracing::warn!(%error, "could not restore the previous clipboard"),
             }
         }
-    };
-    let saved = Saved::read(&mut clipboard);
-    let mut outcome = deliver(text, options);
-    if !outcome.copied {
-        return outcome;
+        outcome
     }
-    std::thread::sleep(RESTORE_AFTER_PASTE);
-    let current = clipboard.get_text().ok();
-    if should_restore(outcome.pasted, current.as_deref(), text) {
-        match saved.write(&mut clipboard) {
-            Ok(()) => outcome.copied = false,
-            Err(error) => tracing::warn!(%error, "could not restore the previous clipboard"),
-        }
-    }
-    outcome
 }
 
 /// A paste without "copy" must not leave the dictation on the clipboard.
@@ -123,6 +130,7 @@ fn should_restore(pasted: bool, current: Option<&str>, delivered: &str) -> bool 
 }
 
 /// The clipboard content before the paste.
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 enum Saved {
     Text(String),
     Image {
@@ -134,6 +142,7 @@ enum Saved {
     Nothing,
 }
 
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 impl Saved {
     fn read(clipboard: &mut arboard::Clipboard) -> Self {
         if let Ok(text) = clipboard.get_text() {
@@ -168,9 +177,29 @@ impl Saved {
 
 /// Put `text` on the clipboard (no paste). Any thread.
 pub fn copy_text(text: &str) -> Result<(), String> {
-    arboard::Clipboard::new()
-        .and_then(|mut clipboard| clipboard.set_text(text.to_owned()))
-        .map_err(|error| format!("clipboard: {error}"))
+    #[cfg(target_os = "ios")]
+    {
+        use objc2_foundation::NSString;
+        use objc2_ui_kit::UIPasteboard;
+        let pasteboard = UIPasteboard::generalPasteboard();
+        let string = NSString::from_str(text);
+        // SAFETY: `UIPasteboard::setString` copies the NSString onto the general pasteboard.
+        unsafe {
+            pasteboard.setString(Some(&string));
+        }
+        Ok(())
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = text;
+        Err("clipboard: unavailable on Android".into())
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        arboard::Clipboard::new()
+            .and_then(|mut clipboard| clipboard.set_text(text.to_owned()))
+            .map_err(|error| format!("clipboard: {error}"))
+    }
 }
 
 /// Put `text` on the clipboard and paste it into the app in front, as is
@@ -201,7 +230,12 @@ pub fn copy_image(width: usize, height: usize, rgba: Vec<u8>) -> Result<(), Stri
     {
         png_clipboard::set(&png_clipboard::encode(width as u32, height as u32, &rgba)?)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    {
+        let _ = (width, height, rgba);
+        Err("clipboard: image copy unavailable on mobile".into())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
     {
         arboard::Clipboard::new()
             .and_then(|mut clipboard| {
@@ -431,7 +465,7 @@ mod paste {
 }
 
 /// Ctrl+V through enigo (Windows and other Unix desktops).
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
 fn enigo_paste() -> Result<(), String> {
     use enigo::{Direction, Enigo, Key, Keyboard, Settings};
     let mut enigo =
@@ -566,7 +600,14 @@ mod paste {
     }
 
     pub fn simulate_paste() -> Result<(), String> {
-        super::enigo_paste()
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        {
+            Err("auto-paste is unavailable on mobile".into())
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            super::enigo_paste()
+        }
     }
 }
 
@@ -593,7 +634,14 @@ mod paste {
     }
 
     pub fn simulate_paste() -> Result<(), String> {
-        super::enigo_paste()
+        #[cfg(any(target_os = "ios", target_os = "android"))]
+        {
+            Err("auto-paste is unavailable on mobile".into())
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        {
+            super::enigo_paste()
+        }
     }
 }
 

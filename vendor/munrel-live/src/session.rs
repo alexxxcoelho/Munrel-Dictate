@@ -24,14 +24,14 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use munrel_stt_v2::{
-    words_to_text, TimedWord, TranscriptEvent, VadBatchConfig, VadBatchEvent, VadBatchSegment,
-    VadBatchSession, SAMPLE_RATE_HZ,
+    words_to_text, SampleSpan, TimedWord, TranscriptEvent, VadBatchConfig, VadBatchEvent,
+    VadBatchSegment, VadBatchSession, SAMPLE_RATE_HZ,
 };
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +43,10 @@ use crate::engine::slot::{EngineSlot, SlotTranscoder};
 use crate::engine::NativeSttSessionV2;
 use crate::error::LiveError;
 use crate::finalize::{finalize, Decoded, PostProcess};
+use crate::lang_observer::{
+    resolve_cohere_initial_language, run_observer_thread, LangDecision, LangObserverMsg,
+    ObserverContext,
+};
 use crate::models::EngineSpec;
 use crate::record::{CaptureKind, TrackAudio, TrackRole};
 use crate::scribe::ScribePrefetch;
@@ -99,6 +103,19 @@ pub struct LiveConfig {
     /// models tree (a copy shipped in its bundle, its own models root).
     /// `None` = `~/.munrel/models/stt/silero_vad.onnx` when present.
     pub silero_vad: Option<PathBuf>,
+    /// Run spoken language detection during live dictation.
+    /// Updates the observation UI/logs and, when `language == "auto"` on Cohere,
+    /// switches Cohere to the detected language and replays buffered audio.
+    pub observe_language: bool,
+    /// Optional override path for the `LANGID` GGUF model.
+    /// `None` = `~/.munrel/models/stt/whisper-tiny-Q8_0.gguf` when present.
+    pub langid_model: Option<PathBuf>,
+    /// Last spoken dictation language remembered across takes (used as initial
+    /// Cohere language when `language == "auto"`).
+    pub last_spoken_language: Option<String>,
+    /// Fallback language (typically the host UI language) when `language == "auto"`
+    /// and `last_spoken_language` is unset or unsupported by Cohere.
+    pub fallback_language: Option<String>,
     /// Live turns of a meeting take (who speaks, while the take runs).
     /// `None` = a meeting is a two-track recording with one transcript.
     pub meeting_turns: Option<Arc<dyn MeetingTurns>>,
@@ -121,6 +138,10 @@ impl LiveConfig {
             silence_trim_secs: 2.0,
             vad_backend: "auto".into(),
             silero_vad: None,
+            observe_language: false,
+            langid_model: None,
+            last_spoken_language: None,
+            fallback_language: None,
             meeting_turns: None,
             post: PostProcess::default(),
         }
@@ -151,13 +172,18 @@ pub fn resolve_source(
 
 #[derive(Default)]
 struct Control {
-    stop: AtomicBool,
-    cancel: AtomicBool,
+    stop: Arc<AtomicBool>,
+    cancel: Arc<AtomicBool>,
     paused: AtomicBool,
     finished: AtomicBool,
     /// When Stop was first requested: the origin of the `[Timing]` clock.
     stop_requested_at: Mutex<Option<Instant>>,
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))]
     in_flight: Mutex<Option<munrel_stt_v2::CancelHandle>>,
 }
 
@@ -178,7 +204,12 @@ impl Control {
     }
 
     fn abort_decode(&self) {
-        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        #[cfg(any(
+            target_os = "windows",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android"
+        ))]
         if let Some(handle) = self.in_flight.lock().ok().and_then(|slot| slot.clone()) {
             handle.cancel_in_flight();
         }
@@ -222,8 +253,51 @@ impl LiveSession {
         }
         let events: EventSink = Arc::new(events);
         let control = Arc::new(Control::default());
+        let started = Instant::now();
+        let paused_total = Arc::new(Mutex::new((Duration::ZERO, None)));
         let (audio_tx, audio_rx) = mpsc::channel::<AudioMsg>();
         let (ready_tx, ready_rx) = mpsc::channel();
+        let observer_setup = if kind == CaptureKind::Dictation && config.observe_language {
+            match companion_model_path(
+                config.langid_model.as_deref(),
+                crate::models::langid_model_path,
+            ) {
+                Some(model_path) => {
+                    let (lang_tx, lang_rx) = mpsc::sync_channel::<LangObserverMsg>(64);
+                    let (decision_tx, decision_rx) = mpsc::channel::<LangDecision>();
+                    let observer_stop = Arc::new(AtomicBool::new(false));
+                    let stop_flush = Arc::new(AtomicBool::new(false));
+                    let signal = ObserverSignal {
+                        tx: lang_tx,
+                        observer_stop: Arc::clone(&observer_stop),
+                        stop_flush: Arc::clone(&stop_flush),
+                    };
+                    Some((
+                        signal,
+                        lang_rx,
+                        model_path,
+                        decision_tx,
+                        decision_rx,
+                        observer_stop,
+                        stop_flush,
+                    ))
+                }
+                None => {
+                    tracing::info!("Language observer skipped: lang-id model not installed");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let (observer_signal, observer_bundle, decision_rx) = match observer_setup {
+            Some((signal, rx, path, d_tx, d_rx, o_stop, s_flush)) => (
+                Some(signal),
+                Some((rx, path, d_tx, o_stop, s_flush)),
+                Some(d_rx),
+            ),
+            None => (None, None, None),
+        };
 
         let capture = {
             let control = Arc::clone(&control);
@@ -231,7 +305,9 @@ impl LiveSession {
             let setup = CaptureSetup::from_config(kind, &config);
             std::thread::Builder::new()
                 .name("live-capture".into())
-                .spawn(move || capture_thread(setup, control, audio_tx, ready_tx, events))
+                .spawn(move || {
+                    capture_thread(setup, control, audio_tx, observer_signal, ready_tx, events)
+                })
                 .map_err(|e| LiveError::audio(format!("capture thread: {e}")))?
         };
         // The capture thread answers once the device is open (or failed).
@@ -250,20 +326,52 @@ impl LiveSession {
         };
         events(LiveEvent::State(LiveState::Recording));
 
+        let observer = observer_bundle.and_then(
+            |(lang_rx, model_path, decision_tx, observer_stop, stop_flush)| {
+                let ctx = ObserverContext {
+                    model_path,
+                    vad_backend: config.vad_backend.clone(),
+                    silero_vad: companion_model_path(
+                        config.silero_vad.as_deref(),
+                        crate::models::silero_vad_model_path,
+                    ),
+                    started,
+                    paused_total: Arc::clone(&paused_total),
+                    stop: Arc::clone(&control.stop),
+                    cancel: Arc::clone(&control.cancel),
+                    observer_stop,
+                    stop_flush,
+                    decision_tx: Some(decision_tx),
+                    events: Arc::clone(&events),
+                };
+                std::thread::Builder::new()
+                    .name("live-lang-observer".into())
+                    .spawn(move || run_observer_thread(ctx, lang_rx))
+                    .map_err(|e| tracing::warn!(%e, "language observer thread failed to start"))
+                    .ok()
+            },
+        );
+
         let decoder = {
             let control = Arc::clone(&control);
             let events = Arc::clone(&events);
             std::thread::Builder::new()
                 .name("live-decode".into())
-                .spawn(move || decode_thread(kind, config, tracks, control, audio_rx, events))
+                .spawn(move || {
+                    decode_thread(kind, config, tracks, control, audio_rx, decision_rx, events)
+                })
                 .map_err(|e| LiveError::stt(format!("decode thread: {e}")))?
         };
+        let mut threads = vec![capture, decoder];
+        if let Some(observer) = observer {
+            threads.push(observer);
+        }
         Ok(Self {
             kind,
-            started: Instant::now(),
-            paused_total: Arc::new(Mutex::new((Duration::ZERO, None))),
+            started,
+            paused_total,
             control,
-            threads: vec![capture, decoder],
+            threads,
             events,
         })
     }
@@ -369,7 +477,7 @@ impl CaptureSetup {
             normalization: config.normalization.clone(),
             silence_trim_secs: config.silence_trim_secs,
             vad_backend: config.vad_backend.clone(),
-            silero_vad: silero_vad_path(
+            silero_vad: companion_model_path(
                 config.silero_vad.as_deref(),
                 crate::models::silero_vad_model_path,
             ),
@@ -377,10 +485,9 @@ impl CaptureSetup {
     }
 }
 
-/// The Silero model a take uses: the host's file when it exists, else the
-/// shared models tree's. A host file that vanished falls back rather than
-/// silently dropping to the RMS gate.
-fn silero_vad_path(
+/// Companion model path: the host's file when it exists, else the shared
+/// models tree's. A host file that vanished falls back cleanly.
+fn companion_model_path(
     host: Option<&Path>,
     shared: impl FnOnce() -> Option<PathBuf>,
 ) -> Option<PathBuf> {
@@ -392,10 +499,18 @@ fn silero_vad_path(
 
 type Tracks = Option<(Arc<SessionAudioBuffer>, Arc<SessionAudioBuffer>)>;
 
+#[derive(Clone)]
+struct ObserverSignal {
+    tx: SyncSender<LangObserverMsg>,
+    observer_stop: Arc<AtomicBool>,
+    stop_flush: Arc<AtomicBool>,
+}
+
 fn capture_thread(
     setup: CaptureSetup,
     control: Arc<Control>,
     audio: Sender<AudioMsg>,
+    observer: Option<ObserverSignal>,
     ready: Sender<Result<Tracks, LiveError>>,
     events: EventSink,
 ) {
@@ -436,6 +551,10 @@ fn capture_thread(
         std::thread::sleep(CAPTURE_TICK);
         if control.cancel.load(Ordering::SeqCst) {
             let _ = capture.cancel();
+            if let Some(signal) = observer.as_ref() {
+                signal.observer_stop.store(true, Ordering::SeqCst);
+                let _ = signal.tx.try_send(LangObserverMsg::Stop);
+            }
             let _ = audio.send(AudioMsg::Cancel);
             return;
         }
@@ -464,7 +583,12 @@ fn capture_thread(
         }
         ticks = ticks.wrapping_add(1);
         if ticks.is_multiple_of(DELTA_EVERY_TICKS) {
-            send_delta(&capture, &mut cursor, &audio);
+            send_delta(
+                &capture,
+                &mut cursor,
+                &audio,
+                observer.as_ref().map(|s| &s.tx),
+            );
         }
     }
 
@@ -472,7 +596,17 @@ fn capture_thread(
     // whole take. The recovery WAVs stay on disk until the decoder drops its
     // lease (after the save).
     capture.freeze_and_drain();
-    send_delta(&capture, &mut cursor, &audio);
+    send_delta(
+        &capture,
+        &mut cursor,
+        &audio,
+        observer.as_ref().map(|s| &s.tx),
+    );
+    if let Some(signal) = observer.as_ref() {
+        signal.stop_flush.store(true, Ordering::SeqCst);
+        signal.observer_stop.store(true, Ordering::SeqCst);
+        let _ = signal.tx.try_send(LangObserverMsg::Stop);
+    }
     let (samples, archive) = capture.finalize_for_transcription();
     let lease = archive.cleanup_lease();
     let _ = audio.send(AudioMsg::End {
@@ -484,10 +618,18 @@ fn capture_thread(
     }
 }
 
-fn send_delta(capture: &StreamingAudioCapture, cursor: &mut usize, audio: &Sender<AudioMsg>) {
+fn send_delta(
+    capture: &StreamingAudioCapture,
+    cursor: &mut usize,
+    audio: &Sender<AudioMsg>,
+    lang_tx: Option<&SyncSender<LangObserverMsg>>,
+) {
     if let Ok((delta, total)) = capture.get_new_audio(*cursor) {
         *cursor = total;
         if !delta.is_empty() {
+            if let Some(lang) = lang_tx {
+                let _ = lang.try_send(LangObserverMsg::Audio(delta.clone()));
+            }
             let _ = audio.send(AudioMsg::Delta(delta));
         }
     }
@@ -531,18 +673,131 @@ pub fn committed_only_vad_config() -> VadBatchConfig {
     }
 }
 
+enum CohereLangState {
+    Inactive,
+    Active {
+        current_lang: String,
+        resolved: bool,
+        switched_at_stop: bool,
+        decision_rx: Receiver<LangDecision>,
+        vad_config: VadBatchConfig,
+    },
+}
+
+fn restart_scribe_prefetch(config: &LiveConfig, language: &str) -> Option<ScribePrefetch> {
+    if config.post.diarize {
+        return None;
+    }
+    ScribePrefetch::start(
+        config.post.scribe.clone(),
+        config.post.scribe_provider.clone(),
+        language,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn poll_cohere_live_switch(
+    cohere_state: &mut CohereLangState,
+    decoder: &mut Decoder,
+    config: &LiveConfig,
+    slot: &EngineSlot,
+    kind: CaptureKind,
+    filter: Option<&TextFilter>,
+    last_display: &mut (String, String),
+    prefetch: &mut Option<ScribePrefetch>,
+    vad_factory: &dyn Fn() -> ListenerVad,
+    emit: &dyn Fn(LiveEvent),
+) {
+    let CohereLangState::Active {
+        current_lang,
+        resolved,
+        decision_rx,
+        vad_config,
+        ..
+    } = cohere_state
+    else {
+        return;
+    };
+    if *resolved {
+        return;
+    }
+    while let Ok(LangDecision::Detected(target)) = decision_rx.try_recv() {
+        *resolved = true;
+        if target == *current_lang {
+            break;
+        }
+        let previous = current_lang.clone();
+        *current_lang = target.clone();
+        let _ = slot.with(|engine| engine.set_language(&target));
+        *prefetch = restart_scribe_prefetch(config, &target);
+
+        if let Decoder::Vad(session) = decoder {
+            let end = session.timeline().end_sample();
+            let buffered = if end > 0 {
+                session
+                    .timeline()
+                    .samples(SampleSpan::new(0, end))
+                    .map(<[f32]>::to_vec)
+                    .ok()
+            } else {
+                None
+            };
+            if let Ok(mut fresh) = VadBatchSession::new(
+                vad_factory(),
+                SlotTranscoder { slot: slot.clone() },
+                *vad_config,
+            ) {
+                if let Some(pcm) = buffered.as_deref() {
+                    tracing::info!(
+                        from = %previous,
+                        to = %target,
+                        buffered_samples = pcm.len(),
+                        "Cohere auto-switch: re-transcribing buffered audio in detected language"
+                    );
+                    if let Ok(replay_events) = fresh.push_audio(pcm) {
+                        if replay_events
+                            .iter()
+                            .any(|event| matches!(event, VadBatchEvent::SegmentCommitted(_)))
+                        {
+                            if let Some(prefetch) = prefetch.as_mut() {
+                                prefetch.observe(&settled_text(&fresh, filter));
+                            }
+                        }
+                    }
+                }
+                if kind != CaptureKind::Meeting {
+                    let committed = filter_preview(&fresh.committed_text(), filter);
+                    let provisional = filter_preview(&fresh.provisional_text(), filter);
+                    if (committed.as_str(), provisional.as_str())
+                        != (last_display.0.as_str(), last_display.1.as_str())
+                    {
+                        *last_display = (committed.clone(), provisional.clone());
+                        emit(LiveEvent::Partial {
+                            committed,
+                            provisional,
+                        });
+                    }
+                }
+                **session = fresh;
+            }
+        }
+        break;
+    }
+}
+
 fn decode_thread(
     kind: CaptureKind,
     config: LiveConfig,
     tracks: Tracks,
     control: Arc<Control>,
     audio: Receiver<AudioMsg>,
+    decision_rx: Option<Receiver<LangDecision>>,
     events: EventSink,
 ) {
     let emit = |event: LiveEvent| events(event);
     let slot = config.engine.clone();
     let filter = config.post.text_filter.clone();
-    let silero = silero_vad_path(
+    let silero = companion_model_path(
         config.silero_vad.as_deref(),
         crate::models::silero_vad_model_path,
     );
@@ -556,29 +811,48 @@ fn decode_thread(
 
     // 1. The model (the microphone is already live, audio queues meanwhile).
     let prepared = prepare_engine(&config, &emit);
+    let vad_config = if kind == CaptureKind::Meeting {
+        committed_only_vad_config()
+    } else {
+        progressive_vad_config()
+    };
+    let mut initial_language = config.language.clone();
+    let mut cohere_state = CohereLangState::Inactive;
     let mut decoder = match prepared {
-        Ok(true) => Decoder::Native {
-            stream: match slot
-                .with(|engine| engine.start_native_stream())
-                .and_then(|r| r)
-            {
-                Ok(stream) => stream,
-                Err(error) => {
-                    emit(LiveEvent::Error(error.to_string()));
-                    return drain_until_end(kind, &config, &control, audio, &emit);
-                }
-            },
-            pushed: 0,
-            events: Vec::new(),
-        },
-        Ok(false) => {
-            let vad_config = if kind == CaptureKind::Meeting {
-                committed_only_vad_config()
-            } else {
-                progressive_vad_config()
-            };
+        Ok((true, _, lang)) => {
+            initial_language = lang;
+            Decoder::Native {
+                stream: match slot
+                    .with(|engine| engine.start_native_stream())
+                    .and_then(|r| r)
+                {
+                    Ok(stream) => stream,
+                    Err(error) => {
+                        emit(LiveEvent::Error(error.to_string()));
+                        return drain_until_end(kind, &config, &control, audio, &emit);
+                    }
+                },
+                pushed: 0,
+                events: Vec::new(),
+            }
+        }
+        Ok((false, is_cohere, lang)) => {
+            initial_language = lang.clone();
             match VadBatchSession::new(vad(), SlotTranscoder { slot: slot.clone() }, vad_config) {
-                Ok(session) => Decoder::Vad(Box::new(session)),
+                Ok(session) => {
+                    if is_cohere && config.language.trim().eq_ignore_ascii_case("auto") {
+                        if let Some(rx) = decision_rx {
+                            cohere_state = CohereLangState::Active {
+                                current_lang: lang,
+                                resolved: false,
+                                switched_at_stop: false,
+                                decision_rx: rx,
+                                vad_config,
+                            };
+                        }
+                    }
+                    Decoder::Vad(Box::new(session))
+                }
                 Err(error) => {
                     emit(LiveEvent::Error(format!("VAD session: {error:?}")));
                     Decoder::None
@@ -590,7 +864,12 @@ fn decode_thread(
             Decoder::None
         }
     };
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))]
     if let Ok(mut in_flight) = control.in_flight.lock() {
         *in_flight = slot.cancel_handle();
     }
@@ -626,11 +905,9 @@ fn decode_thread(
     // plain dictation ends in a Scribe pass (a diarized take or a meeting does
     // not), and only the VAD decoder reports committed segments.
     let mut prefetch = match (&decoder, kind) {
-        (Decoder::Vad(_), CaptureKind::Dictation) if !config.post.diarize => ScribePrefetch::start(
-            config.post.scribe.clone(),
-            config.post.scribe_provider.clone(),
-            &config.language,
-        ),
+        (Decoder::Vad(_), CaptureKind::Dictation) => {
+            restart_scribe_prefetch(&config, &initial_language)
+        }
         _ => None,
     };
 
@@ -645,6 +922,18 @@ fn decode_thread(
                 // paused. Decode the open chunk now, so Stop finds it done;
                 // the session keeps it only while no new sample arrives.
                 if !control.stop.load(Ordering::SeqCst) {
+                    poll_cohere_live_switch(
+                        &mut cohere_state,
+                        &mut decoder,
+                        &config,
+                        &slot,
+                        kind,
+                        filter.as_ref(),
+                        &mut last_display,
+                        &mut prefetch,
+                        &vad,
+                        &emit,
+                    );
                     if let Decoder::Vad(session) = &mut decoder {
                         match session.decode_ahead() {
                             Ok(true) => tracing::debug!("open chunk decoded ahead of Stop"),
@@ -688,6 +977,18 @@ fn decode_thread(
                 prefetch.as_mut(),
                 &emit,
             );
+            poll_cohere_live_switch(
+                &mut cohere_state,
+                &mut decoder,
+                &config,
+                &slot,
+                kind,
+                filter.as_ref(),
+                &mut last_display,
+                &mut prefetch,
+                &vad,
+                &emit,
+            );
         } else if !delta.is_empty() {
             // Stopping: no more previews; the residual is handed to finish.
             if let Decoder::Native {
@@ -725,6 +1026,47 @@ fn decode_thread(
     let mut clock = PhaseClock::new("stop", control.stop_instant());
     clock.mark("capture_drain");
     emit(LiveEvent::State(LiveState::Transcribing));
+    if let CohereLangState::Active {
+        ref mut current_lang,
+        ref mut resolved,
+        ref mut switched_at_stop,
+        ref decision_rx,
+        vad_config,
+    } = cohere_state
+    {
+        if !*resolved {
+            while let Ok(LangDecision::Detected(target)) =
+                decision_rx.recv_timeout(Duration::from_millis(1_500))
+            {
+                *resolved = true;
+                if target != *current_lang {
+                    tracing::info!(
+                        from = %current_lang,
+                        to = %target,
+                        buffered_samples = samples.len(),
+                        "Cohere auto-switch on Stop: decoding in detected language"
+                    );
+                    *current_lang = target.clone();
+                    let _ = slot.with(|engine| engine.set_language(&target));
+                    prefetch = restart_scribe_prefetch(&config, &target);
+                    *switched_at_stop = true;
+                }
+                break;
+            }
+            if !*resolved {
+                *resolved = true;
+            }
+        }
+        if *switched_at_stop && matches!(decoder, Decoder::Vad(_)) {
+            match VadBatchSession::new(vad(), SlotTranscoder { slot: slot.clone() }, vad_config) {
+                Ok(fresh) => decoder = Decoder::Vad(Box::new(fresh)),
+                Err(error) => {
+                    tracing::warn!(%error, "Cohere Stop rebuild failed; using authoritative decode");
+                    decoder = Decoder::None;
+                }
+            }
+        }
+    }
     let started = Instant::now();
     let (text, words) = finish_decode(decoder, &slot, &samples, &emit);
     let transcription_ms = started.elapsed().as_millis() as u64;
@@ -800,8 +1142,11 @@ fn decode_thread(
     control.finished.store(true, Ordering::SeqCst);
 }
 
-/// Load / configure the model. `Ok(native_streaming)`.
-fn prepare_engine(config: &LiveConfig, emit: &dyn Fn(LiveEvent)) -> Result<bool, LiveError> {
+/// Load / configure the model. `Ok((native_streaming, is_cohere, effective_language))`.
+fn prepare_engine(
+    config: &LiveConfig,
+    emit: &dyn Fn(LiveEvent),
+) -> Result<(bool, bool, String), LiveError> {
     let slot = &config.engine;
     if let Some(spec) = config.engine_spec.as_ref() {
         if slot.loaded_path().as_deref() != Some(spec.model_path.as_path()) {
@@ -810,10 +1155,21 @@ fn prepare_engine(config: &LiveConfig, emit: &dyn Fn(LiveEvent)) -> Result<bool,
         slot.ensure(spec)?;
     }
     slot.with(|engine| {
-        engine.set_language(&config.language);
+        let is_cohere = engine.is_cohere();
+        let effective_language = if is_cohere && config.language.trim().eq_ignore_ascii_case("auto")
+        {
+            resolve_cohere_initial_language(
+                &config.language,
+                config.last_spoken_language.as_deref(),
+                config.fallback_language.as_deref(),
+            )
+        } else {
+            config.language.clone()
+        };
+        engine.set_language(&effective_language);
         engine.apply_tuning(&config.tuning);
         engine.set_vocabulary_prompt(config.vocabulary_prompt.clone());
-        engine.is_native_streaming()
+        (engine.is_native_streaming(), is_cohere, effective_language)
     })
 }
 
@@ -1052,18 +1408,17 @@ mod tests {
         std::fs::write(&bundled, b"onnx").unwrap();
         let shared = || Some(PathBuf::from("/shared/silero_vad.onnx"));
         assert_eq!(
-            silero_vad_path(Some(&bundled), shared),
+            companion_model_path(Some(&bundled), shared),
             Some(bundled.clone())
         );
         let gone = dir.path().join("gone.onnx");
-        assert_eq!(silero_vad_path(Some(&gone), shared), shared());
-        assert_eq!(silero_vad_path(None, shared), shared());
-        assert_eq!(silero_vad_path(None, || None), None);
-        assert_eq!(
-            LiveConfig::new(EngineSlot::default(), None).silero_vad,
-            None,
-            "no host file by default"
-        );
+        assert_eq!(companion_model_path(Some(&gone), shared), shared());
+        assert_eq!(companion_model_path(None, shared), shared());
+        assert_eq!(companion_model_path(None, || None), None);
+        let cfg = LiveConfig::new(EngineSlot::default(), None);
+        assert_eq!(cfg.silero_vad, None, "no host file by default");
+        assert!(!cfg.observe_language, "language observer off by default");
+        assert_eq!(cfg.langid_model, None);
     }
 
     #[test]

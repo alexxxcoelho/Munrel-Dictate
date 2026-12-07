@@ -9,7 +9,10 @@
 
 use std::path::PathBuf;
 
-use munrel_model_install::builtin::{SILERO_VAD_FILE_NAME, SILERO_VAD_MIN_BYTES};
+use munrel_model_install::builtin::{
+    SILERO_VAD_FILE_NAME, SILERO_VAD_MIN_BYTES, WHISPER_TINY_LANGID_FILE_NAME,
+    WHISPER_TINY_LANGID_MIN_BYTES,
+};
 use munrel_model_install::munrel_models::ModelKind;
 use munrel_model_install::{ModelRoots, ModelService};
 
@@ -20,6 +23,14 @@ use crate::error::LiveError;
 /// `~/.munrel/models/stt/silero_vad.onnx`, when the file is complete.
 pub fn silero_vad_model_path() -> Option<PathBuf> {
     complete(stt_dir().join(SILERO_VAD_FILE_NAME), SILERO_VAD_MIN_BYTES)
+}
+
+/// `~/.munrel/models/stt/whisper-tiny-Q8_0.gguf`, when the file is complete.
+pub fn langid_model_path() -> Option<PathBuf> {
+    complete(
+        stt_dir().join(WHISPER_TINY_LANGID_FILE_NAME),
+        WHISPER_TINY_LANGID_MIN_BYTES,
+    )
 }
 
 fn stt_dir() -> PathBuf {

@@ -47,6 +47,7 @@ pub mod picker;
 
 pub mod account;
 pub mod capture;
+pub mod capture_text;
 #[cfg(feature = "chrome")]
 pub mod chrome;
 pub mod config;

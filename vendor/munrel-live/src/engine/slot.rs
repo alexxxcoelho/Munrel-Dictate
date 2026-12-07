@@ -212,7 +212,12 @@ impl EngineSlot {
 
     /// Lock-free handle able to abort the decode in flight (transcribe.cpp
     /// families only). Take it while the slot is idle.
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[cfg(any(
+        target_os = "windows",
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "android"
+    ))]
     pub fn cancel_handle(&self) -> Option<munrel_stt_v2::CancelHandle> {
         self.with(|engine| engine.cancel_handle()).ok().flatten()
     }

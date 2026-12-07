@@ -148,6 +148,46 @@ pub struct AuthApi {
     base_url: String,
 }
 
+#[cfg(target_os = "android")]
+fn android_system_certs() -> Vec<reqwest::Certificate> {
+    static CERTS: std::sync::OnceLock<Vec<reqwest::Certificate>> = std::sync::OnceLock::new();
+    CERTS
+        .get_or_init(|| {
+            let dir = if std::path::Path::new("/apex/com.android.conscrypt/cacerts").is_dir() {
+                "/apex/com.android.conscrypt/cacerts"
+            } else {
+                "/system/etc/security/cacerts"
+            };
+            let mut out = Vec::new();
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    if let Ok(bytes) = std::fs::read(entry.path()) {
+                        if let Ok(certs) = reqwest::Certificate::from_pem_bundle(&bytes) {
+                            out.extend(certs);
+                        }
+                    }
+                }
+            }
+            // `reqwest::ClientBuilder::tls_certs_only` aborts the whole build
+            // if a single CA cert fails `webpki` validation. Keep only certs
+            // that rustls/webpki accepts.
+            if reqwest::Client::builder()
+                .tls_certs_only(out.clone())
+                .build()
+                .is_err()
+            {
+                out.retain(|c| {
+                    reqwest::Client::builder()
+                        .tls_certs_only(std::iter::once(c.clone()))
+                        .build()
+                        .is_ok()
+                });
+            }
+            out
+        })
+        .clone()
+}
+
 impl AuthApi {
     /// A client for `base_url` (trailing slashes removed) with the crate's
     /// timeouts and, when given, a user agent.
@@ -155,6 +195,13 @@ impl AuthApi {
         let mut builder = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT);
+        #[cfg(target_os = "android")]
+        {
+            let certs = android_system_certs();
+            if !certs.is_empty() {
+                builder = builder.tls_certs_only(certs);
+            }
+        }
         if let Some(agent) = user_agent {
             builder = builder.user_agent(agent.to_owned());
         }
@@ -317,6 +364,17 @@ impl AuthApi {
         let resp = self
             .http
             .delete(self.url("/auth/logout"))
+            .bearer_auth(access_token)
+            .send()
+            .await?;
+        authed_empty(resp).await
+    }
+
+    /// `DELETE /auth/account`: permanently delete the signed-in account.
+    pub async fn delete_account(&self, access_token: &str) -> Result<(), AuthError> {
+        let resp = self
+            .http
+            .delete(self.url("/auth/account"))
             .bearer_auth(access_token)
             .send()
             .await?;
@@ -501,6 +559,8 @@ mod tests {
             Reply::json(401, r#"{"error":"Token expired"}"#),
             Reply::empty(200),
             Reply::json(500, "boom"),
+            Reply::empty(200),
+            Reply::json(401, r#"{"error":"Token expired"}"#),
         ])
         .await;
         let api = AuthApi::new(&server.url(), None);
@@ -509,6 +569,11 @@ mod tests {
         assert!(matches!(
             api.logout("tok").await,
             Err(AuthError::Api { status: 500, .. })
+        ));
+        api.delete_account("tok").await.unwrap();
+        assert!(matches!(
+            api.delete_account("old").await,
+            Err(AuthError::Unauthorized)
         ));
         let seen = server.requests();
         assert_eq!(seen[0].authorization.as_deref(), Some("Bearer old"));
@@ -520,6 +585,15 @@ mod tests {
         assert_eq!(
             (seen[2].method.as_str(), seen[2].path.as_str()),
             ("DELETE", "/auth/logout")
+        );
+        assert_eq!(
+            (seen[3].method.as_str(), seen[3].path.as_str()),
+            ("DELETE", "/auth/account")
+        );
+        assert_eq!(seen[3].authorization.as_deref(), Some("Bearer tok"));
+        assert_eq!(
+            (seen[4].method.as_str(), seen[4].path.as_str()),
+            ("DELETE", "/auth/account")
         );
     }
 

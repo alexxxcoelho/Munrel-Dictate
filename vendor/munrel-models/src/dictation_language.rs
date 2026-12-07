@@ -63,11 +63,25 @@ pub fn parse_declared(raw: &str) -> Option<Vec<String>> {
     (!parsed.is_empty()).then_some(parsed)
 }
 
+fn supports_auto(languages: &[String]) -> bool {
+    let mut non_auto = 0usize;
+    for code in languages {
+        if code.eq_ignore_ascii_case("auto") {
+            return true;
+        }
+        if !code.trim().is_empty() {
+            non_auto += 1;
+        }
+    }
+    non_auto > 1
+}
+
 /// The dictation language to use with a model declaring `declared`:
 /// 1. `configured` is declared (case-insensitive) → kept, in the list's casing;
-/// 2. else `ui_language` is declared → that;
-/// 3. else the list declares `auto` → `auto`;
-/// 4. else the first non-`auto` entry.
+/// 2. `configured` is `"auto"` and the model supports more than one language → `"auto"`;
+/// 3. else `ui_language` is declared → that;
+/// 4. else the model supports auto (`"auto"` or >1 languages) → `"auto"`;
+/// 5. else the first non-`auto` entry.
 ///
 /// No declaration → `configured` unchanged.
 pub fn negotiate(declared: Option<&[String]>, configured: &str, ui_language: &str) -> Negotiated {
@@ -89,15 +103,21 @@ pub fn negotiate(declared: Option<&[String]>, configured: &str, ui_language: &st
             change: None,
         };
     }
+    if configured.eq_ignore_ascii_case("auto") && supports_auto(languages) {
+        return Negotiated {
+            language: "auto".to_string(),
+            change: None,
+        };
+    }
     if let Some(language) = find(ui_language) {
         return Negotiated {
             language,
             change: Some(LanguageChange::UiLanguage),
         };
     }
-    if let Some(language) = find("auto") {
+    if supports_auto(languages) {
         return Negotiated {
-            language,
+            language: "auto".to_string(),
             change: Some(LanguageChange::AutoDetect),
         };
     }
@@ -114,8 +134,9 @@ pub fn negotiate(declared: Option<&[String]>, configured: &str, ui_language: &st
 
 /// The `(code, label)` options to offer for a model declaring `declared`:
 /// every [`DICTATION_LANGUAGES`] entry the model declares (in the schema's
-/// order), all of them when it declares nothing. A declared code the table
-/// does not know is appended with its code as label.
+/// order), plus `"auto"` whenever the model supports multiple languages, or
+/// all of them when it declares nothing. A declared code the table does not
+/// know is appended with its code as label.
 pub fn language_options(declared: Option<&[String]>) -> Vec<(String, String)> {
     let all = || {
         DICTATION_LANGUAGES
@@ -126,9 +147,13 @@ pub fn language_options(declared: Option<&[String]>) -> Vec<(String, String)> {
     let Some(languages) = declared.filter(|l| !l.is_empty()) else {
         return all();
     };
+    let allow_auto = supports_auto(languages);
     let mut out: Vec<(String, String)> = DICTATION_LANGUAGES
         .iter()
-        .filter(|(code, _)| languages.iter().any(|l| l.eq_ignore_ascii_case(code)))
+        .filter(|(code, _)| {
+            (*code == "auto" && allow_auto)
+                || languages.iter().any(|l| l.eq_ignore_ascii_case(code))
+        })
         .map(|(c, l)| (c.to_string(), l.to_string()))
         .collect();
     for code in languages {
@@ -199,5 +224,22 @@ mod tests {
         assert_eq!(codes, ["auto", "en", "fr", "sv"]);
         assert_eq!(parse_declared("not json"), None);
         assert_eq!(parse_declared("[]"), None);
+    }
+
+    #[test]
+    fn multilingual_models_keep_auto_even_without_explicit_auto_tag() {
+        let cohere = list(&["en", "fr", "de", "es"]);
+        assert_eq!(
+            negotiate(Some(&cohere), "auto", "fr"),
+            Negotiated {
+                language: "auto".into(),
+                change: None
+            }
+        );
+        let codes: Vec<String> = language_options(Some(&cohere))
+            .into_iter()
+            .map(|(c, _)| c)
+            .collect();
+        assert_eq!(codes, ["auto", "en", "fr", "es", "de"]);
     }
 }

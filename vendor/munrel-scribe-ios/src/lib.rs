@@ -1,8 +1,8 @@
-//! CPU-only Qwen3 inference embedded in the iPhone process.
+//! CPU-only Qwen3 inference embedded in the mobile process (iOS and Android).
 //!
 //! The native model/context have unique ownership and no network or subprocess
-//! path. This crate intentionally supplies no non-iOS inference implementation.
-#![cfg(target_os = "ios")]
+//! path. This crate intentionally supplies no desktop inference implementation.
+#![cfg(any(target_os = "ios", target_os = "android"))]
 
 use std::{
     ffi::{c_char, c_int, c_void, CStr, CString},

@@ -409,6 +409,20 @@ export component RecordDetail inherits Rectangle {
     property <int> sel-end;
     property <length> sel-x;
     property <length> sel-y;
+    // ── Cross-block (band) selection across paragraphs / timed turns.
+    property <int> band-from: -1;
+    property <int> band-to: -1;
+    property <bool> has-band: root.band-from >= 0 && root.band-to >= 0;
+    property <length> start-top: -100000px;
+    property <length> start-bottom: 100000px;
+    property <length> start-for: -1px;
+    property <length> press-y: swipe.absolute-position.y + swipe.pressed-position.y;
+    property <length> drag-x: tracker.absolute-position.x + tracker.mouse-x;
+    property <length> drag-y: tracker.absolute-position.y + tracker.mouse-y;
+    property <bool> armed: root.start-for == root.press-y
+        && (root.drag-y < root.start-top || root.drag-y >= root.start-bottom);
+    property <bool> drag-active: swipe.swiping || (tracker.pressed && root.armed);
+    property <int> drag-anchor-block: -1;
     // Requests to one TranscriptText (open a range in its field / copy its selection).
     property <int> request-serial;
     property <int> request-block: -1;
@@ -416,6 +430,61 @@ export component RecordDetail inherits Rectangle {
     property <int> request-end;
     property <int> copy-serial;
     property <int> copy-block: -1;
+
+    changed press-y => {
+        if (root.has-band) {
+            root.clear-band();
+        }
+        root.drag-anchor-block = -1;
+    }
+    function clear-band() {
+        root.band-from = -1;
+        root.band-to = -1;
+    }
+    function end-drag() {
+        if (root.has-band) {
+            root.sel-x = root.drag-x - root.absolute-position.x;
+            root.sel-y = root.drag-y - root.absolute-position.y;
+        }
+    }
+    function copy-current-selection() {
+        if (root.has-band) {
+            let text = CaptureText.join-range(root.blocks, root.band-from, root.band-to);
+            if (text != "") {
+                CaptureText.copy-text(text);
+                root.toast = @tr("Sélection copiée");
+            }
+            return;
+        }
+        if (root.sel-block >= 0) {
+            let whole-view = !root.timed && root.derived && !root.shown.markdown && root.shown.whole != "";
+            let src = whole-view ? root.shown.whole
+                : (root.sel-block < root.blocks.length ? root.blocks[root.sel-block] : "");
+            let picked = CaptureText.slice(src, root.sel-start, root.sel-end);
+            if (picked != "") {
+                CaptureText.copy-text(picked);
+                root.toast = @tr("Sélection copiée");
+            } else {
+                root.copy-block = root.sel-block;
+                root.copy-serial += 1;
+            }
+            root.sel-block = -1;
+        }
+    }
+
+    // Auto-scroll while dragging a cross-block selection past the top or bottom edge.
+    property <length> edge-zone: 40px;
+    property <length> overshoot: !root.drag-active ? 0px
+        : root.drag-y < tracker.absolute-position.y + root.edge-zone ? root.drag-y - (tracker.absolute-position.y + root.edge-zone)
+        : root.drag-y > tracker.absolute-position.y + tracker.height - root.edge-zone ? root.drag-y - (tracker.absolute-position.y + tracker.height - root.edge-zone)
+        : 0px;
+    Timer {
+        interval: 16ms;
+        running: root.overshoot != 0px;
+        triggered => {
+            page.scroll-y = max(-page.scroll-max, min(0px, page.scroll-y - max(-24px, min(24px, root.overshoot / 3))));
+        }
+    }
 
     changed record => { root.reset(); }
     // A real record arrives with its stored versions (Original first).
@@ -446,6 +515,7 @@ export component RecordDetail inherits Rectangle {
     function close-overlays() {
         root.fix-block = -1;
         root.sel-block = -1;
+        root.clear-band();
     }
 
     // ── Versions ──
@@ -527,8 +597,23 @@ export component RecordDetail inherits Rectangle {
         triggered => { root.toast = ""; }
     }
 
-    VerticalLayout {
-        if root.record.ask : AskLink { open => { root.open-conversation(); } }
+    FocusScope {
+        key-pressed(event) => {
+            if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                && (event.text == "c" || event.text == "C" || event.text == "\u{0003}")
+                && (root.has-band || root.sel-block >= 0)) {
+                root.copy-current-selection();
+                return accept;
+            }
+            if (event.text == Key.Escape && (root.has-band || root.sel-block >= 0)) {
+                root.sel-block = -1;
+                root.clear-band();
+                return accept;
+            }
+            return reject;
+        }
+        VerticalLayout {
+            if root.record.ask : AskLink { open => { root.open-conversation(); } }
         RecordHeader {
             record: root.record;
             type: root.type;
@@ -571,10 +656,35 @@ export component RecordDetail inherits Rectangle {
                 rate <=> root.rate;
             }
         }
-        ScrollPage {
-            layout: "flush";
+        tracker := TouchArea {
             vertical-stretch: 1;
-            RecordColumn {
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                    if (root.has-band) { root.clear-band(); }
+                } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    root.end-drag();
+                }
+            }
+
+            swipe := SwipeGestureHandler {
+                x: 0px;
+                y: 0px;
+                width: tracker.width;
+                height: tracker.height;
+                handle-swipe-down: root.armed;
+                handle-swipe-up: root.armed;
+                handle-swipe-left: root.armed;
+                handle-swipe-right: root.armed;
+                swiped => { root.end-drag(); }
+                cancelled => { root.end-drag(); }
+
+                page := ScrollPage {
+                    x: 0px;
+                    y: 0px;
+                    width: swipe.width;
+                    height: swipe.height;
+                    layout: "flush";
+                    RecordColumn {
                 avail: root.avail;
                 VerticalLayout {
                     alignment: start;
@@ -641,6 +751,24 @@ export component RecordDetail inherits Rectangle {
                                     text-color: trow.on ? Theme.text-primary : Theme.text-secondary;
                                     editable: root.editable;
                                     pending: root.fix-block == i;
+                                    band-selected: root.has-band && i >= min(root.band-from, root.band-to) && i <= max(root.band-from, root.band-to);
+                                    drag-active: root.drag-active;
+                                    press-y: root.press-y;
+                                    drag-y: root.drag-y;
+                                    press-band(top, bottom, at) => {
+                                        root.start-top = top;
+                                        root.start-bottom = bottom;
+                                        root.start-for = at;
+                                    }
+                                    drag-anchor(b) => { root.drag-anchor-block = b; }
+                                    drag-head(b) => {
+                                        if (root.drag-anchor-block >= 0) {
+                                            root.sel-block = -1;
+                                            root.band-from = root.drag-anchor-block;
+                                            root.band-to = b;
+                                        }
+                                    }
+                                    copy-band => { root.copy-current-selection(); }
                                     request-serial: root.request-serial;
                                     request-block: root.request-block;
                                     request-start: root.request-start;
@@ -735,6 +863,24 @@ export component RecordDetail inherits Rectangle {
                                     line-height-factor: root.prose-lines;
                                     editable: root.editable;
                                     pending: root.fix-block == i;
+                                    band-selected: root.has-band && i >= min(root.band-from, root.band-to) && i <= max(root.band-from, root.band-to);
+                                    drag-active: root.drag-active;
+                                    press-y: root.press-y;
+                                    drag-y: root.drag-y;
+                                    press-band(top, bottom, at) => {
+                                        root.start-top = top;
+                                        root.start-bottom = bottom;
+                                        root.start-for = at;
+                                    }
+                                    drag-anchor(b) => { root.drag-anchor-block = b; }
+                                    drag-head(b) => {
+                                        if (root.drag-anchor-block >= 0) {
+                                            root.sel-block = -1;
+                                            root.band-from = root.drag-anchor-block;
+                                            root.band-to = b;
+                                        }
+                                    }
+                                    copy-band => { root.copy-current-selection(); }
                                     request-serial: root.request-serial;
                                     request-block: root.request-block;
                                     request-start: root.request-start;
@@ -776,7 +922,10 @@ export component RecordDetail inherits Rectangle {
                     }
                 }
             }
+                }
+            }
         }
+    }
     }
 
     function open-fix(b: int, s: int, e: int, original: string, next: string, x: length, y: length) {
@@ -814,20 +963,17 @@ export component RecordDetail inherits Rectangle {
     }
 
     // Above the selection, centred on its end (the caret), 6px gap; non-modal.
-    if root.sel-block >= 0 && root.menu == "" : SelectionBar {
+    if (root.sel-block >= 0 || (root.has-band && !root.drag-active)) && root.menu == "" : SelectionBar {
         x: max(Theme.space-s, min(root.width - self.width - Theme.space-s, root.sel-x - self.width / 2));
         y: max(0px, root.sel-y - self.height - 6px);
-        can-correct: root.editable;
+        can-correct: root.editable && !root.has-band;
         ask => {
             root.sel-block = -1;
+            root.clear-band();
             root.action("ask-selection");
         }
         correct => { root.correct-selection(); }
-        copy => {
-            root.copy-block = root.sel-block;
-            root.sel-block = -1;
-            root.copy-serial += 1;
-        }
+        copy => { root.copy-current-selection(); }
     }
 
     // Under the corrected word, 8px gap (flips above when the page ends).

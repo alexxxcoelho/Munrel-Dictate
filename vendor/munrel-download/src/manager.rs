@@ -118,11 +118,48 @@ impl DownloadManagerBuilder {
             // an `Authorization` bearer) onto whatever host the redirect
             // names. A caller-supplied client keeps its own policy, and is
             // responsible for the same guarantee.
-            None => reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .connect_timeout(config.connect_timeout)
-                .build()
-                .map_err(|e| DownloadError::internal(format!("building the HTTP client: {e}")))?,
+            None => {
+                let mut builder = reqwest::Client::builder()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .connect_timeout(config.connect_timeout);
+                #[cfg(target_os = "android")]
+                {
+                    let dir =
+                        if std::path::Path::new("/apex/com.android.conscrypt/cacerts").is_dir() {
+                            "/apex/com.android.conscrypt/cacerts"
+                        } else {
+                            "/system/etc/security/cacerts"
+                        };
+                    let mut certs = Vec::new();
+                    if let Ok(entries) = std::fs::read_dir(dir) {
+                        for entry in entries.flatten() {
+                            if let Ok(bytes) = std::fs::read(entry.path()) {
+                                if let Ok(parsed) = reqwest::Certificate::from_pem_bundle(&bytes) {
+                                    certs.extend(parsed);
+                                }
+                            }
+                        }
+                    }
+                    if reqwest::Client::builder()
+                        .tls_certs_only(certs.clone())
+                        .build()
+                        .is_err()
+                    {
+                        certs.retain(|c| {
+                            reqwest::Client::builder()
+                                .tls_certs_only(std::iter::once(c.clone()))
+                                .build()
+                                .is_ok()
+                        });
+                    }
+                    if !certs.is_empty() {
+                        builder = builder.tls_certs_only(certs);
+                    }
+                }
+                builder.build().map_err(|e| {
+                    DownloadError::internal(format!("building the HTTP client: {e}"))
+                })?
+            }
         };
 
         let (events, _) = broadcast::channel(EVENT_CAPACITY);

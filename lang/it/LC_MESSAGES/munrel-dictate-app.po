@@ -276,3 +276,48 @@ msgstr "oggi {}"
 
 msgid "Modèle"
 msgstr "Modello"
+
+msgid "Supprimer le compte"
+msgstr "Elimina account"
+
+msgid "Votre compte Munrel sera définitivement supprimé du serveur. Cette action est irréversible."
+msgstr "Il tuo account Munrel verrà eliminato definitivamente dal server. Questa azione è irreversibile."
+
+msgid "Vos dictées et modèles enregistrés localement sur cet appareil seront conservés."
+msgstr "Le tue dettature e i modelli salvati localmente su questo dispositivo verranno conservati."
+
+msgid "Suppression…"
+msgstr "Eliminazione…"
+
+msgid "Supprimer définitivement"
+msgstr "Elimina definitivamente"
+
+msgid "Annuler"
+msgstr "Annulla"
+
+msgid "Importer"
+msgstr "Importa"
+
+msgid "Préparation de {}…"
+msgstr "Preparazione di {}…"
+
+msgid "Import impossible : {}"
+msgstr "Importazione non riuscita: {}"
+
+msgid "Décodage du fichier · {} %"
+msgstr "Decodifica del file · {} %"
+
+msgid "Transcription du fichier · {} %"
+msgstr "Trascrizione del file · {} %"
+
+msgid "Annulation…"
+msgstr "Annullamento…"
+
+msgid "Un sélecteur de fichiers est déjà ouvert."
+msgstr "Un selettore di file è già aperto."
+
+msgid "Aucune fenêtre où ouvrir le sélecteur de fichiers."
+msgstr "Nessuna finestra in cui aprire il selettore di file."
+
+msgid "Le sélecteur de fichiers n'a pas pu s'ouvrir."
+msgstr "Impossibile aprire il selettore di file."

@@ -129,6 +129,19 @@ impl Account {
         self.store.clear().await
     }
 
+    /// Permanently delete the signed-in account (`DELETE /auth/account`,
+    /// refreshing once on 401), then clear the local tokens and profile.
+    /// On error, local tokens are preserved.
+    pub async fn delete_account(&self) -> Result<(), AuthError> {
+        let api = &self.api;
+        session::with_access(api, &*self.store, |token| async move {
+            api.delete_account(&token).await
+        })
+        .await?;
+        self.store.clear().await?;
+        Ok(())
+    }
+
     /// Give or withdraw the marketing consent of the signed-in account.
     pub async fn set_marketing_consent(&self, consent: bool) -> Result<(), AuthError> {
         let api = &self.api;
@@ -232,5 +245,64 @@ mod tests {
         assert!(matches!(account.verify().await, Verification::Rejected));
         assert!(store.load().await.unwrap().is_none());
         assert!(account.profile().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn delete_account_refreshes_and_clears_tokens_on_success() {
+        let server = TestServer::start(vec![
+            Reply::json(401, "{}"),
+            Reply::json(200, r#"{"access_token":"new"}"#),
+            Reply::json(200, r#"{"success":true}"#),
+        ])
+        .await;
+        let store = Arc::new(MemoryTokenStore::new());
+        store.seed(TokenPair::new("old", "ref")).await;
+        store
+            .save_profile(&Profile {
+                user_id: "u-1".into(),
+                email: "a@example.com".into(),
+            })
+            .await
+            .unwrap();
+
+        let account = account(&server.url(), store.clone());
+        account.delete_account().await.unwrap();
+        assert!(store.load().await.unwrap().is_none());
+        assert!(store.load_profile().await.unwrap().is_none());
+        assert!(account.profile().await.is_none());
+
+        let seen = server.requests();
+        assert_eq!(
+            (seen[2].method.as_str(), seen[2].path.as_str()),
+            ("DELETE", "/auth/account")
+        );
+        assert_eq!(seen[2].authorization.as_deref(), Some("Bearer new"));
+    }
+
+    #[tokio::test]
+    async fn delete_account_error_preserves_local_tokens() {
+        let server = TestServer::start(vec![Reply::json(
+            503,
+            r#"{"error":"Service unavailable","message":"Try again later"}"#,
+        )])
+        .await;
+        let store = Arc::new(MemoryTokenStore::new());
+        store.seed(TokenPair::new("acc", "ref")).await;
+        let account = account(&server.url(), store.clone());
+        assert!(matches!(
+            account.delete_account().await,
+            Err(AuthError::Api { status: 503, .. })
+        ));
+        assert!(store.load().await.unwrap().is_some());
+
+        let server = TestServer::start(vec![Reply::json(401, "{}")]).await;
+        let store = Arc::new(MemoryTokenStore::new());
+        store.seed(TokenPair::new("acc", "")).await;
+        let account = account(&server.url(), store.clone());
+        assert!(matches!(
+            account.delete_account().await,
+            Err(AuthError::Unauthorized)
+        ));
+        assert!(store.load().await.unwrap().is_some());
     }
 }

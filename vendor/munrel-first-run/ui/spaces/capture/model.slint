@@ -118,6 +118,8 @@ export global LiveCapture {
     // Dictation preview: settled text + still-revisable tail.
     in-out property <string> committed;
     in-out property <string> provisional;
+    // Observation-only language indicator for the status bar (empty when idle).
+    in-out property <string> detected-language;
     // 0..1 microphone level (every 50 ms).
     in-out property <float> level;
     in-out property <[CaptureLiveTurn]> turns;

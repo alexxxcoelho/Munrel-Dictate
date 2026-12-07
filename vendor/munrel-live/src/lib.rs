@@ -46,6 +46,7 @@ pub mod file;
 mod finalize;
 pub mod flac;
 pub mod import;
+pub mod lang_observer;
 pub mod models;
 pub mod record;
 pub mod scribe;
@@ -66,6 +67,7 @@ pub use error::LiveError;
 pub use file::{transcribe_file, transcribe_files, FileConfig};
 pub use finalize::PostProcess;
 pub use import::ImportEvent;
+pub use lang_observer::LanguageObservation;
 pub use models::EngineSpec;
 pub use record::{CaptureKind, HistoryTarget, Record, TrackAudio, TrackRole};
 pub use scribe::{
@@ -94,6 +96,8 @@ pub enum LiveEvent {
         committed: String,
         provisional: String,
     },
+    /// Live spoken language estimate (also drives Cohere auto-switch when `"auto"` is configured).
+    LanguageObserved(LanguageObservation),
     /// A closed meeting turn with its voice.
     Segment(LiveTurn),
     /// The finished take or import (saved and delivered as configured).

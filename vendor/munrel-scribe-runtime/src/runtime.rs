@@ -157,7 +157,11 @@ impl ScribeRuntimeConfig {
         Self {
             server_path: server_path.into(),
             model_path: model_path.into(),
-            context_size: 4096,
+            context_size: if cfg!(any(target_os = "ios", target_os = "android")) {
+                2048
+            } else {
+                4096
+            },
             n_gpu_layers: 999,
             device: None,
             // Nothing waits on this any more (the host warms the model in the background),

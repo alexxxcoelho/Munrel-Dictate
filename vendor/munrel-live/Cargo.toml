@@ -33,9 +33,11 @@ uuid = { workspace = true }
 tracing = { workspace = true }
 # Only `Handle::block_on` for the async Scribe call.
 tokio = { version = "1", features = ["rt"] }
-arboard = "3.4"
 # Start / stop / done clicks (cues.rs).
 rodio = { version = "0.23", default-features = false, features = ["playback", "mp3"] }
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+arboard = "3.4"
 
 # Per-target STT features.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -56,7 +58,17 @@ munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features 
 transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["vulkan"] }
 enigo = "0.6"
 
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+[target.'cfg(target_os = "ios")'.dependencies]
+munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "transcribe-cpp-metal-static"] }
+transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal"] }
+objc2-ui-kit = { version = "0.3", features = ["UIPasteboard"] }
+objc2-foundation = { version = "0.3", features = ["NSString"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "transcribe-cpp-cpu"] }
+transcribe-cpp = { version = "=0.5.2", default-features = false }
+
+[target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "silero"] }
 enigo = "0.6"
 

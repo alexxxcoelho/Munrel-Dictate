@@ -9,6 +9,7 @@ import { VCenter } from "../../munrel/atoms/layout.slint";
 import { PanelBody } from "../../munrel/organisms/page.slint";
 import { Dot, SpeakerChip } from "parts.slint";
 import { LiveLines } from "live.slint";
+import { CaptureText } from "transcript-text.slint";
 
 import { CaptureLiveTurn } from "model.slint";
 
@@ -62,7 +63,34 @@ export component TranscriptRail inherits Rectangle {
                         alignment: start;
                         SpeakerChip { text: turn.speaker; }
                     }
-                    Hint { text: turn.text; color: Theme.text-primary; line-height-factor: LiveLines.small; }
+                    TextInput {
+                        read-only: true;
+                        single-line: false;
+                        wrap: word-wrap;
+                        text: turn.text;
+                        font-family: Theme.font;
+                        font-size: Theme.font-small;
+                        line-height-factor: LiveLines.small;
+                        color: Theme.text-primary;
+                        selection-background-color: Theme.accent.with-alpha(0.45);
+                        accessible-label: turn.text;
+                        key-pressed(event) => {
+                            if ((event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt
+                                && (event.text == "c" || event.text == "C" || event.text == "\u{0003}")
+                                && self.has-selection) {
+                                let a = min(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                let b = max(self.anchor-position-byte-offset, self.cursor-position-byte-offset);
+                                let picked = CaptureText.slice(turn.text, a, b);
+                                if (picked != "") {
+                                    CaptureText.copy-text(picked);
+                                } else {
+                                    self.copy();
+                                }
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
                 }
                 // Nobody heard yet: the live page's waiting line.
                 if root.turns.length == 0 && !root.speaking : Hint {
