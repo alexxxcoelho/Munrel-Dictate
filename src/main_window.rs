@@ -1582,6 +1582,8 @@ fn pick_audio_files() -> Option<Vec<PathBuf>> {
         .output()
         .ok()?;
     #[cfg(target_os = "windows")]
+    use munrel_paths::process::NoConsole;
+    #[cfg(target_os = "windows")]
     let output = std::process::Command::new("powershell")
         .args(["-NoProfile", "-STA", "-Command"])
         .arg(format!(
@@ -1591,6 +1593,7 @@ fn pick_audio_files() -> Option<Vec<PathBuf>> {
              if ($d.ShowDialog() -eq 'OK') {{ $d.FileNames -join \"`n\" }}",
             prompt.replace('\'', "''")
         ))
+        .no_console()
         .output()
         .ok()?;
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]

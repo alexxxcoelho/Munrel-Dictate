@@ -46,6 +46,18 @@ pub fn act(window: &slint::Window, action: &str) {
     }
 }
 
+/// Puts a window the user just asked for in front: out of the taskbar if it
+/// was minimised, then focused. On Windows `show()` alone leaves a window
+/// that already exists (or one opened from another of the app's windows)
+/// where it is, which can be under the window whose button opened it.
+pub fn raise(window: &slint::Window) {
+    use slint::winit_030::WinitWindowAccessor;
+    if window.is_minimized() {
+        window.set_minimized(false);
+    }
+    let _ = window.with_winit_window(|winit| winit.focus_window());
+}
+
 fn drag(window: &slint::Window) {
     use slint::winit_030::WinitWindowAccessor;
     let _ = window.with_winit_window(|winit| winit.drag_window());

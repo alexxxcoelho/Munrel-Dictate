@@ -530,9 +530,11 @@ fn spawn_browser(url: &str) -> std::io::Result<()> {
 
 #[cfg(target_os = "windows")]
 fn spawn_browser(url: &str) -> std::io::Result<()> {
+    use munrel_paths::process::NoConsole;
     std::process::Command::new("cmd")
         .args(["/C", "start", ""])
         .arg(url)
+        .no_console()
         .spawn()
         .map(|_| ())
 }

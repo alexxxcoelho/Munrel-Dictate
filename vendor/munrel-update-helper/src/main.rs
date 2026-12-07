@@ -24,6 +24,9 @@
 //! Standard library only, no network, no signature work: it trusts the paths
 //! the app gave it, which the app checked.
 
+// No console window when the app hands over an update (it logs to `--log`).
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -174,9 +177,20 @@ fn terminate(pid: u32, kill: bool) {
         .status();
 }
 
+/// A console tool started without a console window: the helper is a GUI-subsystem
+/// process, so each child console program would otherwise open its own window.
+#[cfg(windows)]
+fn hidden(program: &str) -> Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = Command::new(program);
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
 #[cfg(windows)]
 fn alive(pid: u32) -> bool {
-    Command::new("tasklist")
+    hidden("tasklist")
         .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
         .output()
         .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("\"{pid}\"")))
@@ -184,7 +198,7 @@ fn alive(pid: u32) -> bool {
 
 #[cfg(windows)]
 fn terminate(pid: u32, kill: bool) {
-    let mut command = Command::new("taskkill");
+    let mut command = hidden("taskkill");
     command.args(["/PID", &pid.to_string()]);
     if kill {
         command.arg("/F");

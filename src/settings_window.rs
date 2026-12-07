@@ -108,7 +108,12 @@ pub fn open(section: &str) -> Result<(), slint::PlatformError> {
         refresh_catalog_if_never_loaded();
     }
     let mut shown = Ok(());
-    with_window(|window| shown = window.show());
+    with_window(|window| {
+        shown = window.show();
+        if shown.is_ok() {
+            munrel_first_run::chrome::raise(window.window());
+        }
+    });
     shown?;
     app::note_window_shown("settings");
     Ok(())

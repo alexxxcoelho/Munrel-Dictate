@@ -5,7 +5,7 @@ generated from the monorepo commit below; `vendor/` contains exactly the crates
 its manifests resolve to, at that commit.
 
 - monorepo commit: `52389ef93`
-- generated: 2026-12-07T20:04:20Z
+- generated: 2026-12-07T22:39:26Z
 - engine crates: 22
 - patched third-party crates: `rdev`, `transcribe-cpp-sys`, `i-slint-compiler`, `i-slint-core`
   (their own licences apply; `vendor/patches/README.md` says why)
