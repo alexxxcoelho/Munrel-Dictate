@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// « Re-transcrire… » of a record's « ⋯ »:
+// a 340px popover under the button, no dim; Modèle / Langue selects, « Séparer
+// les voix » (timed records only) and « Nettoyer avec Scribe » switches, then
+// Annuler + Re-transcrire (disabled while no model is downloaded).
+// Real records list the installed speech models (CaptureBackend.stt-model-*).
+// Rule: a click outside or Esc closes it; reports "language|diarize|scribe|model id".
+import { Theme } from "../../munrel/tokens/theme.slint";
+import { Small } from "../../munrel/atoms/text.slint";
+import { Switch } from "../../munrel/atoms/switch.slint";
+import { SmallButton } from "../../munrel/atoms/small-button.slint";
+import { Hairline } from "../../munrel/atoms/hairline.slint";
+import { Select } from "../../munrel/molecules/select.slint";
+import { ModalScrim } from "../../munrel/organisms/modal-overlay.slint";
+import { CaptureBackend } from "model.slint";
+
+// One 40px setting row: label left, control (@children) right, divider under it.
+component PanelRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> last;
+
+    height: 40px;
+    if !root.last : Hairline { tone: "border"; }
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        Small {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: Theme.text-secondary;
+        }
+        @children
+    }
+}
+
+export component RetranscribePanel inherits Rectangle {
+    // Top-left of the popover in window coordinates.
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    // Timed layout (interview / meeting): the « Séparer les voix » row.
+    in property <bool> timed: true;
+    callback done(string /* language|diarize|scribe|model id */);
+    callback cancel();
+
+    property <[string]> languages: [@tr("Détection automatique"), @tr("Anglais"), @tr("Français"), @tr("Allemand"), @tr("Italien"), @tr("Espagnol")];
+    property <[string]> codes: ["auto", "en", "fr", "de", "it", "es"];
+    property <int> language;
+    property <bool> diarize: true;
+    property <bool> scribe: true;
+    // A real record lists the installed models; none = nothing to start.
+    property <bool> has-model: CaptureBackend.real && CaptureBackend.stt-model-ids.length > 0;
+    property <int> model: CaptureBackend.stt-model-current;
+
+    function start() {
+        if (root.has-model) {
+            root.done(root.codes[root.language] + "|" + (root.timed && root.diarize ? "1" : "0") + "|" + (root.scribe ? "1" : "0")
+                + "|" + CaptureBackend.stt-model-ids[root.model]);
+        }
+    }
+
+    ModalScrim {
+        dim: false;
+        placement: "anchor";
+        anchor-x: root.anchor-x;
+        anchor-y: root.anchor-y;
+        panel-width: 340px;
+        panel-background: Theme.bg-elevated;
+        panel-radius: Theme.radius-surface;
+        close => { root.cancel(); }
+        submit => { root.start(); }
+
+        VerticalLayout {
+            padding: Theme.space-m;
+            PanelRow {
+                label: @tr("Modèle");
+                VerticalLayout {
+                    alignment: center;
+                    Select {
+                        width: 160px;
+                        options: root.has-model ? CaptureBackend.stt-model-names : [@tr("Aucun modèle téléchargé")];
+                        current-index <=> root.model;
+                        enabled: root.has-model;
+                        field-height: Theme.control-height;
+                        text-size: Theme.font-small;
+                        soft: true;
+                    }
+                }
+            }
+            PanelRow {
+                label: @tr("Langue");
+                VerticalLayout {
+                    alignment: center;
+                    Select {
+                        width: 160px;
+                        options: root.languages;
+                        current-index <=> root.language;
+                        field-height: Theme.control-height;
+                        text-size: Theme.font-small;
+                        soft: true;
+                    }
+                }
+            }
+            if root.timed : PanelRow {
+                label: @tr("Séparer les voix");
+                Switch { checked <=> root.diarize; accessible-label: @tr("Séparer les voix"); }
+            }
+            PanelRow {
+                label: @tr("Nettoyer avec Scribe");
+                last: true;
+                Switch { checked <=> root.scribe; accessible-label: @tr("Nettoyer avec Scribe"); }
+            }
+            HorizontalLayout {
+                padding-top: Theme.space-m;
+                spacing: Theme.space-s;
+                alignment: end;
+                SmallButton {
+                    kind: "ghost";
+                    text: @tr("Annuler");
+                    clicked => { root.cancel(); }
+                }
+                SmallButton {
+                    kind: "primary";
+                    text: @tr("Re-transcrire");
+                    enabled: root.has-model;
+                    clicked => { root.start(); }
+                }
+            }
+        }
+    }
+}

@@ -321,3 +321,45 @@ msgstr "Kein Fenster, in dem die Dateiauswahl geöffnet werden kann."
 
 msgid "Le sélecteur de fichiers n'a pas pu s'ouvrir."
 msgstr "Die Dateiauswahl konnte nicht geöffnet werden."
+
+msgid "Nettoyer avec Scribe"
+msgstr "Mit Scribe bereinigen"
+
+msgid "Application de « {} »…"
+msgstr "„{}“ wird angewendet…"
+
+msgid "Ce nettoyage existe déjà : version « {} »"
+msgstr "Diese Bereinigung gibt es schon: Version « {} »"
+
+msgid "Cet enregistrement n’a pas d’audio à re-transcrire"
+msgstr "Diese Aufnahme hat kein Audio zum Neutranskribieren"
+
+msgid "Cette version est vide"
+msgstr "Diese Version ist leer"
+
+msgid "Cette version ne peut pas être relancée."
+msgstr "Diese Version kann nicht erneut ausgeführt werden."
+
+msgid "Enregistrement re-transcrit"
+msgstr "Aufnahme neu transkribiert"
+
+msgid "Nouvelle version ajoutée"
+msgstr "Neue Version hinzugefügt"
+
+msgid "Re-transcription annulée"
+msgstr "Neutranskription abgebrochen"
+
+msgid "Re-transcription de {}…"
+msgstr "{} wird neu transkribiert…"
+
+msgid "Re-transcription impossible : {}"
+msgstr "Neutranskription fehlgeschlagen: {}"
+
+msgid "Scribe n’a pas pu nettoyer cette version sans risque : le texte reste tel quel"
+msgstr "Scribe konnte diese Version nicht sicher bereinigen: Der Text bleibt unverändert"
+
+msgid "Service des modèles indisponible."
+msgstr "Modelldienst nicht verfügbar."
+
+msgid "Version supprimée"
+msgstr "Version gelöscht"

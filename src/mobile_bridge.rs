@@ -6,12 +6,14 @@
 
 use std::fs;
 use std::path::PathBuf;
+#[cfg(target_os = "ios")]
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "ios")]
 const APP_GROUP_ID: &str = "group.ch.munrel.dictate";
 const COMMAND_FILE: &str = "pending-command.json";
 const STATE_FILE: &str = "shared-state.json";

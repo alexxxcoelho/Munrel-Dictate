@@ -17,12 +17,18 @@ assets/models/*.part
 # Packaging output
 /dist/
 /build/
+platforms/android/build/
+platforms/android/build-release/
 *.dmg
 *.exe
 *.msi
 *.app
 *.pkg
 *.zip
+*.apk
+*.aab
+*.jks
+*.keystore
 
 # macOS
 .DS_Store

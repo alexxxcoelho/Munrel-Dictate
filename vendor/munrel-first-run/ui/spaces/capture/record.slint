@@ -99,7 +99,7 @@ export component RecordHeader inherits VerticalLayout {
             spacing: Theme.space-xs;
             VerticalLayout {
                 alignment: start;
-                if root.type == "meeting" && !root.record.ask : SmallButton {
+                if root.type == "meeting" && !root.record.ask && !CaptureBackend.standalone : SmallButton {
                     text: @tr("Demander à Munrel");
                     icon: Icons.sparkles;
                     clicked => { root.ask-munrel(); }
@@ -155,7 +155,7 @@ export component RecordBar inherits Rectangle {
             }
         }
         if !root.ask : Rectangle { horizontal-stretch: 1; }
-        if !root.ask && !CaptureBackend.standalone : VerticalLayout {
+        if !root.ask && (!CaptureBackend.standalone || root.run-options.length > 0) : VerticalLayout {
             alignment: end;
             padding-bottom: Theme.gap-inline;
             ApplyPicker {

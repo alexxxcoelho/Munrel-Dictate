@@ -224,9 +224,14 @@ pub fn start() -> bool {
     // The paste target is the app in front now, before any window of ours
     // appears or the take changes anything.
     munrel_live::delivery::note_frontmost();
+    let scribe = settings.scribe_enabled && backend.scribe_ready();
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    if scribe {
+        scribe::warm();
+    }
     *lock(&STARTING) = Some(TakeOptions {
         language: settings.language.clone(),
-        scribe: settings.scribe_enabled && backend.scribe_ready(),
+        scribe,
         auto_copy: settings.auto_copy,
         auto_paste: settings.auto_paste,
         target_app: munrel_live::delivery::target_app_name(),
@@ -298,10 +303,11 @@ fn open(take: u64, options: TakeOptions) {
     config.vad_backend = "auto".into();
     // The Silero copy the bundle ships (Parakeet cuts the take with it).
     config.silero_vad = models::bundled_vad();
+    let scribe_fallback = super::get()
+        .map(|b| scribe::fallback_language(&b.settings()))
+        .unwrap_or_else(|| options.language.clone());
     config.post = PostProcess {
-        scribe_provider: options
-            .scribe
-            .then(|| scribe::provider(options.language.clone())),
+        scribe_provider: options.scribe.then(|| scribe::provider(scribe_fallback)),
         history: history::target(),
         // Dictate keeps every take: the account's « Ne pas enregistrer »
         // rules (Munrel's) never drop one, however short.

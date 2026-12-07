@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"

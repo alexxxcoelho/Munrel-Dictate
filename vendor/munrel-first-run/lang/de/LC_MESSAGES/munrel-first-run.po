@@ -1743,3 +1743,18 @@ msgstr "Vorschlag: „{}“"
 
 msgid "Ignorer"
 msgstr "Verwerfen"
+
+msgid "Aucun modèle téléchargé"
+msgstr "Kein heruntergeladenes Modell"
+
+msgid "Séparer les voix"
+msgstr "Stimmen trennen"
+
+msgid "Nettoyer avec Scribe"
+msgstr "Mit Scribe bereinigen"
+
+msgid "Re-transcrire"
+msgstr "Neu transkribieren"
+
+msgid "Close"
+msgstr "Schließen"

@@ -71,6 +71,42 @@ pub fn provider(fallback_language: String) -> ScribeProvider {
     })
 }
 
+/// Fallback language for Scribe when `auto` is chosen: the configured
+/// dictation language if explicit, else the last spoken language, else `"fr"`.
+pub fn fallback_language(settings: &crate::core::settings::Settings) -> String {
+    for candidate in [
+        settings.language.as_str(),
+        settings.last_spoken_language.as_deref().unwrap_or(""),
+    ] {
+        let trimmed = candidate.trim();
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("auto") {
+            return trimmed.to_owned();
+        }
+    }
+    "fr".to_owned()
+}
+
+/// Load Scribe beside a take so Stop finds it warm (desktop only; mobile
+/// avoids holding STT and Scribe in RAM at the same time).
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub fn warm() {
+    let Some(backend) = crate::backend::get() else {
+        return;
+    };
+    let settings = backend.settings();
+    if !settings.scribe_enabled || !backend.scribe_ready() {
+        return;
+    }
+    let fallback = fallback_language(&settings);
+    backend.spawn_blocking(move || {
+        let Some(service) = crate::backend::models::service() else {
+            return;
+        };
+        let handle = backend.handle();
+        let _ = host().cleanup_for(&service, handle, &fallback, &fallback);
+    });
+}
+
 /// « Nettoyer » on a dictation kept raw: the same clean-up as a take, on
 /// `text` (blocking: a worker thread). Fails with a clear message if Scribe
 /// cannot start or rejects the output.
@@ -80,13 +116,11 @@ pub fn clean_text(text: &str, language: &str) -> Result<String, String> {
     let handle = crate::backend::get()
         .ok_or_else(|| crate::tr!("Démarrage incomplet."))?
         .handle();
-    let language = if language.trim().is_empty() || language == "auto" {
-        "fr"
-    } else {
-        language
-    };
+    let fallback = crate::backend::get()
+        .map(|b| fallback_language(&b.settings()))
+        .unwrap_or_else(|| "fr".to_owned());
     eprintln!(
-        "[munrel-scribe] clean_text start: lang={language} bytes={}",
+        "[munrel-scribe] clean_text start: lang={language} fallback={fallback} bytes={}",
         text.len()
     );
     // On mobile, free the resident speech model (~1.5-2 GB) before loading
@@ -95,7 +129,7 @@ pub fn clean_text(text: &str, language: &str) -> Result<String, String> {
     crate::backend::dictation::engine_slot().unload();
     let load_started = std::time::Instant::now();
     let cleanup = host()
-        .cleanup_for(&service, handle, language, "fr")
+        .cleanup_for(&service, handle, language, &fallback)
         .map_err(|unavailable| {
             let why = reason(&unavailable);
             eprintln!("[munrel-scribe] cleanup_for failed: {why}");
@@ -116,8 +150,15 @@ pub fn clean_text(text: &str, language: &str) -> Result<String, String> {
         cleanup.model_id,
         load_started.elapsed().as_millis()
     );
+    let effective_language = cleanup.language.as_deref().unwrap_or_else(|| {
+        if language.trim().is_empty() || language.eq_ignore_ascii_case("auto") {
+            fallback.as_str()
+        } else {
+            language
+        }
+    });
     let infer_started = std::time::Instant::now();
-    let (cleaned, step) = munrel_live::scribe::clean(&cleanup, text, language);
+    let (cleaned, step) = munrel_live::scribe::clean(&cleanup, text, effective_language);
     let infer_ms = infer_started.elapsed().as_millis();
     eprintln!(
         "[munrel-scribe] clean_text finished: infer_ms={infer_ms} accepted={} changed={} out_bytes={}",

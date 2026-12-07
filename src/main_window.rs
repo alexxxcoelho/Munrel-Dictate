@@ -671,6 +671,7 @@ fn wire(w: &MainWindow) {
     w.on_import_file(import_file);
     w.on_delete_record(|id| confirm_delete(id.to_string()));
     w.on_record_action(|id, action| record_action(&id, &action));
+    w.on_retranscribe_done(|id, value| retranscribe(id.into(), value.into()));
     w.on_history_menu(|| crate::app::open_settings("data"));
     w.on_dismiss_notice(|| set_notice(""));
     w.on_notice_act(|| {
@@ -683,6 +684,7 @@ fn wire(w: &MainWindow) {
 
     let capture = w.global::<CaptureBackend>();
     capture.set_real(true);
+    capture.set_standalone(true);
     capture.on_fix_word(
         |record, version, block, start, end, original, next, scope, always| {
             fix_word(
@@ -705,8 +707,10 @@ fn wire(w: &MainWindow) {
     capture.on_run(|record, _candidate, version| clean(record.into(), version.into()));
     // The only transformation this app offers: the Scribe correction, on the
     // version on screen (a new version).
+    let icons = w.global::<Icons>();
     capture.set_run_options(ModelRc::new(VecModel::from(vec![PickerOption {
         id: "scribe".into(),
+        icon: icons.get_sparkles(),
         label: crate::tr!("Appliquer la correction Scribe").into(),
         description: crate::tr!("Nettoyage Scribe, sur cet ordinateur").into(),
         ..Default::default()
@@ -857,10 +861,11 @@ fn delete_records(ids: Vec<String>) {
     });
 }
 
-/// The page's menu actions that need no version (« Supprimer »…).
+/// The page's menu actions that need no version (« Supprimer », « Re-transcrire… »).
 fn record_action(id: &str, action: &str) {
     match action {
         "delete" => confirm_delete(id.to_owned()),
+        "retranscribe" => open_retranscribe(id),
         "copy" => {
             if let Some(text) = history::text(id) {
                 crate::app::copy_to_clipboard(text);
@@ -869,6 +874,234 @@ fn record_action(id: &str, action: &str) {
         }
         _ => toast(crate::tr!("Indisponible dans Munrel Dictate.")),
     }
+}
+
+/// Opens the « Re-transcrire… » popover with the installed speech models.
+fn open_retranscribe(id: &str) {
+    let installed: Vec<models::ModelRow> = models::rows()
+        .into_iter()
+        .filter(|row| row.installed && row.kind != "scribe")
+        .collect();
+    let ids: Vec<SharedString> = installed.iter().map(|r| r.id.as_str().into()).collect();
+    let names: Vec<SharedString> = installed.iter().map(|r| r.name.as_str().into()).collect();
+    let current = installed.iter().position(|r| r.active).unwrap_or(0) as i32;
+    with_window(|w| {
+        let capture = w.global::<CaptureBackend>();
+        capture.set_stt_model_ids(ModelRc::new(VecModel::from(ids)));
+        capture.set_stt_model_names(ModelRc::new(VecModel::from(names)));
+        capture.set_stt_model_current(current);
+        w.set_retranscribe_id(id.into());
+    });
+}
+
+struct ScratchDir(PathBuf);
+
+impl Drop for ScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn plain_audio(record: &Record, scratch: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+    let audio = record
+        .audio
+        .as_ref()
+        .ok_or_else(|| crate::tr!("Cet enregistrement n’a pas d’audio à re-transcrire"))?;
+    let mut paths = Vec::new();
+    for (index, track) in audio.playback_tracks().into_iter().enumerate() {
+        if track.key.is_none() {
+            paths.push(track.path.clone());
+            continue;
+        }
+        let (bytes, ext) =
+            munrel_history::audio::plain_track_bytes(track).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(scratch).map_err(|e| e.to_string())?;
+        let path = scratch.join(format!("track-{index}.{ext}"));
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+        paths.push(path);
+    }
+    if paths.is_empty() {
+        return Err(crate::tr!(
+            "Cet enregistrement n’a pas d’audio à re-transcrire"
+        ));
+    }
+    Ok(paths)
+}
+
+/// Re-transcribes entry `id` in place from `RetranscribePanel` (`"language|diarize|scribe|model id"`).
+fn retranscribe(id: String, value: String) {
+    if IMPORT_CANCEL.lock().map(|c| c.is_some()).unwrap_or(true) {
+        return toast(crate::tr!("Un import est déjà en cours."));
+    }
+    let mut parts = value.splitn(4, '|');
+    let requested_lang = parts.next().unwrap_or("auto").trim().to_owned();
+    let _diarize = parts.next() == Some("1");
+    let scribe = parts.next() == Some("1");
+    let chosen_model = parts
+        .next()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned);
+
+    work(move || {
+        let Some(db) = history::open() else {
+            return toast(crate::tr!("Historique introuvable."));
+        };
+        let record = match db.record(&id) {
+            Ok(Some(rec)) => rec,
+            Ok(None) => return toast(crate::tr!("Cette dictée n’existe plus.")),
+            Err(e) => return toast(crate::tr!("Lecture impossible : {}", e)),
+        };
+        let settings = crate::app::settings();
+        let (spec, resolved_model_id, declared_langs) = match chosen_model.as_deref() {
+            None | Some("imported") => {
+                let spec = match models::engine_spec() {
+                    Ok(spec) => spec,
+                    Err(e) => return toast(e),
+                };
+                let model_id = settings
+                    .imported_model
+                    .as_ref()
+                    .map(|m| m.name.clone())
+                    .or_else(|| settings.model_id.clone())
+                    .unwrap_or_else(|| "imported".to_owned());
+                (spec, model_id, None)
+            }
+            Some(model_id) => {
+                let Some(service) = models::service() else {
+                    return toast(crate::tr!("Service des modèles indisponible."));
+                };
+                let spec = match munrel_live::models::EngineSpec::installed(&service, model_id) {
+                    Ok(spec) => spec,
+                    Err(e) => return toast(e.to_string()),
+                };
+                let declared = models::rows()
+                    .into_iter()
+                    .find(|r| r.id == model_id)
+                    .map(|r| {
+                        r.languages
+                            .split(',')
+                            .map(|c| c.trim().to_owned())
+                            .filter(|c| !c.is_empty())
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|l| !l.is_empty());
+                (spec, model_id.to_owned(), declared)
+            }
+        };
+
+        let ui_lang = crate::i18n::resolve(&settings.ui_language);
+        let asked = munrel_models::dictation_language::negotiate(
+            declared_langs.as_deref(),
+            if requested_lang.is_empty() {
+                "auto"
+            } else {
+                &requested_lang
+            },
+            &ui_lang,
+        );
+        let language = if asked.change.is_none() {
+            asked.language
+        } else {
+            munrel_models::dictation_language::negotiate(
+                declared_langs.as_deref(),
+                &settings.language,
+                &ui_lang,
+            )
+            .language
+        };
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let Ok(mut slot) = IMPORT_CANCEL.lock() else {
+                return toast(crate::tr!("Un import est déjà en cours."));
+            };
+            if slot.is_some() {
+                return toast(crate::tr!("Un import est déjà en cours."));
+            }
+            *slot = Some(Arc::clone(&cancel));
+        }
+        let preparing = crate::tr!("Re-transcription de {}…", record.title);
+        backend::ui(move || {
+            with_window(|w| {
+                let live = w.global::<LiveCapture>();
+                live.set_import_status(preparing.into());
+                live.set_import_percent(0.0);
+            })
+        });
+
+        let scratch = ScratchDir(std::env::temp_dir().join(format!(
+            "munrel-dictate-retranscribe-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4()
+        )));
+        let decoded = plain_audio(&record, &scratch.0).and_then(|paths| {
+            let scribe_ready = scribe && backend::get().is_some_and(|b| b.scribe_ready());
+            let scribe_fallback =
+                if !language.trim().is_empty() && !language.eq_ignore_ascii_case("auto") {
+                    language.clone()
+                } else {
+                    crate::backend::scribe::fallback_language(&settings)
+                };
+            let mut config = munrel_live::FileConfig::new(dictation::engine_slot(), Some(spec));
+            config.language = language.clone();
+            config.cancel = Some(Arc::clone(&cancel));
+            config.post = munrel_live::PostProcess {
+                scribe_provider: scribe_ready
+                    .then(|| crate::backend::scribe::provider(scribe_fallback)),
+                history: None,
+                keep_every_take: true,
+                text_filter: history::dictionary(),
+                ..munrel_live::PostProcess::default()
+            };
+            munrel_live::transcribe_files(&paths, config, |event| {
+                if let Some(line) = backend::import_line(&event) {
+                    backend::ui(move || {
+                        with_window(|w| w.global::<LiveCapture>().set_import_status(line.into()))
+                    });
+                }
+            })
+            .map_err(|e| match e {
+                munrel_live::LiveError::Canceled => crate::tr!("Re-transcription annulée"),
+                other => crate::tr!("Re-transcription impossible : {}", other),
+            })
+        });
+        drop(scratch);
+        if let Ok(mut slot) = IMPORT_CANCEL.lock() {
+            *slot = None;
+        }
+        backend::ui(|| with_window(|w| w.global::<LiveCapture>().set_import_status("".into())));
+
+        let fresh = match decoded {
+            Ok(fresh) => fresh,
+            Err(message) => return toast(message),
+        };
+        let outcome = munrel_history::Retranscription {
+            raw_text: fresh.raw_text.clone().unwrap_or_else(|| fresh.text.clone()),
+            scribe_step: fresh
+                .steps
+                .iter()
+                .find(|step| step.mode_id == munrel_live::scribe::SCRIBE_STEP_MODE_ID)
+                .and_then(|step| serde_json::to_value(step).ok()),
+            language: fresh.language.clone(),
+            model: resolved_model_id,
+            speakers: None,
+        };
+        match db.apply_retranscription(&id, &outcome) {
+            Ok(_) => {
+                toast(crate::tr!("Enregistrement re-transcrit"));
+                backend::ui(move || {
+                    refresh_rail();
+                    with_window(|w| {
+                        if w.get_doc().as_str() == id.as_str() {
+                            load_record(id);
+                        }
+                    });
+                });
+            }
+            Err(e) => toast(e.to_string()),
+        }
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -930,8 +1163,61 @@ fn fix_word(
     });
 }
 
-/// Copies and exports of the version on screen.
+/// Copies, exports, and version actions of the version on screen.
 fn act(record: String, action: String, version: String) {
+    if let Some(index) = version
+        .strip_prefix("step-")
+        .and_then(|i| i.parse::<usize>().ok())
+    {
+        match action.as_str() {
+            "delete-version" => {
+                return work(move || {
+                    match history::open()
+                        .ok_or_else(|| crate::tr!("Historique introuvable."))
+                        .and_then(|db| db.delete_step(&record, index).map_err(|e| e.to_string()))
+                    {
+                        Ok(()) => {
+                            toast(crate::tr!("Version supprimée"));
+                            backend::ui(move || {
+                                refresh_rail();
+                                with_window(|w| {
+                                    if w.get_doc().as_str() == record.as_str() {
+                                        load_record(record);
+                                    }
+                                });
+                            });
+                        }
+                        Err(e) => toast(crate::tr!("Suppression impossible : {}", e)),
+                    }
+                });
+            }
+            "rerun" => {
+                return work(move || {
+                    let step = history::open()
+                        .ok_or_else(|| crate::tr!("Historique introuvable."))
+                        .and_then(|db| db.step(&record, index).map_err(|e| e.to_string()));
+                    match step {
+                        Ok(Some((mode, input)))
+                            if mode == munrel_history::SCRIBE_STEP_ID || mode == "scribe" =>
+                        {
+                            backend::ui(move || {
+                                if input.trim().is_empty() {
+                                    clean(record, "raw".to_owned());
+                                } else {
+                                    clean_source(record, input);
+                                }
+                            });
+                        }
+                        Ok(Some(_)) | Ok(None) => {
+                            toast(crate::tr!("Cette version ne peut pas être relancée."))
+                        }
+                        Err(e) => toast(e),
+                    }
+                });
+            }
+            _ => {}
+        }
+    }
     let format = match action.as_str() {
         "copy-plain" | "export-txt" => Format::Plain,
         "copy-markdown" | "export-md" => Format::Markdown,
@@ -995,49 +1281,187 @@ fn play(record: String, at: f64, rate: f64) {
     });
 }
 
-/// « Nettoyer »: the Scribe clean-up on the version on screen, kept as a
-/// new version of the dictation.
-fn clean(record: String, version: String) {
-    let Some(rec) = open_record().filter(|r| r.id == record) else {
-        return;
-    };
-    let Some(source) = rec
-        .versions
-        .iter()
-        .find(|v| v.id == version)
-        .or(rec.versions.first())
-        .map(|v| v.text.clone())
-    else {
-        return;
-    };
-    let language = crate::app::settings().language;
-    work(move || {
-        let started = std::time::Instant::now();
-        let cleaned = crate::backend::scribe::clean_text(&source, &language);
-        let took = started.elapsed().as_millis() as u64;
-        match cleaned {
-            Ok(text) => {
-                let saved = history::open()
-                    .ok_or_else(|| crate::tr!("Historique introuvable."))
-                    .and_then(|db| {
-                        db.append_applied_timed(
-                            &record,
-                            "scribe",
-                            "Scribe",
-                            &source,
-                            &text,
-                            Some(took),
-                        )
-                        .map_err(|e| e.to_string())
-                    });
-                match saved {
-                    Ok(()) => backend::ui(move || load_record(record)),
-                    Err(error) => toast(crate::tr!("Version non enregistrée : {}", error)),
-                }
-            }
-            Err(error) => toast(error),
+/// UI thread: `record` shows a run of `label` in flight (its text tinted and
+/// pulsing, a spinner line) until [`clear_applying`].
+fn set_applying(record: &str, label: &str) {
+    let text = crate::tr!("Application de « {} »…", label);
+    with_window(|w| {
+        let capture = w.global::<CaptureBackend>();
+        capture.set_applying_label(text.into());
+        capture.set_applying_record(record.into());
+    });
+}
+
+/// UI thread: the run on `record` ended (another record's run stays shown).
+fn clear_applying(record: &str) {
+    with_window(|w| {
+        let capture = w.global::<CaptureBackend>();
+        if capture.get_applying_record().as_str() == record {
+            capture.set_applying_record(SharedString::new());
         }
     });
+}
+
+fn is_applying(record: &str) -> bool {
+    let mut busy = false;
+    with_window(|w| {
+        busy = w.global::<CaptureBackend>().get_applying_record().as_str() == record;
+    });
+    busy
+}
+
+/// « Nettoyer »: the Scribe clean-up on the version on screen, kept as a
+/// new version of the dictation. Highlights/pulses the text while running,
+/// then replaces the displayed version once ready.
+fn clean(record: String, version: String) {
+    if is_applying(&record) {
+        return;
+    }
+    let cached = open_record().filter(|r| r.id == record);
+    let source = cached.as_ref().and_then(|rec| {
+        rec.versions
+            .iter()
+            .find(|v| v.id == version)
+            .or(rec.versions.first())
+            .map(|v| v.text.clone())
+    });
+    if let Some(ref text) = source
+        && text.trim().is_empty()
+    {
+        return toast(crate::tr!("Cette version est vide"));
+    }
+    let versions: Vec<(String, String)> = cached
+        .map(|rec| {
+            rec.versions
+                .into_iter()
+                .map(|v| (v.label, v.text))
+                .collect()
+        })
+        .unwrap_or_default();
+    set_applying(&record, &crate::tr!("Nettoyer avec Scribe"));
+    work(move || clean_worker(record, version, source, versions));
+}
+
+fn clean_source(record: String, source: String) {
+    if is_applying(&record) {
+        return;
+    }
+    if source.trim().is_empty() {
+        return toast(crate::tr!("Cette version est vide"));
+    }
+    let versions: Vec<(String, String)> = open_record()
+        .filter(|r| r.id == record)
+        .map(|rec| {
+            rec.versions
+                .into_iter()
+                .map(|v| (v.label, v.text))
+                .collect()
+        })
+        .unwrap_or_default();
+    set_applying(&record, &crate::tr!("Nettoyer avec Scribe"));
+    work(move || clean_worker(record, String::new(), Some(source), versions));
+}
+
+fn clean_worker(
+    record: String,
+    version: String,
+    resolved_source: Option<String>,
+    resolved_versions: Vec<(String, String)>,
+) {
+    let clear = |id: &str| {
+        let id = id.to_owned();
+        backend::ui(move || clear_applying(&id));
+    };
+    let db = match history::open() {
+        Some(db) => db,
+        None => {
+            clear(&record);
+            return toast(crate::tr!("Historique introuvable."));
+        }
+    };
+    let (source, versions) = match resolved_source {
+        Some(source) if !resolved_versions.is_empty() => (source, resolved_versions),
+        other => match db.record(&record) {
+            Ok(Some(rec)) => {
+                let text = other.unwrap_or_else(|| {
+                    rec.versions
+                        .iter()
+                        .find(|v| v.id == version)
+                        .or(rec.versions.first())
+                        .map(|v| v.text.clone())
+                        .unwrap_or_default()
+                });
+                let vers = rec
+                    .versions
+                    .into_iter()
+                    .map(|v| (v.label, v.text))
+                    .collect();
+                (text, vers)
+            }
+            Ok(None) => {
+                clear(&record);
+                return toast(crate::tr!("Cette dictée n’existe plus."));
+            }
+            Err(e) => {
+                clear(&record);
+                return toast(crate::tr!("Lecture impossible : {}", e));
+            }
+        },
+    };
+    if source.trim().is_empty() {
+        clear(&record);
+        return toast(crate::tr!("Cette version est vide"));
+    }
+    let record_lang = db.raw_entry(&record).ok().flatten().and_then(|(entry, _)| {
+        entry
+            .get("language")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.eq_ignore_ascii_case("auto"))
+            .map(str::to_owned)
+    });
+    let language = record_lang
+        .unwrap_or_else(|| crate::backend::scribe::fallback_language(&crate::app::settings()));
+    let started = std::time::Instant::now();
+    let cleaned = crate::backend::scribe::clean_text(&source, &language);
+    let took = started.elapsed().as_millis() as u64;
+    clear(&record);
+    let text = match cleaned {
+        Ok(text) => text,
+        Err(error) => return toast(error),
+    };
+    if text.trim() == source.trim() {
+        return toast(crate::tr!(
+            "Scribe n’a pas pu nettoyer cette version sans risque : le texte reste tel quel"
+        ));
+    }
+    if let Some((label, _)) = versions.iter().find(|(_, t)| t.trim() == text.trim()) {
+        return toast(crate::tr!(
+            "Ce nettoyage existe déjà : version « {} »",
+            label
+        ));
+    }
+    match db.append_applied_timed(
+        &record,
+        munrel_history::SCRIBE_STEP_ID,
+        "Scribe",
+        &source,
+        &text,
+        Some(took),
+    ) {
+        Ok(()) => {
+            toast(crate::tr!("Nouvelle version ajoutée"));
+            backend::ui(move || {
+                refresh_rail();
+                with_window(|w| {
+                    if w.get_doc().as_str() == record.as_str() {
+                        load_record(record);
+                    }
+                });
+            });
+        }
+        Err(error) => toast(crate::tr!("Version non enregistrée : {}", error)),
+    }
 }
 
 // ---------------------------------------------------------------- import
@@ -1107,8 +1531,9 @@ fn run_import(paths: &[PathBuf], cancel: Arc<AtomicBool>) -> Result<munrel_live:
     config.language = settings.language.clone();
     config.cancel = Some(cancel);
     config.post = munrel_live::PostProcess {
-        scribe_provider: scribe
-            .then(|| crate::backend::scribe::provider(settings.language.clone())),
+        scribe_provider: scribe.then(|| {
+            crate::backend::scribe::provider(crate::backend::scribe::fallback_language(&settings))
+        }),
         history: history::target().map(|mut target| {
             target.mode = "Import".into();
             target.mode_name = "Import".into();

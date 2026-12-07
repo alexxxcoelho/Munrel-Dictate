@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Select molecule: label + FieldBox showing the current option; its list is the animated
+// Picker panel (molecules/picker.slint) unfolding out of the box, drawn in-window.
+// Rule: stateless about data; owns only current-index and reports changed-index(i).
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { FieldBox, FieldContent } from "../atoms/field-box.slint";
+import { FieldColumn } from "../atoms/field-column.slint";
+import { Icon } from "../atoms/icon.slint";
+import { Body } from "../atoms/text.slint";
+import { Pressable } from "../atoms/pressable.slint";
+import { PickerAnchor, PickerOption } from "picker.slint";
+
+export component Select inherits FieldColumn {
+    // `label` comes from FieldColumn.
+    in property <[string]> options;
+    in property <bool> enabled: true;
+    in-out property <int> current-index;
+    // Panel variant (full-width Select in a right panel): 32px, 12px value,
+    // borderless bg-tertiary box. Defaults keep the 28px control.
+    in property <length> field-height: Theme.control-height;
+    in property <length> text-size: Theme.font-body;
+    in property <bool> soft: false;
+    // Optional Picker extras: parallel icons / descriptions / badges, or rich items
+    // (then `options` may stay empty), a search field, the hovered option's footer.
+    in property <[PickerOption]> items;
+    in property <[string]> icons;
+    in property <[string]> descriptions;
+    in property <[string]> badges;
+    // Group of each option (parallel), headers in the list.
+    in property <[string]> groups;
+    in property <bool> searchable;
+    in property <bool> details: root.descriptions.length > 0;
+    callback changed-index(int);
+
+    property <string> shown: root.items.length > 0
+        ? (root.current-index >= 0 && root.current-index < root.items.length ? root.items[root.current-index].label : "")
+        : (root.current-index >= 0 && root.current-index < root.options.length ? root.options[root.current-index] : "");
+
+    box := FieldBox {
+        focused: anchor.is-open;
+        enabled: root.enabled;
+        height: root.field-height;
+        borderless: root.soft;
+        background: root.soft ? Theme.bg-tertiary : Theme.bg-control;
+        accessible-role: AccessibleRole.combobox;
+        accessible-label: root.label;
+        accessible-value: root.shown;
+        accessible-enabled: root.enabled;
+
+        Pressable {
+            enabled: root.enabled;
+            activated => { anchor.show(); }
+        }
+        // Hidden while the picker panel lies over the box.
+        Rectangle {
+            opacity: anchor.covering ? 0 : 1;
+            FieldContent {
+                Body {
+                    horizontal-stretch: 1;
+                    text: root.shown;
+                    font-size: root.text-size;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Icon {
+                    d: Icons.chevron;
+                    color: Theme.text-tertiary;
+                }
+            }
+        }
+        anchor := PickerAnchor {
+            x: 0px;
+            y: 0px;
+            width: box.width;
+            height: box.height;
+            items: root.items;
+            options: root.options;
+            icons: root.icons;
+            descriptions: root.descriptions;
+            badges: root.badges;
+            groups: root.groups;
+            searchable: root.searchable;
+            details: root.details;
+            current-index: root.current-index;
+            label-x: Theme.space-m;
+            trigger-radius: Theme.radius-control;
+            picked-index(i) => {
+                root.current-index = i;
+                root.changed-index(i);
+            }
+        }
+    }
+}

@@ -321,3 +321,45 @@ msgstr "No hay ninguna ventana donde abrir el selector de archivos."
 
 msgid "Le sélecteur de fichiers n'a pas pu s'ouvrir."
 msgstr "No se pudo abrir el selector de archivos."
+
+msgid "Nettoyer avec Scribe"
+msgstr "Limpiar con Scribe"
+
+msgid "Application de « {} »…"
+msgstr "Aplicando «{}»…"
+
+msgid "Ce nettoyage existe déjà : version « {} »"
+msgstr "Esta limpieza ya existe: versión « {} »"
+
+msgid "Cet enregistrement n’a pas d’audio à re-transcrire"
+msgstr "Esta grabación no tiene audio para retranscribir"
+
+msgid "Cette version est vide"
+msgstr "Esta versión está vacía"
+
+msgid "Cette version ne peut pas être relancée."
+msgstr "Esta versión no se puede volver a ejecutar."
+
+msgid "Enregistrement re-transcrit"
+msgstr "Grabación retranscrita"
+
+msgid "Nouvelle version ajoutée"
+msgstr "Nueva versión añadida"
+
+msgid "Re-transcription annulée"
+msgstr "Retranscripción cancelada"
+
+msgid "Re-transcription de {}…"
+msgstr "Retranscribiendo {}…"
+
+msgid "Re-transcription impossible : {}"
+msgstr "No se pudo retranscribir: {}"
+
+msgid "Scribe n’a pas pu nettoyer cette version sans risque : le texte reste tel quel"
+msgstr "Scribe no pudo limpiar esta versión sin riesgo: el texto se queda igual"
+
+msgid "Service des modèles indisponible."
+msgstr "Servicio de modelos no disponible."
+
+msgid "Version supprimée"
+msgstr "Versión eliminada"

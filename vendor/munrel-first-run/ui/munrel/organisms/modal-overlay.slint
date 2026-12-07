@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Modal overlay: the kit `Modal` drawn INSIDE the window, never as a PopupWindow
+// (a no-auto-close PopupWindow swallowed every click and key of the window).
+// ModalScrim = full-window scrim that eats every click/scroll + the centred (or
+// anchored) panel + Esc (close) / Enter (submit). ModalHeader (14/600 title,
+// 12px description, 24px ✕), ModalContent (px-l pb-l body), ModalFooter (actions,
+// right-aligned) and ModalDialog (scrim + header + body) compose it.
+// Rule: mount with `if`, as the LAST child of the window, so it sits on top.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Body, Small } from "../atoms/text.slint";
+import { IconButton } from "../atoms/icon-button.slint";
+import { DialogSurface } from "../atoms/surface.slint";
+
+export component ModalScrim inherits Rectangle {
+    // Panel width (kit max-w-lg = 512); never wider than the window minus 16px gutters.
+    in property <length> panel-width: 512px;
+    // 0 = the panel takes its content height.
+    in property <length> panel-height: 0px;
+    // false: transparent catcher (an anchored popover such as Re-transcrire).
+    in property <bool> dim: true;
+    // false for confirmations and wizards (kit closeOnBackdrop={false}).
+    in property <bool> close-on-scrim: true;
+    // false when a field inside takes the focus itself (autoFocus input).
+    in property <bool> focus-on-open: true;
+    // "center" | "anchor" (panel top-left at anchor-x / anchor-y).
+    in property <string> placement: "center";
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <brush> panel-background: Theme.bg-surface;
+    in property <length> panel-radius: Theme.radius-dialog;
+    callback close();
+    callback submit();
+
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    property <length> w: min(root.panel-width, root.width - 2 * Theme.space-l);
+    property <length> content-h: root.panel-height > 0 ? root.panel-height : body.preferred-height;
+    property <length> h: min(root.content-h, root.height - 2 * Theme.space-l);
+
+    background: root.dim ? Theme.scrim : transparent;
+    init => {
+        if (root.focus-on-open) {
+            keys.focus();
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.submit();
+                return accept;
+            }
+            return reject;
+        }
+
+        // Swallows every click and wheel outside the panel: nothing below is reachable.
+        TouchArea {
+            mouse-cursor: default;
+            clicked => {
+                if (root.close-on-scrim) {
+                    root.close();
+                }
+            }
+            scroll-event(e) => { return accept; }
+        }
+
+        DialogSurface {
+            x: root.placement == "anchor" ? root.anchor-x : (root.width - root.w) / 2;
+            y: root.placement == "anchor" ? root.anchor-y : (root.height - root.h) / 2;
+            width: root.w;
+            height: root.h;
+            border-radius: root.panel-radius;
+            border-color: Theme.border;
+            background: root.panel-background;
+            accessible-role: AccessibleRole.groupbox;
+
+            // Clicks on the panel's empty areas stop here (kit stopPropagation).
+            TouchArea {
+                mouse-cursor: default;
+                scroll-event(e) => { return accept; }
+            }
+            body := VerticalLayout {
+                @children
+            }
+        }
+    }
+}
+
+// Header row of a modal: title (14/600 by default) + description, extra
+// header content (@children, e.g. step pills) and the 24px ✕ on the right.
+export component ModalHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> closable: true;
+    in property <length> title-size: Theme.font-body;
+    in property <length> description-size: Theme.font-small;
+    in property <color> description-color: Theme.text-secondary;
+    in property <int> description-weight: 400;
+    callback close();
+
+    padding: Theme.space-l;
+    spacing: Theme.space-m;
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        spacing: Theme.space-xs;
+        Body {
+            text: root.title;
+            font-size: root.title-size;
+            font-weight: 600;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+        if root.description != "" : Small {
+            text: root.description;
+            color: root.description-color;
+            font-size: root.description-size;
+            font-weight: root.description-weight;
+            vertical-alignment: top;
+            wrap: word-wrap;
+        }
+    }
+    @children
+    if root.closable : VerticalLayout {
+        alignment: start;
+        IconButton {
+            icon: Icons.close;
+            label: @tr("Close");
+            size: 24px;
+            icon-size: 16px;
+            clicked => { root.close(); }
+        }
+    }
+}
+
+// Body of a modal (kit `px-l pb-l`): an empty one still leaves its 16px.
+export component ModalContent inherits VerticalLayout {
+    padding-left: Theme.space-l;
+    padding-right: Theme.space-l;
+    padding-bottom: Theme.space-l;
+    spacing: Theme.space-m;
+}
+
+// Footer of a modal (kit `px-l pb-l gap-s`, right-aligned). A stretching first
+// child (hint, privacy line) pushes the buttons to the right.
+export component ModalFooter inherits HorizontalLayout {
+    padding-left: Theme.space-l;
+    padding-right: Theme.space-l;
+    padding-bottom: Theme.space-l;
+    spacing: Theme.space-s;
+    alignment: end;
+}
+
+// The common modal: scrim + header + body/footer (@children). A composition,
+// not a subclass, so its children land in the panel's column.
+export component ModalDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> closable: true;
+    in property <length> panel-width: 512px;
+    in property <length> panel-height: 0px;
+    in property <bool> close-on-scrim: true;
+    in property <bool> focus-on-open: true;
+    callback close();
+    callback submit();
+
+    public function focus-keys() {
+        scrim.focus-keys();
+    }
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.title;
+
+    scrim := ModalScrim {
+        panel-width: root.panel-width;
+        panel-height: root.panel-height;
+        close-on-scrim: root.close-on-scrim;
+        focus-on-open: root.focus-on-open;
+        close => { root.close(); }
+        submit => { root.submit(); }
+
+        ModalHeader {
+            title: root.title;
+            description: root.description;
+            closable: root.closable;
+            close => { root.close(); }
+        }
+        @children
+    }
+}

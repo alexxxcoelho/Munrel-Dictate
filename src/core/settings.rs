@@ -103,8 +103,8 @@ pub struct Settings {
     pub last_spoken_language: Option<String>,
     /// « Nettoyage Scribe »: the local Scribe pass on every finished
     /// dictation, with the one fixed control line
-    /// (`munrel_scribe_runtime::DICTATION_CONTROL`). Off until a Scribe
-    /// runtime and model are installed (the take ignores it otherwise).
+    /// (`munrel_scribe_runtime::DICTATION_CONTROL`). Enabled by default; takes
+    /// ignore it safely until a Scribe runtime and model are installed.
     /// Settings written by earlier versions may still carry a `preset` key:
     /// it is ignored.
     pub scribe_enabled: bool,
@@ -194,7 +194,7 @@ impl Default for Settings {
             activation_mode: "toggle".to_owned(),
             language: "auto".to_owned(),
             last_spoken_language: None,
-            scribe_enabled: false,
+            scribe_enabled: true,
             auto_copy: true,
             auto_paste: true,
             hide_while_dictating: true,
@@ -525,8 +525,8 @@ mod tests {
     fn defaults_are_the_offline_ones() {
         let settings = Settings::default();
         assert!(
-            !settings.scribe_enabled,
-            "Scribe waits for its runtime and model"
+            settings.scribe_enabled,
+            "Scribe cleans takes once its runtime and a model are installed"
         );
         assert!(!settings.mute_other_apps);
         assert!(settings.auto_paste && settings.auto_copy);

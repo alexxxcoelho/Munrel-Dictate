@@ -135,8 +135,8 @@ export global LiveCapture {
 // user's recordings (the page waits for it before showing a record).
 export global CaptureBackend {
     in-out property <bool> real;
-    // The dictation app (no Work, no Workspace, no presets): hides « Envoyer
-    // vers Work », « Enregistrer dans le Workspace… » and « Appliquer ».
+    // Standalone dictation app: hides « Envoyer vers Work », « Demander à Munrel »,
+    // Smart Decisions suggestions, and « Appliquer » when `run-options` is empty.
     in-out property <bool> standalone;
     // The record on screen (Rust sets it once its detail is loaded).
     in-out property <CaptureRecord> record;

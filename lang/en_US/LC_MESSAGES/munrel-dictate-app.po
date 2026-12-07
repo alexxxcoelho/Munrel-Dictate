@@ -1299,3 +1299,42 @@ msgstr "No window to open the file picker in."
 
 msgid "Le sélecteur de fichiers n'a pas pu s'ouvrir."
 msgstr "The file picker could not open."
+
+msgid "Application de « {} »…"
+msgstr "Applying “{}”…"
+
+msgid "Ce nettoyage existe déjà : version « {} »"
+msgstr "This clean-up already exists: version “{}”"
+
+msgid "Cet enregistrement n’a pas d’audio à re-transcrire"
+msgstr "This recording has no audio to re-transcribe"
+
+msgid "Cette version est vide"
+msgstr "This version is empty"
+
+msgid "Cette version ne peut pas être relancée."
+msgstr "This version cannot be rerun."
+
+msgid "Enregistrement re-transcrit"
+msgstr "Recording re-transcribed"
+
+msgid "Nouvelle version ajoutée"
+msgstr "New version added"
+
+msgid "Re-transcription annulée"
+msgstr "Re-transcription canceled"
+
+msgid "Re-transcription de {}…"
+msgstr "Re-transcribing {}…"
+
+msgid "Re-transcription impossible : {}"
+msgstr "Re-transcription failed: {}"
+
+msgid "Scribe n’a pas pu nettoyer cette version sans risque : le texte reste tel quel"
+msgstr "Scribe could not clean this version safely: the text stays as it is"
+
+msgid "Service des modèles indisponible."
+msgstr "Model service unavailable."
+
+msgid "Version supprimée"
+msgstr "Version deleted"
