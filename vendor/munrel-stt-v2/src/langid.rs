@@ -85,6 +85,7 @@ mod runtime {
                     backend,
                     device,
                     no_mmap: true,
+                    ..ModelOptions::default()
                 },
             )
             .map_err(|error| TranscribeCppError::Runtime(error.to_string()))?;

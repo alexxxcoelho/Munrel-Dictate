@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
-// One row of a model table (React ModelTableSection): name, languages, size, then the
-// action column (download, progress, retry or delete). Every column has the same
-// width: a SettingsTable with fractions [0.312, 0.312, 0.313] and the default 0.063
-// rest; with `metrics`, Vitesse and Précision sit before the size: five × 0.187.
+// One row of a model table: name, languages, optional Speed and Accuracy meters,
+// size, then the action column (download, progress, retry or delete). Column
+// widths come from `ModelTableColumns` so the `SettingsTable` header and body
+// rows stay aligned (remainder 0.063 = action).
 import { Theme } from "../munrel/tokens/theme.slint";
 import { Icons } from "../munrel/tokens/icons.slint";
 import { RowLabel, Small, Caption } from "../munrel/atoms/text.slint";
 import { SpeechModelRow } from "models-data.slint";
 import { SettingsIconActionB } from "settings-kit-b.slint";
 import { SettingsTableRow } from "settings-kit.slint";
+
+// Column shares of the inner width (sum = 0.937; the remaining 0.063 is the
+// action column). The model name takes the spare space left by the narrow
+// meter and size columns so full names stay readable.
+export global ModelTableColumns {
+    // Model · Language · Speed · Accuracy · Size
+    out property <[float]> with-metrics: [0.342, 0.18, 0.145, 0.145, 0.125];
+    // Model · Language · Size
+    out property <[float]> compact: [0.467, 0.30, 0.17];
+}
 
 // A leaderboard meter at the start of its cell (the picker's 5 bars, no
 // label), « — » when unrated: lined up under its header like the texts.
@@ -43,8 +53,11 @@ export component SettingsModelRow inherits SettingsTableRow {
     in property <SpeechModelRow> model-row;
     // The speech-model table: the Vitesse and Précision meters.
     in property <bool> metrics;
-    // Every column the same width (the table header uses the same split).
-    property <float> column: root.metrics ? 0.187 : 0.312;
+    property <float> name-share: root.metrics ? ModelTableColumns.with-metrics[0] : ModelTableColumns.compact[0];
+    property <float> language-share: root.metrics ? ModelTableColumns.with-metrics[1] : ModelTableColumns.compact[1];
+    property <float> speed-share: ModelTableColumns.with-metrics[2];
+    property <float> accuracy-share: ModelTableColumns.with-metrics[3];
+    property <float> size-share: root.metrics ? ModelTableColumns.with-metrics[4] : ModelTableColumns.compact[2];
     callback download();
     callback remove();
     // Same geometry as the SettingsTable header: cells meet without gaps.
@@ -55,7 +68,7 @@ export component SettingsModelRow inherits SettingsTableRow {
     Rectangle {
         min-width: 0px;
         preferred-width: 0px;
-        horizontal-stretch: root.column;
+        horizontal-stretch: root.name-share;
         RowLabel {
             x: 0px;
             width: parent.width - Theme.space-s;
@@ -70,7 +83,7 @@ export component SettingsModelRow inherits SettingsTableRow {
     Rectangle {
         min-width: 0px;
         preferred-width: 0px;
-        horizontal-stretch: root.column;
+        horizontal-stretch: root.language-share;
         Small {
             x: 0px;
             width: parent.width - Theme.space-s;
@@ -85,19 +98,19 @@ export component SettingsModelRow inherits SettingsTableRow {
     if root.metrics : Rectangle {
         min-width: 0px;
         preferred-width: 0px;
-        horizontal-stretch: root.column;
+        horizontal-stretch: root.speed-share;
         ModelMeter { value: root.model-row.speed; }
     }
     if root.metrics : Rectangle {
         min-width: 0px;
         preferred-width: 0px;
-        horizontal-stretch: root.column;
+        horizontal-stretch: root.accuracy-share;
         ModelMeter { value: root.model-row.accuracy; }
     }
     Rectangle {
         min-width: 0px;
         preferred-width: 0px;
-        horizontal-stretch: root.column;
+        horizontal-stretch: root.size-share;
         Small {
             x: 0px;
             width: parent.width;

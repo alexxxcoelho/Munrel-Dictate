@@ -38,7 +38,7 @@ use transcribe_cpp::{
 use crate::{
     normalize_cohere_language, spread_untimed_words, BatchTranscoder, BatchTranscoderSpec,
     DecodeWindow, SampleIndex, TimedWord, TranscoderDescriptor, TranscoderSpec, COHERE_TRANSCRIBE,
-    SAMPLE_RATE_HZ, TRANSCRIBE_CPP_CANARY_QWEN, TRANSCRIBE_CPP_GRANITE5_CTC,
+    COHERE_TRANSCRIBE_V2, SAMPLE_RATE_HZ, TRANSCRIBE_CPP_CANARY_QWEN, TRANSCRIBE_CPP_GRANITE5_CTC,
     TRANSCRIBE_CPP_GRANITE_SPEECH, TRANSCRIBE_CPP_MOONSHINE, TRANSCRIBE_CPP_PARAKEET_TDT,
     TRANSCRIBE_CPP_QWEN3_ASR, TRANSCRIBE_CPP_VOXTRAL_MINI, TRANSCRIBE_CPP_WHISPER_LARGE_V3_TURBO,
 };
@@ -55,6 +55,11 @@ pub const COHERE_DEFAULT_LANGUAGE: &str = "fr";
 /// a plain transcribe.cpp arch like the others, with ONE special rule: it
 /// cannot detect a language, so every run needs a concrete one.
 pub const ARCH_COHERE: &str = "cohere_asr";
+/// Cohere Transcribe 2 (`arch/cohere_v2/model.cpp`: `.name = "cohere_v2"`).
+/// Supports native automatic language detection (`language = None`) and 10 ms
+/// word timestamps; explicit language hints must be one of the 14 supported
+/// primary ISO-639-1 codes.
+pub const ARCH_COHERE_V2: &str = "cohere_v2";
 const ARCH_PARAKEET: &str = "parakeet";
 const ARCH_GRANITE_SPEECH: &str = "granite_speech";
 const ARCH_VOXTRAL: &str = "voxtral";
@@ -297,6 +302,23 @@ impl TranscribeCppRuntime {
                 })?,
                 None => COHERE_DEFAULT_LANGUAGE.to_owned(),
             });
+        } else if arch == ARCH_COHERE_V2 {
+            let requested = config
+                .language
+                .as_deref()
+                .map(str::trim)
+                .filter(|language| !language.is_empty() && !language.eq_ignore_ascii_case("auto"));
+            config.language = match requested {
+                Some(language) => {
+                    Some(normalize_cohere_language(language).map_err(|rejected| {
+                        TranscribeCppError::UnsupportedLanguage {
+                            arch: arch.clone(),
+                            language: rejected,
+                        }
+                    })?)
+                }
+                None => None,
+            };
         }
 
         let accepts_whisper_run_ext = arch == ARCH_WHISPER;
@@ -510,6 +532,19 @@ impl TranscribeCppRuntime {
                     language: rejected,
                 });
         }
+        if self.arch == ARCH_COHERE_V2 {
+            return match run_language(configured) {
+                None => Ok(None),
+                Some(language) => {
+                    normalize_cohere_language(&language)
+                        .map(Some)
+                        .map_err(|rejected| TranscribeCppError::UnsupportedLanguage {
+                            arch: self.arch.clone(),
+                            language: rejected,
+                        })
+                }
+            };
+        }
         Ok(if self.arch == ARCH_PARAKEET {
             run_language_exact(configured)
         } else {
@@ -560,6 +595,7 @@ pub fn model_options(backend: Backend, device: Option<Device>) -> ModelOptions {
         backend,
         device,
         no_mmap: true,
+        ..ModelOptions::default()
     }
 }
 
@@ -594,6 +630,7 @@ fn descriptor_for_model(
     match arch {
         ARCH_WHISPER => Some(&TRANSCRIBE_CPP_WHISPER_LARGE_V3_TURBO),
         ARCH_COHERE => Some(&COHERE_TRANSCRIBE),
+        ARCH_COHERE_V2 => Some(&COHERE_TRANSCRIBE_V2),
         // A streaming parakeet belongs to TranscribeCppStreamingTranscoder;
         // returning None here makes the batch runtime refuse it typed rather
         // than decode it under a contract written for the offline model.
@@ -797,6 +834,14 @@ mod tests {
         assert_eq!(
             descriptor_for_model(ARCH_COHERE, &caps_with(false)).map(|d| d.id),
             Some(COHERE_TRANSCRIBE.id)
+        );
+    }
+
+    #[test]
+    fn cohere_v2_routes_to_its_own_descriptor() {
+        assert_eq!(
+            descriptor_for_model(ARCH_COHERE_V2, &caps_with(false)).map(|d| d.id),
+            Some(COHERE_TRANSCRIBE_V2.id)
         );
     }
 }

@@ -13,7 +13,7 @@ import { Icons } from "../munrel/tokens/icons.slint";
 import { Small } from "../munrel/atoms/text.slint";
 import { Progress } from "../munrel/atoms/progress.slint";
 import { ModelsData } from "models-data.slint";
-import { SettingsModelRow } from "settings-model-row.slint";
+import { SettingsModelRow, ModelTableColumns } from "settings-model-row.slint";
 import { SettingsStore } from "settings-store.slint";
 import {
     SettingsPage, SettingsSection, SettingsRow, SettingsValueSelect, SettingsButton,
@@ -123,7 +123,7 @@ export component SettingsDictationSection inherits SettingsPage {
     SettingsTable {
         title: @tr("Modèles vocaux");
         columns: [@tr("Modèle"), @tr("Langue"), @tr("Vitesse"), @tr("Précision"), @tr("Taille")];
-        fractions: [0.187, 0.187, 0.187, 0.187, 0.187];
+        fractions: ModelTableColumns.with-metrics;
         last-right: false;
         empty-text: ModelsData.rows.length == 0 ? @tr("Aucun modèle disponible") : "";
         // Every catalogue model, installed first (sorted by Rust); action: download,

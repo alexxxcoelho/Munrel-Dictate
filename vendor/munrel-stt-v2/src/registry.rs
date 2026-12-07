@@ -411,6 +411,40 @@ pub const COHERE_TRANSCRIBE: TranscoderDescriptor = TranscoderDescriptor {
     silence_gate_required: true,
 };
 
+/// Cohere Transcribe 2 (2B and 450M Nano) in transcribe.cpp's GGUF container.
+///
+/// Unlike v1 (`cohere_asr`), Cohere Transcribe 2 supports native automatic
+/// language detection and 10 ms word timestamps from its CTC + word-boundary
+/// heads. Decoded in 30-second silence-gated chunks (within its 35 s trained
+/// clip length) so long recordings cut at pauses and silent chunks are
+/// withheld.
+pub const COHERE_TRANSCRIBE_V2: TranscoderDescriptor = TranscoderDescriptor {
+    id: "cohere.transcribe-2.0",
+    display_name: "Cohere Transcribe 2",
+    source: ModelSource::HuggingFace {
+        repository: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+        artifact: Some("cohere-transcribe-2.0-nano-Q8_0.gguf"),
+        revision: "main",
+    },
+    format: ModelFormat::Gguf,
+    runtime: RuntimeKind::TranscribeCpp,
+    sample_rate_hz: SAMPLE_RATE_HZ,
+    execution: ExecutionProfile::IncrementalBatch(WindowConfig {
+        max_window_samples: 30 * SAMPLE_RATE_HZ as u64,
+        preview_step_samples: SAMPLE_RATE_HZ as u64 / 2,
+        left_context_samples: 3 * SAMPLE_RATE_HZ as u64,
+        right_guard_samples: 2 * SAMPLE_RATE_HZ as u64,
+    }),
+    capabilities: ModelCapabilities {
+        multilingual: true,
+        word_timestamps: true,
+        token_confidence: false,
+        end_of_utterance: false,
+    },
+    max_decode_samples: Some(30 * SAMPLE_RATE_HZ as SampleIndex),
+    silence_gate_required: true,
+};
+
 /// Shared shape of the transcribe.cpp attention-decoder families (Granite,
 /// Voxtral, Qwen3-ASR, Canary-Qwen). transcribe.h groups them with Cohere as
 /// the "hard context cap, LLM-style decoder" class: they must emit something
@@ -598,12 +632,13 @@ pub const TRANSCRIBE_CPP_MOONSHINE_STREAMING: TranscoderDescriptor = TranscoderD
     silence_gate_required: false,
 };
 
-const BUILT_INS: [TranscoderDescriptor; 15] = [
+const BUILT_INS: [TranscoderDescriptor; 16] = [
     WHISPER_LARGE_V3_TURBO,
     TRANSCRIBE_CPP_WHISPER_LARGE_V3_TURBO,
     PARAKEET_TDT_0_6B_V3,
     NEMOTRON_3_5_STREAMING,
     COHERE_TRANSCRIBE,
+    COHERE_TRANSCRIBE_V2,
     TRANSCRIBE_CPP_GRANITE_SPEECH,
     TRANSCRIBE_CPP_VOXTRAL_MINI,
     TRANSCRIBE_CPP_QWEN3_ASR,

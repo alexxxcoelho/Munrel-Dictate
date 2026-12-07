@@ -50,7 +50,7 @@ munrel-paths = { path = "../munrel-paths" }
 hound = "3.5.1"
 munrel-ort-env = { path = "../munrel-ort-env", optional = true }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "api-28", "download-binaries", "copy-dylibs", "tls-native"], optional = true }
-transcribe-cpp = { version = "=0.5.2", default-features = false, optional = true }
+transcribe-cpp = { version = "=0.6.0", default-features = false, optional = true }
 
 [[bin]]
 name = "stt-v2-demo"

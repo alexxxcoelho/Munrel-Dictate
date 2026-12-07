@@ -13,7 +13,7 @@ import {
     SettingsSection, SettingsRow, SettingsStatus, SettingsButton, SettingsTable, SettingsLook,
 } from "settings-kit.slint";
 import { ScribeData } from "scribe-data.slint";
-import { SettingsModelRow } from "settings-model-row.slint";
+import { SettingsModelRow, ModelTableColumns } from "settings-model-row.slint";
 
 // « Nettoyage Scribe »: runtime state + Réessayer when it is down + the switch on
 // echo.scribe_enabled.
@@ -68,7 +68,7 @@ export component ScribeCleanupSections inherits VerticalLayout {
     SettingsTable {
         title: @tr("Langues de nettoyage");
         columns: [@tr("Modèle"), @tr("Langue"), @tr("Taille")];
-        fractions: [0.312, 0.312, 0.312];
+        fractions: ModelTableColumns.compact;
         last-right: false;
         empty-text: ScribeData.rows.length > 0 ? ""
             : ScribeData.phase == "checking" ? @tr("Vérification…") : @tr("Aucune langue disponible pour le moment");

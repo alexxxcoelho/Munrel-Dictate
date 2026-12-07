@@ -30,7 +30,7 @@ use crate::roots::{ModelRoots, Platform};
 
 /// Gateway families that serve speech-recognition models. Both spellings of
 /// the Cohere aliases are listed because the catalog carries both.
-const STT_FAMILIES: [&str; 17] = [
+const STT_FAMILIES: [&str; 20] = [
     "WhisperCPP",
     "SherpaONNX",
     "Parakeet",
@@ -41,6 +41,9 @@ const STT_FAMILIES: [&str; 17] = [
     "cohere",
     "CohereTranscribe",
     "cohere-transcribe",
+    "CohereV2",
+    "cohere_v2",
+    "cohere-v2",
     "Granite",
     "Voxtral",
     "VoxtralRealtime",

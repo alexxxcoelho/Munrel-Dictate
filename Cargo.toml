@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.2.6"
+version = "0.2.8"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
@@ -77,7 +77,7 @@ munrel-tray = { path = "vendor/munrel-tray" }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 # Static Metal backend for iOS (matches munrel-stt-v2's `transcribe-cpp-metal-static`).
-transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal"] }
 # App Group container lookup (`group.ch.munrel.dictate`) and OAuth browser launch.
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSString", "NSURL"] }
@@ -85,7 +85,7 @@ objc2-ui-kit = { version = "0.3", features = ["UIApplication"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "=1.19.1", features = ["backend-android-activity-06", "renderer-femtovg"] }
-transcribe-cpp = { version = "=0.5.2", default-features = false }
+transcribe-cpp = { version = "=0.6.0", default-features = false }
 jni-sys = "0.4"
 
 # macOS: the onboarding opens as a splash screen (no title, no traffic lights)
@@ -102,11 +102,11 @@ objc2-foundation = "0.3"
 # scripts of crates that depend on `transcribe-cpp` themselves: build.rs copies
 # them next to the binary, and the packaging puts them in Contents/Frameworks.
 # Same pin and features as the engine (munrel-live), so nothing is built twice.
-transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal", "shared"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal", "shared"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Same reason as on macOS; same features as the engine (Vulkan backend).
-transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["vulkan"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["vulkan"] }
 
 [dev-dependencies]
 tempfile = "3"
@@ -156,7 +156,7 @@ uuid = { version = "1.0", features = ["v4", "serde"] }
 [patch.crates-io]
 # Patched third-party crates (vendor/patches/README.md says why).
 rdev = { path = "vendor/patches/rdev" }
-transcribe-cpp-sys = { path = "vendor/patches/transcribe-cpp-sys-0.5.2" }
+transcribe-cpp-sys = { path = "vendor/patches/transcribe-cpp-sys-0.6.0" }
 i-slint-compiler = { path = "vendor/patches/i-slint-compiler-1.19.1" }
 i-slint-core = { path = "vendor/patches/i-slint-core-1.19.1" }
 accesskit_macos = { path = "vendor/patches/accesskit_macos-0.27.2" }

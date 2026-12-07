@@ -44,7 +44,7 @@ arboard = "3.4"
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "transcribe-cpp-metal"] }
 # Not called directly; kept to pin transcribe.cpp and its link features
 # (metal, shared) for the stt-v2 engine. Same pin as stt-v2.
-transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal", "shared"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal", "shared"] }
 core-graphics = "0.25"
 # Hand the focus back to the target app before an auto-paste (delivery.rs).
 objc2 = "0.6"
@@ -55,18 +55,18 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere-gguf-vulkan", "whisper-gguf-vulkan"] }
-transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["vulkan"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["vulkan"] }
 enigo = "0.6"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "transcribe-cpp-metal-static"] }
-transcribe-cpp = { version = "=0.5.2", default-features = false, features = ["metal"] }
+transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["metal"] }
 objc2-ui-kit = { version = "0.3", features = ["UIPasteboard"] }
 objc2-foundation = { version = "0.3", features = ["NSString"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "transcribe-cpp-cpu"] }
-transcribe-cpp = { version = "=0.5.2", default-features = false }
+transcribe-cpp = { version = "=0.6.0", default-features = false }
 
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
 munrel-stt-v2 = { path = "../munrel-stt-v2", default-features = false, features = ["cohere", "silero"] }

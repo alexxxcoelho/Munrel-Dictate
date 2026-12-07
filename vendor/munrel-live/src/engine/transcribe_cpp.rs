@@ -255,6 +255,7 @@ fn engine_label(arch: &str) -> &'static str {
         "qwen3_asr" => "Qwen3-ASR",
         "canary_qwen" => "Canary-Qwen",
         munrel_stt_v2::ARCH_COHERE => "Cohere",
+        munrel_stt_v2::ARCH_COHERE_V2 => "Cohere 2",
         other => {
             tracing::debug!(arch = other, "unlabelled transcribe.cpp architecture");
             "TranscribeCpp"
@@ -320,6 +321,7 @@ mod tests {
         assert_eq!(engine_label("qwen3_asr"), "Qwen3-ASR");
         assert_eq!(engine_label("canary_qwen"), "Canary-Qwen");
         assert_eq!(engine_label("cohere_asr"), "Cohere");
+        assert_eq!(engine_label("cohere_v2"), "Cohere 2");
     }
 
     #[test]

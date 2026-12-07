@@ -71,7 +71,7 @@ pub use registry::{
     ModelFormat, ModelRegistry, ModelSource, NativeStreamingTranscoder,
     NativeStreamingTranscoderSpec, ParakeetTranscoder, RuntimeKind, TranscoderDescriptor,
     TranscoderSpec, WhisperTranscoder, COHERE_SUPPORTED_LANGUAGES, COHERE_TRANSCRIBE,
-    NEMOTRON_3_5_STREAMING, PARAKEET_TDT_0_6B_V3, TRANSCRIBE_CPP_CANARY_QWEN,
+    COHERE_TRANSCRIBE_V2, NEMOTRON_3_5_STREAMING, PARAKEET_TDT_0_6B_V3, TRANSCRIBE_CPP_CANARY_QWEN,
     TRANSCRIBE_CPP_GRANITE5_CTC, TRANSCRIBE_CPP_GRANITE_SPEECH, TRANSCRIBE_CPP_MOONSHINE,
     TRANSCRIBE_CPP_MOONSHINE_STREAMING, TRANSCRIBE_CPP_NEMOTRON_STREAMING,
     TRANSCRIBE_CPP_PARAKEET_TDT, TRANSCRIBE_CPP_QWEN3_ASR, TRANSCRIBE_CPP_VOXTRAL_MINI,
@@ -91,7 +91,7 @@ pub use transcoders::{
     resolve_backend, CancelHandle, StreamFinishState, TranscribeCppConfig, TranscribeCppError,
     TranscribeCppLoadOptions, TranscribeCppRuntime, TranscribeCppStreamConfig,
     TranscribeCppStreamError, TranscribeCppStreamSession, TranscribeCppStreamingTranscoder,
-    ARCH_COHERE, COHERE_DEFAULT_LANGUAGE, DEFAULT_ATT_CONTEXT_RIGHT,
+    ARCH_COHERE, ARCH_COHERE_V2, COHERE_DEFAULT_LANGUAGE, DEFAULT_ATT_CONTEXT_RIGHT,
 };
 pub use vad_batch::{
     VadBatchConfig, VadBatchConfigError, VadBatchError, VadBatchEvent, VadBatchSegment,

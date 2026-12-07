@@ -544,8 +544,10 @@ impl UnifiedSttEngine {
         }
     }
 
-    /// True when the loaded engine runs Cohere ASR (strict per-call language
-    /// selection, no native `"auto"` detection).
+    /// True when the loaded engine runs Cohere ASR v1 (`cohere_asr`), which
+    /// requires a concrete per-call language and has no native `"auto"`
+    /// detection. Cohere Transcribe 2 (`cohere_v2`) handles `"auto"` natively
+    /// and does not need the external language-ID switcher.
     pub fn is_cohere(&self) -> bool {
         #[cfg(any(
             target_os = "windows",
@@ -581,6 +583,29 @@ impl UnifiedSttEngine {
                             %rejected,
                             "Cohere language was rejected — keeping previous language"
                         ),
+                    }
+                    return;
+                }
+                // Cohere Transcribe 2 supports native autodetect (`None`) and
+                // its 14 primary ISO-639-1 codes (`fr-FR` -> `fr`). An
+                // unsupported explicit language falls back to native auto so a
+                // run does not fail with `UnsupportedLanguage`.
+                if engine.runtime.arch() == munrel_stt_v2::ARCH_COHERE_V2 {
+                    let trimmed = language.trim();
+                    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") {
+                        engine.runtime.set_language(None);
+                    } else {
+                        match munrel_stt_v2::normalize_cohere_language(trimmed) {
+                            Ok(normalized) => engine.runtime.set_language(Some(normalized)),
+                            Err(rejected) => {
+                                tracing::warn!(
+                                    requested = %language,
+                                    %rejected,
+                                    "Cohere 2 language unsupported — falling back to autodetect"
+                                );
+                                engine.runtime.set_language(None);
+                            }
+                        }
                     }
                     return;
                 }

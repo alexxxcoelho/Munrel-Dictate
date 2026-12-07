@@ -17,5 +17,5 @@ pub use transcribe_cpp::{
     resolve_backend, CancelHandle, StreamFinishState, TranscribeCppConfig, TranscribeCppError,
     TranscribeCppLoadOptions, TranscribeCppRuntime, TranscribeCppStreamConfig,
     TranscribeCppStreamError, TranscribeCppStreamSession, TranscribeCppStreamingTranscoder,
-    ARCH_COHERE, COHERE_DEFAULT_LANGUAGE, DEFAULT_ATT_CONTEXT_RIGHT,
+    ARCH_COHERE, ARCH_COHERE_V2, COHERE_DEFAULT_LANGUAGE, DEFAULT_ATT_CONTEXT_RIGHT,
 };

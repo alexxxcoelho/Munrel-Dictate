@@ -41,7 +41,8 @@ impl ModelFamily {
             | "VoxtralRealtime"
             | "MoonshineStreaming"
             | "moonshine-streaming" => Self::Nemotron,
-            "Cohere" | "cohere" | "CohereTranscribe" | "cohere-transcribe" => Self::Cohere,
+            "Cohere" | "cohere" | "CohereTranscribe" | "cohere-transcribe" | "CohereV2"
+            | "cohere_v2" | "cohere-v2" | "Cohere2" | "cohere2" => Self::Cohere,
             // Catalogue spellings of the attention-decoder families.
             "Granite" | "granite" | "Voxtral" | "voxtral" | "Qwen3ASR" | "qwen3-asr"
             | "CanaryQwen" | "canary-qwen" | "Moonshine" | "moonshine" => Self::TranscribeCpp,
@@ -77,6 +78,14 @@ mod tests {
             ModelFamily::Nemotron
         );
         assert_eq!(ModelFamily::from_family_str("cohere"), ModelFamily::Cohere);
+        assert_eq!(
+            ModelFamily::from_family_str("CohereV2"),
+            ModelFamily::Cohere
+        );
+        assert_eq!(
+            ModelFamily::from_family_str("cohere_v2"),
+            ModelFamily::Cohere
+        );
         // Streaming-only family: routes to the native-streaming engine, whose
         // loaded GGUF picks the Voxtral Realtime descriptor.
         assert_eq!(
