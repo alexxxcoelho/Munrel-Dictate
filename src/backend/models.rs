@@ -6,12 +6,12 @@
 //!
 //! Uploading is `munrel-model-install`'s job (download, SHA-256 check, atomic
 //! install, removal); this module owns the product rules: which rows may be
-//! offered, when the catalogue may be fetched (only after an explicit
-//! refresh), which model the engine loads, and what an imported file has to prove
-//! before it is adopted.
+//! offered, when the catalogue is fetched (on startup once signed in, or on
+//! demand), which model the engine loads, and what an imported file has to
+//! prove before it is adopted.
 //!
 //! The catalogue is cached on disk so an offline start still lists what is
-//! installed; a cache is never a reason to make a network call.
+//! installed; a live refresh runs in the background once signed in.
 //!
 //! Catalogue rules: a row is offered only when it can be installed here (https
 //! URL, pinned SHA-256, a family the engine loads: the same test `publish`
@@ -45,6 +45,7 @@ static CATALOG: Mutex<Vec<RemoteModel>> = Mutex::new(Vec::new());
 static RETIRED: Mutex<Vec<RemoteModel>> = Mutex::new(Vec::new());
 static CATALOG_FETCHED_AT: Mutex<Option<String>> = Mutex::new(None);
 static REFRESHING: AtomicBool = AtomicBool::new(false);
+static REFRESHED_THIS_SESSION: AtomicBool = AtomicBool::new(false);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -235,6 +236,12 @@ pub fn is_refreshing() -> bool {
     REFRESHING.load(Ordering::SeqCst)
 }
 
+/// Whether the catalogue was refreshed from the gateway during this run
+/// (as opposed to loaded from the on-disk cache).
+pub fn refreshed_this_session() -> bool {
+    REFRESHED_THIS_SESSION.load(Ordering::SeqCst)
+}
+
 /// `GET /api/local-models` (Munrel's catalogue, speech rows), then publish the installable rows into the
 /// service. Requires a signed-in account: the gateway gates the catalogue.
 pub async fn refresh_catalog() -> Result<usize, String> {
@@ -288,6 +295,7 @@ async fn refresh_catalog_inner() -> Result<usize, String> {
     publish(&rows, &retired);
     adopt_present().await;
     ensure_langid_companion();
+    REFRESHED_THIS_SESSION.store(true, Ordering::SeqCst);
     Ok(count)
 }
 

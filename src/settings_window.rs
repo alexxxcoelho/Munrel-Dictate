@@ -104,9 +104,7 @@ pub fn open(section: &str) -> Result<(), slint::PlatformError> {
         });
     }
     refresh();
-    if section == "dictation" {
-        refresh_catalog_if_never_loaded();
-    }
+    refresh_catalog_if_stale();
     let mut shown = Ok(());
     with_window(|window| {
         shown = window.show();
@@ -885,8 +883,8 @@ fn set_models_status(status: String) {
     refresh_models();
 }
 
-fn refresh_catalog_if_never_loaded() {
-    if models::fetched_at().is_none()
+fn refresh_catalog_if_stale() {
+    if !models::refreshed_this_session()
         && !models::is_refreshing()
         && backend::get().is_some_and(|b| b.signed_in())
     {
@@ -917,6 +915,7 @@ pub(crate) fn refresh_catalog() {
                 }
                 Err(error) => set_models_status(error),
             }
+            crate::settings_panels::refresh_models();
         });
     });
 }

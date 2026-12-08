@@ -126,6 +126,13 @@ pub fn init() -> Result<&'static Backend, String> {
     // it on. Neither blocks the start.
     updates::note_launch();
     updates::check_on_launch();
+    if backend.signed_in() {
+        backend.spawn(async {
+            if let Err(error) = models::refresh_catalog().await {
+                tracing::debug!(%error, "startup catalogue refresh failed; keeping cached rows");
+            }
+        });
+    }
     Ok(backend)
 }
 
