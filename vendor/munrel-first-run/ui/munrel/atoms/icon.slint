@@ -6,6 +6,7 @@
 // (2 → 1.25 px at 15 px). Fill none, round caps and joins.
 // Not a Rectangle: Rectangle already owns a `color` property.
 import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
 
 export component Icon {
     in property <string> d;
@@ -31,7 +32,8 @@ export component Icon {
     // stroke stays inside the item), whereas SVG maps the viewBox to the full box
     // and lets the stroke straddle it. Grow the Path by one stroke width so the
     // 24-grid lands on exactly `size` px, as in the browser.
-    property <length> stroke-px: root.filled ? 0px : root.weight * root.size / 24;
+    property <bool> solid: root.filled || Icons.is-solid(root.d);
+    property <length> stroke-px: root.solid ? 0px : root.weight * root.size / 24;
 
     Path {
         x: (root.width - root.size - root.stroke-px) / 2;
@@ -43,8 +45,8 @@ export component Icon {
         viewbox-width: 24;
         viewbox-height: 24;
         commands: root.d;
-        fill: root.filled ? root.color : transparent;
-        stroke: root.filled ? transparent : root.color;
+        fill: root.solid ? root.color : transparent;
+        stroke: root.solid ? transparent : root.color;
         stroke-width: root.stroke-px;
         stroke-line-cap: round;
         stroke-line-join: round;

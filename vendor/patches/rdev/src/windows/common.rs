@@ -11,15 +11,14 @@ use winapi::shared::ntdef::LONG;
 use winapi::shared::windef::HHOOK;
 use winapi::um::errhandlingapi::GetLastError;
 use winapi::um::winuser::{
-    SetWindowsHookExA, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, WHEEL_DELTA, WH_KEYBOARD_LL, WH_MOUSE_LL,
-    WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
-    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
-    WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    SetWindowsHookExW, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, WHEEL_DELTA,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 pub const TRUE: i32 = 1;
 pub const FALSE: i32 = 0;
 
-pub static mut HOOK: HHOOK = null_mut();
 lazy_static! {
     pub(crate) static ref KEYBOARD: Mutex<Keyboard> = Mutex::new(Keyboard::new().unwrap());
 }
@@ -128,25 +127,30 @@ pub enum HookError {
     Key(DWORD),
 }
 
-pub unsafe fn set_key_hook(callback: RawCallback) -> Result<(), HookError> {
-    let hook = SetWindowsHookExA(WH_KEYBOARD_LL, Some(callback), null_mut(), 0);
+pub unsafe fn set_key_hook(callback: RawCallback) -> Result<HHOOK, HookError> {
+    let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(callback), null_mut(), 0);
 
     if hook.is_null() {
         let error = GetLastError();
         return Err(HookError::Key(error));
     }
-    HOOK = hook;
-    Ok(())
+    Ok(hook)
 }
 
-pub unsafe fn set_mouse_hook(callback: RawCallback) -> Result<(), HookError> {
-    let hook = SetWindowsHookExA(WH_MOUSE_LL, Some(callback), null_mut(), 0);
+pub unsafe fn set_mouse_hook(callback: RawCallback) -> Result<HHOOK, HookError> {
+    let hook = SetWindowsHookExW(WH_MOUSE_LL, Some(callback), null_mut(), 0);
     if hook.is_null() {
         let error = GetLastError();
         return Err(HookError::Mouse(error));
     }
-    HOOK = hook;
-    Ok(())
+    Ok(hook)
+}
+
+pub unsafe fn unhook(hook: &mut HHOOK) {
+    if !hook.is_null() {
+        UnhookWindowsHookEx(*hook);
+        *hook = null_mut();
+    }
 }
 
 #[cfg(test)]

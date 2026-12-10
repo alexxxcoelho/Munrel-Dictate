@@ -51,6 +51,7 @@ const STEP_SHOWN: &str = "step.shown";
 thread_local! {
     static WINDOW: RefCell<Option<OnboardingWindow>> = const { RefCell::new(None) };
     static DONE: RefCell<Option<Box<dyn Fn()>>> = const { RefCell::new(None) };
+    static ACCOUNT_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// A take needs a signed-in account (pure).
@@ -381,6 +382,7 @@ pub fn is_open() -> bool {
 pub fn open(done: impl Fn() + 'static) -> Result<(), slint::PlatformError> {
     let settings = backend::get().map(|b| b.settings()).unwrap_or_default();
     let signed_in = backend::get().is_some_and(|b| b.signed_in());
+    ACCOUNT_ONLY.with(|a| a.set(settings.onboarded && !signed_in));
     open_at(
         resume_position(&settings.onboarding_step, settings.onboarded, signed_in),
         done,
@@ -389,6 +391,7 @@ pub fn open(done: impl Fn() + 'static) -> Result<(), slint::PlatformError> {
 
 /// « Revoir la configuration » (Settings): the onboarding from its first step.
 pub fn open_from_start() {
+    ACCOUNT_ONLY.with(|a| a.set(false));
     if let Err(error) = open_at(0, crate::app::open_main) {
         tracing::warn!(%error, "onboarding not shown");
     }
@@ -415,9 +418,25 @@ pub fn resume() {
 pub fn open_account() {
     let flow = Flow::new(DICTATE_FLOW).expect("the app's onboarding steps");
     let account = flow.position(StepId::Account).unwrap_or(0);
+    ACCOUNT_ONLY.with(|a| a.set(backend::get().is_some_and(|b| b.settings().onboarded)));
     if let Err(error) = open_at(account, crate::app::open_main) {
         tracing::warn!(%error, "onboarding not shown");
     }
+}
+
+/// When the onboarding was only opened to sign in again (already onboarded),
+/// closes it and opens the main window instead of replaying every step.
+pub fn finish_if_account_only() -> bool {
+    if !ACCOUNT_ONLY.with(|a| a.replace(false)) {
+        return false;
+    }
+    close();
+    DONE.with(|d| {
+        if let Some(done) = d.borrow().as_ref() {
+            done();
+        }
+    });
+    true
 }
 
 fn open_at(position: usize, done: impl Fn() + 'static) -> Result<(), slint::PlatformError> {
@@ -432,6 +451,7 @@ fn open_at(position: usize, done: impl Fn() + 'static) -> Result<(), slint::Plat
     }
     let window = crate::as_splash(OnboardingWindow::new)?;
     munrel_first_run::window_chrome!(window, crate::WindowChrome);
+    munrel_first_run::hotkey::track_right_alt(window.window());
     let photos: Vec<slint::Image> = window
         .global::<crate::OnboardingBackdrops>()
         .get_photos()
@@ -505,6 +525,7 @@ fn with_window(work: impl FnOnce(&OnboardingWindow)) {
 }
 
 fn close() {
+    ACCOUNT_ONLY.with(|a| a.set(false));
     with_window(|w| {
         let _ = w.hide();
     });
@@ -557,7 +578,7 @@ fn refresh_model_card() {
     };
     let signed_in = backend.signed_in();
     if signed_in
-        && models::fetched_at().is_none()
+        && !models::refreshed_this_session()
         && !models::is_refreshing()
         && !CATALOGUE_ASKED.with(|a| a.get())
     {
@@ -612,7 +633,7 @@ fn refresh_model_card() {
         .collect();
     let status = if !signed_in {
         crate::tr!("Connectez-vous à l’étape Compte pour télécharger un modèle.")
-    } else if models::is_refreshing() || (rows.is_empty() && models::fetched_at().is_none()) {
+    } else if models::is_refreshing() || (rows.is_empty() && !models::refreshed_this_session()) {
         crate::tr!("Chargement du catalogue…")
     } else if rows.is_empty() {
         crate::tr!("Aucun modèle de dictée disponible pour cet ordinateur.")

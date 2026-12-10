@@ -161,6 +161,12 @@ component PickerLayer inherits Rectangle {
             loading: PickerLayerState.loading;
             revision: PickerLayerState.revision;
             closing: root.closing;
+            tabs: PickerLayerState.tabs;
+            tab-index: PickerLayerState.tab-index;
+            tab-picked(i) => {
+                PickerLayerState.tab-index = i;
+                PickerLayerState.tab-serial += 1;
+            }
             picked(i) => { root.pick(i); }
             dismissed => { root.dismiss(); }
             query-edited(q) => {

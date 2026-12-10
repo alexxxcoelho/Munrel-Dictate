@@ -1717,6 +1717,9 @@ msgstr "La mia settimana"
 msgid "Ajoutez une touche de modification (Ctrl, ⌘, ⌥ ou ⇧) : seules les touches de droite peuvent servir seules."
 msgstr "Aggiungi un tasto modificatore (Ctrl, ⌘, ⌥ o ⇧): solo i tasti di destra possono essere usati da soli."
 
+msgid "Ajoutez une touche de modification (Ctrl, Win, Alt ou Shift) : seules les touches de droite peuvent servir seules."
+msgstr "Aggiungi un tasto modificatore (Ctrl, Win, Alt o Shift): solo i tasti di destra possono essere usati da soli."
+
 msgid "Une touche de modification de gauche ne peut pas servir seule : ajoutez une autre touche, ou utilisez celle de droite."
 msgstr "Un tasto modificatore sinistro non può essere usato da solo: aggiungi un altro tasto o usa quello di destra."
 

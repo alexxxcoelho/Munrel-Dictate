@@ -147,6 +147,8 @@ export component SettingsRow inherits Rectangle {
     in property <string> label;
     in property <string> description;
     in property <bool> dimmed;
+    in property <string> icon;
+    in property <color> icon-tint: transparent;
 
     min-height: SettingsLook.row-height;
     accessible-role: AccessibleRole.groupbox;
@@ -159,6 +161,16 @@ export component SettingsRow inherits Rectangle {
         // 6px + the separator's pixel.
         padding-bottom: 7px;
         spacing: SettingsLook.row-gap;
+
+        if root.icon != "" : VerticalLayout {
+            alignment: center;
+            Icon {
+                d: root.icon;
+                size: 16px;
+                color: root.dimmed ? Theme.text-disabled
+                    : root.icon-tint.alpha > 0 ? root.icon-tint : Theme.text-secondary;
+            }
+        }
 
         VerticalLayout {
             horizontal-stretch: 1;
@@ -754,14 +766,14 @@ export component SettingsSelectRow inherits SettingsRow {
 
 export component SettingsButtonRow inherits SettingsRow {
     in property <string> action;
-    in property <string> icon;
+    in property <string> button-icon;
     callback clicked();
 
     VerticalLayout {
         alignment: center;
         SettingsButton {
             text: root.action;
-            icon: root.icon;
+            icon: root.button-icon;
             clicked => { root.clicked(); }
         }
     }

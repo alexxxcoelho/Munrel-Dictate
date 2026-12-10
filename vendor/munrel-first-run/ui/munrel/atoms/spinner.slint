@@ -1,37 +1,72 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
-// Spinner atom: bg-active ring with a quarter accent arc rotating once per 800ms.
+// Spinner atom: subtle ring with a smooth elastic arc orbiting continuously.
 // Tokens only.
 import { Theme } from "../tokens/theme.slint";
 
 export component Spinner inherits Rectangle {
     horizontal-stretch: 0;
+    vertical-stretch: 0;
     in property <length> size: 16px;
-    // Defaults: accent arc on a bg-active ring. The capture surface's white
-    // spinner (variant="white") passes notch colours.
+    // Defaults: accent arc on a soft track. Dark glass surfaces pass their own colours.
     in property <color> arc-color: Theme.accent;
     in property <color> track-color: Theme.bg-active;
+    in property <length> stroke-width: max(1.5px, root.size * 0.115);
 
     width: root.size;
     height: root.size;
     accessible-role: AccessibleRole.progress-indicator;
 
-    Rectangle {
-        border-radius: root.size / 2;
-        border-width: 2px;
-        border-color: root.track-color;
+    // Seamless 7s loop: 4 base rotations + 5 elastic stretch cycles of 0.6 turns
+    // (= 1 revolution/s), smoothly breathing between 15% and 75% of the ring.
+    pure function arc-ease(x: float) -> float {
+        return (1 - Math.cos(clamp(x, 0, 1) * 180deg)) / 2;
+    }
+
+    property <float> phase: Math.mod(animation-tick() / 7000ms, 1.0);
+    property <float> cycles: root.phase * 5.0;
+    property <int> cycle-index: Math.floor(root.cycles);
+    property <float> frac: root.cycles - root.cycle-index;
+    property <float> head-boost: root.arc-ease(root.frac * 2.0);
+    property <float> tail-boost: root.arc-ease(root.frac * 2.0 - 1.0);
+    property <float> arc-start: Math.mod(root.phase * 4.0 + 0.6 * (root.cycle-index + root.tail-boost), 1.0);
+    property <float> arc-sweep: 0.15 + 0.6 * (root.head-boost - root.tail-boost);
+
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: "M50 8A42 42 0 1 1 50 92A42 42 0 1 1 50 8Z";
+        fill: transparent;
+        stroke: root.track-color;
+        stroke-width: root.stroke-width;
     }
 
     Path {
         width: root.size;
         height: root.size;
-        viewbox-width: 16;
-        viewbox-height: 16;
-        commands: "M8 1a7 7 0 0 1 7 7";
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
         fill: transparent;
         stroke: root.arc-color;
-        stroke-width: 2px;
+        stroke-width: root.stroke-width;
         stroke-line-cap: round;
-        transform-rotation: animation-tick() / 800ms * 360deg;
-        transform-origin: { x: root.size / 2, y: root.size / 2 };
+
+        MoveTo {
+            x: 50 + 42 * Math.sin(root.arc-start * 360deg);
+            y: 50 - 42 * Math.cos(root.arc-start * 360deg);
+        }
+        ArcTo {
+            radius-x: 42;
+            radius-y: 42;
+            x: 50 + 42 * Math.sin((root.arc-start + root.arc-sweep) * 360deg);
+            y: 50 - 42 * Math.cos((root.arc-start + root.arc-sweep) * 360deg);
+            sweep: true;
+            large-arc: root.arc-sweep > 0.5;
+        }
     }
 }

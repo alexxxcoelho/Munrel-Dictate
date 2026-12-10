@@ -61,7 +61,11 @@ pub fn merge_catalogs_from(
         let own = std::fs::read_to_string(&own_po).unwrap_or_default();
         let dir = target.join(&folder).join("LC_MESSAGES");
         std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join(format!("{app_domain}.po")), merge(&app, &own))?;
+        let out_po = dir.join(format!("{app_domain}.po"));
+        let merged = merge(&app, &own);
+        if std::fs::read_to_string(&out_po).ok().as_deref() != Some(merged.as_str()) {
+            std::fs::write(&out_po, merged)?;
+        }
     }
     Ok(target)
 }

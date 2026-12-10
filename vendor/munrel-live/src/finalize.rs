@@ -90,11 +90,12 @@ pub(crate) fn finalize(
     let filter = post.text_filter.as_ref();
     let mut diarized = decoded.diarized;
     let mut segments = decoded.segments;
-    let mut text = if diarized {
-        decoded.text.trim().to_owned()
-    } else {
-        filter_rendering(&decoded.text, filter)
-    };
+    let mut text = filter_rendering(&decoded.text, filter);
+    if diarized {
+        for seg in &mut segments {
+            seg.text = filter_rendering(&seg.text, filter);
+        }
+    }
     mark("filters");
 
     if post.diarize && !diarized && decoded.kind != CaptureKind::Import && !decoded.words.is_empty()

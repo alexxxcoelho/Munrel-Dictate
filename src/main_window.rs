@@ -295,6 +295,7 @@ fn menu_action(id: &str, label: &str, checked: bool, section: &str) -> crate::Me
         checked,
         separator: false,
         section: section.into(),
+        submenu: false,
     }
 }
 
@@ -510,6 +511,8 @@ fn apply_rail(pages: Vec<munrel_history::RailGroupPage>) {
                 badge: SharedString::new(),
                 meta: meta.into(),
                 dot: SharedString::new(),
+                device: SharedString::new(),
+                device_icon: SharedString::new(),
             })
             .collect();
         w.set_nodes(ModelRc::new(VecModel::from(nodes)));

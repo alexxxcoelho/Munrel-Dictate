@@ -5,7 +5,6 @@
 // the backend (snapshots, mobile): the rules stay empty and actions are logged.
 // Actions go through `action(id, arg)`:
 //   opened ""            the editor is shown: refresh rules, last sweep, journal
-//   simulate "1" | "0"   the simulation switch
 //   add <draft>          append a rule
 //   update "<id>|<draft>"
 //   toggle "<id>|1|0"    enable / disable
@@ -40,11 +39,10 @@ export struct RetentionRule {
 
 export global RetentionData {
     in-out property <bool> live;
-    in-out property <bool> simulate: false;
     in-out property <[RetentionRule]> rules: [];
-    // « Dernier passage : aujourd'hui 10:00 · 1 512 seraient supprimés » ("" = never ran).
+    // « Dernier passage : aujourd'hui 10:00 · 1 512 supprimés » ("" = never ran).
     in-out property <string> last-sweep;
-    // Recent journal lines, newest first (« 10:00 · Dictée « Bonjour… » · serait supprimée »).
+    // Recent journal lines, newest first (« 10:00 · Dictée « Bonjour… » · supprimée »).
     in-out property <[string]> journal;
     // Refusal of the last add / update ("" = none).
     in-out property <string> error;

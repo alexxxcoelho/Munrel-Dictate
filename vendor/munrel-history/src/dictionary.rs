@@ -255,7 +255,11 @@ pub fn add_always(source: &str, replacement: &str) -> Result<bool> {
 }
 
 pub fn add_always_in(path: &Path, source: &str, replacement: &str) -> Result<bool> {
-    let source = source.trim();
+    const EDGE_PUNCT: &[char] = &[
+        ',', '.', ';', ':', '!', '?', '…', '"', '\'', '’', '`', '(', ')', '[', ']', '{', '}', '«',
+        '»', '“', '”',
+    ];
+    let source = source.trim().trim_matches(EDGE_PUNCT).trim();
     let replacement = replacement.trim();
     if source.is_empty() || source == replacement {
         return err("Correction must change a non-empty term");
@@ -298,6 +302,16 @@ mod tests {
         let rules: Vec<Value> = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(rules.len(), 1);
         assert_eq!(rules[0]["origin"], "learned");
+    }
+
+    #[test]
+    fn strips_trailing_punctuation_from_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("word_replacements.json");
+        assert!(add_always_in(&path, "VapShop,", "VapeShop").unwrap());
+        let rules: Vec<Value> = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(rules[0]["source_pattern"], "VapShop");
+        assert_eq!(rules[0]["replacement"], "VapeShop");
     }
 
     fn draft(source: &str, replacement: &str, scope: &str, value: &str) -> Draft {

@@ -4,47 +4,106 @@
 //! word bounds, UTF-8-safe slicing/splicing, whole-word replacement, multi-block
 //! joining, and clipboard copy.
 
-/// Byte range of the whitespace-delimited word around `at`.
+const EDGE_PUNCT: &str = ",.;:!?…\"'’`()[]{}«»“”";
+
+/// Byte range of the word around `at`, excluding leading/trailing punctuation.
 pub fn bounds(s: &str, at: usize) -> (usize, usize) {
     let mut at = at.min(s.len());
     while !s.is_char_boundary(at) {
         at -= 1;
     }
-    let start = s[..at]
+    let tok_start = s[..at]
         .char_indices()
         .rev()
         .find(|(_, c)| c.is_whitespace())
         .map_or(0, |(i, c)| i + c.len_utf8());
-    let end = s[at..]
+    let tok_end = s[at..]
         .char_indices()
         .find(|(_, c)| c.is_whitespace())
         .map_or(s.len(), |(i, _)| at + i);
-    (start, end)
+    let mut start = tok_start;
+    while start < tok_end {
+        let Some(c) = s[start..tok_end].chars().next() else {
+            break;
+        };
+        if EDGE_PUNCT.contains(c) {
+            start += c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    let mut end = tok_end;
+    while end > start {
+        let Some(c) = s[start..end].chars().next_back() else {
+            break;
+        };
+        if EDGE_PUNCT.contains(c) {
+            end -= c.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if start < end {
+        (start, end)
+    } else {
+        (tok_start, tok_end)
+    }
+}
+
+/// Byte ranges `(start, end)` of whole-word/phrase occurrences of `w` in `s`
+/// (case-insensitive, Unicode word boundaries).
+pub fn whole_ranges(s: &str, w: &str) -> Vec<(usize, usize)> {
+    let w = w.trim();
+    if w.is_empty() {
+        return vec![];
+    }
+    let mut out = Vec::new();
+    let mut idx = 0;
+    while idx < s.len() {
+        let before_ok = s[..idx]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric());
+        if before_ok {
+            if let Some(end) = match_case_insensitive_at(s, idx, w) {
+                let after_ok = s[end..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+                if after_ok {
+                    out.push((idx, end));
+                    idx = end;
+                    continue;
+                }
+            }
+        }
+        let Some(c) = s[idx..].chars().next() else {
+            break;
+        };
+        idx += c.len_utf8();
+    }
+    out
+}
+
+fn match_case_insensitive_at(s: &str, start: usize, w: &str) -> Option<usize> {
+    let mut si = start;
+    for wc in w.chars() {
+        let sc = s[si..].chars().next()?;
+        if !sc.to_lowercase().eq(wc.to_lowercase()) {
+            return None;
+        }
+        si += sc.len_utf8();
+    }
+    Some(si)
 }
 
 /// Starts of whole-word occurrences of `w` in `s`.
 pub fn whole(s: &str, w: &str) -> Vec<usize> {
-    if w.is_empty() {
-        return vec![];
-    }
-    s.match_indices(w)
-        .map(|(i, _)| i)
-        .filter(|&i| {
-            let before = s[..i].chars().last().map_or(true, char::is_whitespace);
-            let after = s[i + w.len()..]
-                .chars()
-                .next()
-                .map_or(true, |c| c.is_whitespace() || ",.;:!?»".contains(c));
-            before && after
-        })
-        .collect()
+    whole_ranges(s, w).into_iter().map(|(a, _)| a).collect()
 }
 
 /// `s` with every whole-word occurrence of `from` replaced by `to`.
 pub fn replace_whole(s: &str, from: &str, to: &str) -> String {
     let mut out = s.to_string();
-    for i in whole(s, from).into_iter().rev() {
-        out.replace_range(i..i + from.len(), to);
+    for (a, b) in whole_ranges(s, from).into_iter().rev() {
+        out.replace_range(a..b, to);
     }
     out
 }
@@ -152,8 +211,16 @@ mod tests {
     #[test]
     fn word_bounds_and_whole_words() {
         let s = "la maquette, la maquettes";
-        assert_eq!(bounds(s, 5), (3, 12));
+        assert_eq!(bounds(s, 5), (3, 11));
         assert_eq!(whole(s, "maquette"), vec![3]);
+        assert_eq!(bounds("sur VapShop, sur", 6), (4, 11));
+
+        let multi = "migrer Vapshop. bascule de Vapshop et VapShop,";
+        assert_eq!(whole(multi, "VapShop").len(), 3);
+        assert_eq!(
+            replace_whole("migrer Vapshop. sur VapShop,", "VapShop", "VapeShop"),
+            "migrer VapeShop. sur VapeShop,"
+        );
     }
 
     #[test]

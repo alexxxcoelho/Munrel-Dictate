@@ -41,9 +41,16 @@ pub const MODEL_EXTENSIONS: &[&str] = &[".bin", ".gguf"];
 pub const VAD_EXTENSIONS: &[&str] = &[".onnx"];
 
 /// The app root, honouring [`HOME_ENV`] when it is absolute.
+/// On iOS, the sandbox container root is read-only on physical devices, so the
+/// writable `Library/Application Support` directory is used as the home base.
 pub fn app_root() -> PathBuf {
     let override_dir = std::env::var_os(HOME_ENV).map(PathBuf::from);
-    resolve_app_root(override_dir.as_deref(), dirs::home_dir().as_deref())
+    let home = dirs::home_dir().map(|home| {
+        #[cfg(target_os = "ios")]
+        let home = home.join("Library").join("Application Support");
+        home
+    });
+    resolve_app_root(override_dir.as_deref(), home.as_deref())
 }
 
 /// The rule behind [`app_root`], without the environment (testable).

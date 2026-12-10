@@ -1717,6 +1717,9 @@ msgstr "Meine Woche"
 msgid "Ajoutez une touche de modification (Ctrl, ⌘, ⌥ ou ⇧) : seules les touches de droite peuvent servir seules."
 msgstr "Fügen Sie eine Sondertaste hinzu (Strg, ⌘, ⌥ oder ⇧): nur die rechten Tasten können allein verwendet werden."
 
+msgid "Ajoutez une touche de modification (Ctrl, Win, Alt ou Shift) : seules les touches de droite peuvent servir seules."
+msgstr "Fügen Sie eine Sondertaste hinzu (Strg, Win, Alt oder Shift): nur die rechten Tasten können allein verwendet werden."
+
 msgid "Une touche de modification de gauche ne peut pas servir seule : ajoutez une autre touche, ou utilisez celle de droite."
 msgstr "Eine linke Sondertaste kann nicht allein verwendet werden: Fügen Sie eine weitere Taste hinzu oder verwenden Sie die rechte."
 

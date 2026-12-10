@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 //! The periodic sweep: every source lists its items, the rules pick the
 //! expired ones, locked items are skipped, and each expired item is deleted
-//! through its source (its crate's own API) — or, in simulation, only
-//! journaled.
+//! through its source (its crate's own API).
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -26,7 +25,7 @@ pub trait Source {
     }
 }
 
-/// One item a sweep removed (or would remove).
+/// One item a sweep removed.
 #[derive(Debug, Clone, Serialize)]
 pub struct SweptItem {
     pub id: String,
@@ -37,23 +36,21 @@ pub struct SweptItem {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct SweepReport {
-    pub simulated: bool,
     pub examined: usize,
     pub locked: usize,
-    /// Deleted, or — when `simulated` — that would have been deleted.
+    /// Deleted items.
     pub expired: Vec<SweptItem>,
     /// `(id, error)` of deletions or listings that failed.
     pub errors: Vec<(String, String)>,
 }
 
 impl SweepReport {
-    /// `"<rfc3339>|<simulated 0/1>|<examined>|<expired>|<locked>|<errors>"`, stored as
+    /// `"<rfc3339>|<examined>|<expired>|<locked>|<errors>"`, stored as
     /// `last_sweep` and parsed by the UI glue.
     pub fn summary(&self, at: DateTime<Utc>) -> String {
         format!(
-            "{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}",
             at.to_rfc3339(),
-            u8::from(self.simulated),
             self.examined,
             self.expired.len(),
             self.locked,
@@ -62,8 +59,7 @@ impl SweepReport {
     }
 }
 
-/// Runs one sweep over `sources` at `now`. In simulation nothing is deleted:
-/// each expired item is journaled as `would_delete`.
+/// Runs one sweep over `sources` at `now`.
 pub fn sweep(
     store: &RetentionStore,
     sources: &[&dyn Source],
@@ -71,11 +67,7 @@ pub fn sweep(
 ) -> Result<SweepReport> {
     let rules = store.rules()?;
     let locked = store.locked_ids()?;
-    let simulated = store.simulate()?;
-    let mut report = SweepReport {
-        simulated,
-        ..SweepReport::default()
-    };
+    let mut report = SweepReport::default();
     for source in sources {
         let items = match source.list(store) {
             Ok(items) => items,
@@ -96,31 +88,20 @@ pub fn sweep(
                 continue;
             };
             let kind = item.facts.kind;
-            if simulated {
-                store.journal(
-                    &item.id,
-                    kind,
-                    Some(rule_id),
-                    Outcome::WouldDelete,
-                    &item.label,
-                    "",
-                )?;
-            } else {
-                match source.delete(&item.id) {
-                    // Deleted means gone: no journal line, no noted kind.
-                    Ok(()) => store.forget_item(&item.id)?,
-                    Err(e) => {
-                        store.journal(
-                            &item.id,
-                            kind,
-                            Some(rule_id),
-                            Outcome::Failed,
-                            &item.label,
-                            &e.to_string(),
-                        )?;
-                        report.errors.push((item.id.clone(), e.to_string()));
-                        continue;
-                    }
+            match source.delete(&item.id) {
+                // Deleted means gone: no journal line, no noted kind.
+                Ok(()) => store.forget_item(&item.id)?,
+                Err(e) => {
+                    store.journal(
+                        &item.id,
+                        kind,
+                        Some(rule_id),
+                        Outcome::Failed,
+                        &item.label,
+                        &e.to_string(),
+                    )?;
+                    report.errors.push((item.id.clone(), e.to_string()));
+                    continue;
                 }
             }
             report.expired.push(SweptItem {
@@ -131,7 +112,7 @@ pub fn sweep(
             });
         }
     }
-    if !simulated && !report.expired.is_empty() {
+    if !report.expired.is_empty() {
         // Give the space back: the deleted rows stay in the file until a VACUUM.
         for source in sources {
             if let Err(e) = source.compact() {
@@ -183,11 +164,11 @@ mod tests {
             label: id.into(),
         };
         Fake {
-            // short (goes), 30 s two days old (goes), locked short, 10 min fresh (stays).
+            // short (2 h old, goes), 30 s two days old (goes), locked short (2 h old), 10 min fresh (stays).
             items: vec![
-                item("short", 4, 0),
+                item("short", 4, 2),
                 item("half", 30, 48),
-                item("kept", 4, 0),
+                item("kept", 4, 2),
                 item("long", 600, 1),
             ],
             deleted: RefCell::new(Vec::new()),
@@ -195,31 +176,8 @@ mod tests {
     }
 
     #[test]
-    fn simulation_deletes_nothing() {
-        let store = RetentionStore::open_in_memory().unwrap();
-        store.set_locked("kept", None, true).unwrap();
-        let now = Utc::now();
-        let source = fake(now);
-        let report = sweep(&store, &[&source], now).unwrap();
-        assert!(report.simulated);
-        assert_eq!(
-            report
-                .expired
-                .iter()
-                .map(|i| i.id.as_str())
-                .collect::<Vec<_>>(),
-            ["short", "half"]
-        );
-        assert_eq!(report.locked, 1);
-        assert!(source.deleted.borrow().is_empty());
-        assert_eq!(store.recent_journal(10).unwrap().len(), 2);
-        assert!(store.last_sweep().unwrap().is_some());
-    }
-
-    #[test]
     fn live_sweep_deletes_through_the_source() {
         let store = RetentionStore::open_in_memory().unwrap();
-        store.set_simulate(false).unwrap();
         store.set_locked("kept", None, true).unwrap();
         let now = Utc::now();
         let source = fake(now);

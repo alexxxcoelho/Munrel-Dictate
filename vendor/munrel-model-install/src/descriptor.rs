@@ -234,6 +234,31 @@ fn strip_quant_suffix(name: &str) -> &str {
 /// `None` when the row cannot be installed locally: an unknown family, an
 /// `llm` row (LLMs are served, never downloaded), or a row with no download
 /// URL.
+/// Rewrites HuggingFace `/blob/` web URLs to `/resolve/` direct download URLs,
+/// preserving any query string or fragment.
+pub(crate) fn normalize_download_url(raw: &str) -> String {
+    let Some((prefix, rest)) = raw
+        .strip_prefix("https://huggingface.co/")
+        .map(|r| ("https://huggingface.co/", r))
+        .or_else(|| {
+            raw.strip_prefix("https://www.huggingface.co/")
+                .map(|r| ("https://www.huggingface.co/", r))
+        })
+    else {
+        return raw.to_string();
+    };
+    let (path, suffix) = match rest.find(['?', '#']) {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, ""),
+    };
+    let mut parts: Vec<&str> = path.split('/').collect();
+    if parts.len() >= 4 && parts[2] == "blob" {
+        parts[2] = "resolve";
+        return format!("{prefix}{}{suffix}", parts.join("/"));
+    }
+    raw.to_string()
+}
+
 pub fn from_catalog_row(
     row: &CatalogRow,
     roots: &ModelRoots,
@@ -269,6 +294,8 @@ pub fn from_catalog_row(
         .as_deref()
         .map(str::trim)
         .filter(|u| !u.is_empty())?;
+    let url = normalize_download_url(url);
+    let url = url.as_str();
     let family_dir = roots.family_dir(kind);
     let checksum = row.sha256.as_deref().and_then(Checksum::sha256);
 
@@ -511,8 +538,11 @@ fn direct_url_bundle(
     let artifacts = specs
         .iter()
         .map(|spec| {
-            let mut artifact =
-                ArtifactDescriptor::new(spec.name.clone(), spec.url.clone(), spec.name.clone());
+            let mut artifact = ArtifactDescriptor::new(
+                spec.name.clone(),
+                normalize_download_url(&spec.url),
+                spec.name.clone(),
+            );
             let checksum = spec
                 .sha256
                 .as_deref()
@@ -1499,5 +1529,27 @@ mod tests {
         assert_eq!(strip_quant_suffix("large-v3"), "large-v3");
         assert_eq!(strip_quant_suffix("q5_0"), "q5_0"); // no leading dash
         assert_eq!(strip_quant_suffix("base-q5_x"), "base-q5_x");
+    }
+
+    #[test]
+    fn huggingface_blob_urls_are_rewritten_to_resolve() {
+        assert_eq!(
+            normalize_download_url("https://huggingface.co/owner/repo/blob/main/model.gguf"),
+            "https://huggingface.co/owner/repo/resolve/main/model.gguf"
+        );
+        assert_eq!(
+            normalize_download_url(
+                "https://www.huggingface.co/owner/repo/blob/main/sub/model.gguf?download=true"
+            ),
+            "https://www.huggingface.co/owner/repo/resolve/main/sub/model.gguf?download=true"
+        );
+        assert_eq!(
+            normalize_download_url("https://huggingface.co/owner/repo/resolve/main/model.gguf"),
+            "https://huggingface.co/owner/repo/resolve/main/model.gguf"
+        );
+        assert_eq!(
+            normalize_download_url("https://example.com/owner/repo/blob/main/model.gguf"),
+            "https://example.com/owner/repo/blob/main/model.gguf"
+        );
     }
 }

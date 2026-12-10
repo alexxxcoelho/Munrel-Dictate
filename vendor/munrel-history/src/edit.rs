@@ -40,31 +40,79 @@ pub struct WordFix {
     pub scope: FixScope,
 }
 
-/// Punctuation that may follow a whole word.
-const TRAILING: &str = ",.;:!?»";
+/// Punctuation that may wrap a word without belonging to it.
+const EDGE_PUNCT: &str = ",.;:!?…\"'’`()[]{}«»“”";
 
-/// Starts (span index) of whole-word occurrences of `words` in the spans.
-fn occurrences(text: &str, spans: &[(usize, usize)], words: &[&str]) -> Vec<usize> {
+fn trim_edge(text: &str, s: usize, e: usize, leading: bool, trailing: bool) -> (usize, usize) {
+    let mut start = s;
+    let mut end = e;
+    if leading {
+        while start < end {
+            let Some(c) = text[start..end].chars().next() else {
+                break;
+            };
+            if EDGE_PUNCT.contains(c) {
+                start += c.len_utf8();
+            } else {
+                break;
+            }
+        }
+    }
+    if trailing {
+        while end > start {
+            let Some(c) = text[start..end].chars().next_back() else {
+                break;
+            };
+            if EDGE_PUNCT.contains(c) {
+                end -= c.len_utf8();
+            } else {
+                break;
+            }
+        }
+    }
+    if start < end {
+        (start, end)
+    } else {
+        (s, e)
+    }
+}
+
+/// Byte ranges `(start, end)` of case-insensitive whole-word/phrase occurrences of `words` in `spans`.
+fn occurrences(text: &str, spans: &[(usize, usize)], words: &[&str]) -> Vec<(usize, usize)> {
     let n = words.len();
     if n == 0 || spans.len() < n {
         return Vec::new();
     }
-    (0..=spans.len() - n)
-        .filter(|&k| {
-            (0..n).all(|j| {
-                let w = &text[spans[k + j].0..spans[k + j].1];
-                if j + 1 < n {
-                    return w == words[j];
-                }
-                w == words[j]
-                    || (w.starts_with(words[j])
-                        && w[words[j].len()..]
-                            .chars()
-                            .next()
-                            .is_some_and(|c| TRAILING.contains(c)))
-            })
-        })
-        .collect()
+    let lowered: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k <= spans.len() - n {
+        let first = trim_edge(text, spans[k].0, spans[k].1, true, n == 1);
+        let last = if n == 1 {
+            first
+        } else {
+            trim_edge(text, spans[k + n - 1].0, spans[k + n - 1].1, false, true)
+        };
+        let matched = (0..n).all(|j| {
+            let (a, b) = if n == 1 {
+                first
+            } else if j == 0 {
+                first
+            } else if j + 1 == n {
+                last
+            } else {
+                spans[k + j]
+            };
+            text[a..b].to_lowercase() == lowered[j]
+        });
+        if matched {
+            out.push((first.0, last.1));
+            k += n;
+        } else {
+            k += 1;
+        }
+    }
+    out
 }
 
 /// The stored text after the fix, and how many occurrences changed.
@@ -95,23 +143,35 @@ pub(crate) fn apply_fix(
         // Never rewrite a text through a guess.
         return err("les mots affichés ne correspondent pas au texte enregistré");
     }
-    let ordinal = blocks[..fix.block]
+    let prefix_words = blocks[..fix.block]
         .iter()
         .map(|b| b.split_whitespace().count())
-        .sum::<usize>()
-        + block[..fix.start].split_whitespace().count();
+        .sum::<usize>();
+    let tok_start = block[..fix.start]
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let last_at = fix.end.saturating_sub(1).max(fix.start);
+    let last_tok_start = block[..last_at]
+        .char_indices()
+        .rev()
+        .find(|(_, c)| c.is_whitespace())
+        .map_or(0, |(i, c)| i + c.len_utf8());
+    let ordinal = prefix_words + block[..tok_start].split_whitespace().count();
+    let last_ordinal = prefix_words + block[..last_tok_start].split_whitespace().count();
+    let here_range = (
+        spans[ordinal].0 + (fix.start - tok_start),
+        (spans[last_ordinal].0 + (fix.end - last_tok_start)).min(spans[last_ordinal].1),
+    );
     let all = occurrences(text, &spans, &words);
-    let targets: Vec<usize> = if fix.scope == FixScope::Everywhere && all.len() >= 2 {
+    let targets: Vec<(usize, usize)> = if fix.scope == FixScope::Everywhere && all.len() >= 2 {
         all
     } else {
-        vec![ordinal]
+        vec![here_range]
     };
     let mut out = text.to_string();
-    for &k in targets.iter().rev() {
-        let start = spans[k].0;
-        let last = spans[k + words.len() - 1];
-        // Only the word part matched: a trailing punctuation mark stays.
-        let end = (last.0 + words[words.len() - 1].len()).min(last.1);
+    for &(start, end) in targets.iter().rev() {
         out.replace_range(start..end, &fix.next);
     }
     Ok((out, targets.len()))
@@ -557,6 +617,43 @@ mod tests {
             all,
             "[00:00] [Speaker 1]: la maquette, ok\n[00:05] [Speaker 2]: une maquette"
         );
+    }
+
+    #[test]
+    fn fix_everywhere_is_case_insensitive_and_keeps_punctuation() {
+        let text = "migrer Vapshop. bascule de Vapshop et sur VapShop, merci";
+        let blocks = vec![text.to_string()];
+        let (out, n) = apply_fix(
+            text,
+            false,
+            &blocks,
+            &fix(0, 41, 48, "VapShop", "VapeShop", FixScope::Everywhere),
+        )
+        .unwrap();
+        assert_eq!(n, 3);
+        assert_eq!(
+            out,
+            "migrer VapeShop. bascule de VapeShop et sur VapeShop, merci"
+        );
+
+        let multi = "les uploads des produits, et encore uploads des produits.";
+        let mblocks = vec![multi.to_string()];
+        let (mout, mn) = apply_fix(
+            multi,
+            false,
+            &mblocks,
+            &fix(
+                0,
+                4,
+                24,
+                "uploads des produits",
+                "product uploads",
+                FixScope::Everywhere,
+            ),
+        )
+        .unwrap();
+        assert_eq!(mn, 2);
+        assert_eq!(mout, "les product uploads, et encore product uploads.");
     }
 
     #[test]

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
-//! The rules a new store starts with (active at once, in simulation until
-//! the user turns simulation off).
+//! The rules a new store starts with.
 
 use crate::rule::{Action, Conditions, ItemKind, RuleDraft};
 
@@ -21,7 +20,7 @@ fn rule(kind: ItemKind, max_duration_secs: Option<u64>, action: Action) -> RuleD
 
 /// In order:
 /// 1. meetings: 3 months (before the duration rules, so a short meeting is kept);
-/// 2. dictation under 15 s: never saved;
+/// 2. dictation under 15 s: 1 hour;
 /// 3. under 1 min: 1 day;
 /// 4. under 5 min: 1 week;
 /// 5. every other dictation: 1 month;
@@ -35,7 +34,11 @@ pub fn default_rules() -> Vec<RuleDraft> {
             None,
             Action::DeleteAfter { secs: 90 * DAY },
         ),
-        rule(ItemKind::Dictation, Some(15), Action::DontRecord),
+        rule(
+            ItemKind::Dictation,
+            Some(15),
+            Action::DeleteAfter { secs: HOUR },
+        ),
         rule(
             ItemKind::Dictation,
             Some(60),

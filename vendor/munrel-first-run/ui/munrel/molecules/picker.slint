@@ -15,6 +15,7 @@ import { Hairline } from "../atoms/hairline.slint";
 import { Pressable } from "../atoms/pressable.slint";
 import { FocusHalo } from "../atoms/focus-halo.slint";
 import { TextEntry } from "../atoms/text-entry.slint";
+import { SmallButton } from "../atoms/small-button.slint";
 
 // One characteristic of an option, drawn in the footer as 5 bars.
 export struct PickerMetric {
@@ -92,6 +93,7 @@ export global PickerLook {
     out property <length> row-gap: 10px;
     out property <length> icon-size: 16px;
     out property <length> search-height: 40px;
+    out property <length> tabs-height: 40px;
     // Group header: 11px/500 caption, 8px above, 4px below.
     out property <length> header-height: 25px;
     // ROLL: 0.42 s / 0.1, 14 ms between letters, old letters leave in 120 ms.
@@ -154,6 +156,10 @@ export global PickerLayerState {
     in-out property <length> trigger-radius;
     in-out property <length> label-x;
     in-out property <length> panel-width: 288px;
+    // Tabs over the list ([] = none): a click bumps tab-serial, the owner swaps the rows.
+    in-out property <[string]> tabs;
+    in-out property <int> tab-index;
+    in-out property <int> tab-serial;
     // The pick: picked-serial grows by one on each pick.
     in-out property <int> picked-serial;
     in-out property <int> picked-owner;
@@ -289,7 +295,9 @@ component PickerRow inherits Rectangle {
             d: root.icon;
             size: PickerLook.icon-size;
             filled: root.tint.alpha > 0;
-            color: root.tint.alpha > 0 ? root.tint : label.color;
+            color: root.tint.alpha > 0 ? root.tint
+                : Icons.harness-tint(root.icon).alpha > 0 ? Icons.harness-tint(root.icon)
+                : label.color;
         }
         label := RowLabel {
             horizontal-stretch: 1;
@@ -344,6 +352,11 @@ export component PickerPanel inherits Rectangle {
     in property <bool> remote;
     in property <bool> loading;
     in property <int> revision;
+    // Tabs over the list. A tab shows other rows: the host replaces `items` and bumps
+    // `revision`.
+    in property <[string]> tabs;
+    in property <int> tab-index;
+    callback tab-picked(int);
     callback picked(int);
     callback dismissed();
     callback query-edited(string);
@@ -367,7 +380,8 @@ export component PickerPanel inherits Rectangle {
     property <PickerLayout> lay: PickerText.layout(root.use-items, root.items, root.labels, root.descriptions,
         root.badges, root.groups, root.remote ? (root.revision < 0 ? " " : "") : root.query,
         PickerLook.row-height / 1px, PickerLook.header-height / 1px, PickerLook.list-pad / 1px);
-    property <length> list-top: root.searchable ? PickerLook.search-height : 0px;
+    property <length> tabs-top: root.tabs.length > 0 ? PickerLook.tabs-height : 0px;
+    property <length> list-top: root.tabs-top + (root.searchable ? PickerLook.search-height : 0px);
     property <length> list-height: root.any-match ? min(PickerLook.list-max-height, root.lay.height) : 0px;
     property <bool> any-match: root.lay.order.length > 0;
     // Active option (hover / arrows) and the y of the active, current and folded rows.
@@ -435,7 +449,10 @@ export component PickerPanel inherits Rectangle {
     }
     // A remote list came back: its first row is active (the old index may be gone).
     changed revision => {
-        if (root.remote && root.lay.rank[root.active] < 0) {
+        if (root.tabs.length > 0) {
+            root.active = max(0, root.current-index);
+            flick.content-y = root.open-scroll;
+        } else if (root.remote && root.lay.rank[root.active] < 0) {
             root.active = root.lay.order.length > 0 ? root.lay.order[0] : 0;
         }
     }
@@ -511,6 +528,25 @@ export component PickerPanel inherits Rectangle {
         }
 
         col := VerticalLayout {
+            if root.tabs.length > 0 : Rectangle {
+                height: PickerLook.tabs-height;
+                HorizontalLayout {
+                    padding-left: PickerLook.list-pad;
+                    padding-right: PickerLook.list-pad;
+                    spacing: Theme.space-xs;
+                    alignment: start;
+                    for tab[i] in root.tabs : VerticalLayout {
+                        alignment: center;
+                        SmallButton {
+                            kind: "ghost";
+                            text: tab;
+                            selected: i == root.tab-index;
+                            clicked => { root.tab-picked(i); }
+                        }
+                    }
+                }
+                Hairline { edge: "bottom"; }
+            }
             if root.searchable : Rectangle {
                 height: PickerLook.search-height;
                 HorizontalLayout {
@@ -635,7 +671,7 @@ export component PickerPanel inherits Rectangle {
         // search row's slot.
         search := TextEntry {
             x: PickerLook.footer-pad-x + 14px + Theme.space-s;
-            y: 0px;
+            y: root.tabs-top;
             width: root.width - 2 * PickerLook.footer-pad-x - 14px - Theme.space-s;
             height: PickerLook.search-height;
             visible: root.searchable;
@@ -679,14 +715,24 @@ export component PickerAnchor inherits Rectangle {
     in property <int> revision;
     callback search(string);
     callback more();
+    // Tabs over the list (see PickerPanel.tabs).
+    in property <[string]> tabs;
+    in property <int> tab-index;
+    callback tab-picked(int);
     // Open (not folding back).
     out property <bool> is-open: (root.owner-id != 0 && PickerLayerState.owner == root.owner-id && PickerLayerState.phase == 1) || popup.is-open;
     // The panel lies over the trigger (open or folding back): triggers hide their content.
     out property <bool> covering: root.owner-id != 0 && PickerLayerState.owner == root.owner-id && PickerLayerState.phase != 0;
     callback picked-index(int);
 
-    property <bool> use-items: root.items.length > 0;
+    property <bool> use-items: root.items.length > 0 || root.tabs.length > 0;
     property <int> owner-id;
+    property <int> tab-serial: PickerLayerState.tab-serial;
+    changed tab-serial => {
+        if (root.owner-id != 0 && PickerLayerState.owner == root.owner-id && PickerLayerState.phase == 1) {
+            root.tab-picked(PickerLayerState.tab-index);
+        }
+    }
     property <int> serial: PickerLayerState.picked-serial;
     changed serial => {
         if (root.owner-id != 0 && PickerLayerState.picked-owner == root.owner-id) {
@@ -702,6 +748,7 @@ export component PickerAnchor inherits Rectangle {
         if (root.owning) {
             PickerLayerState.items = root.items;
             PickerLayerState.current-index = root.current-index;
+            PickerLayerState.tab-index = root.tab-index;
             PickerLayerState.revision = root.revision;
         }
     }
@@ -767,6 +814,8 @@ export component PickerAnchor inherits Rectangle {
         PickerLayerState.loading = root.loading;
         PickerLayerState.revision = root.revision;
         PickerLayerState.query = "";
+        PickerLayerState.tabs = root.tabs;
+        PickerLayerState.tab-index = root.tab-index;
         PickerLayerState.phase = 1;
     }
 
@@ -797,6 +846,9 @@ export component PickerAnchor inherits Rectangle {
                 remote: root.remote;
                 loading: root.loading;
                 revision: root.revision;
+                tabs: root.tabs;
+                tab-index: root.tab-index;
+                tab-picked(i) => { root.tab-picked(i); }
                 picked(i) => {
                     popup.close();
                     root.picked-index(i);

@@ -14,33 +14,54 @@ import { RowLabel, Caption } from "../atoms/text.slint";
 import { RowLayout } from "../atoms/layout.slint";
 
 export component ContextMenuItem inherits ItemSurface {
+    in property <string> icon;
     in property <string> text;
     in property <bool> danger;
     in property <bool> checked;
+    in property <bool> submenu;
+
+    property <bool> has-sub: root.text.replace-all(" ▸", "") != root.text;
+    property <string> clean-text: root.text.replace-all(" ▸", "");
 
     height: 32px;
-    border-radius: 2px;
+    border-radius: Theme.radius-control;
     focusable: false;
     accessible-role: AccessibleRole.button;
-    accessible-label: root.text;
+    accessible-label: root.clean-text;
     accessible-enabled: root.enabled;
     accessible-checkable: root.checked;
     accessible-checked: root.checked;
 
     RowLayout {
-        inset: Theme.space-m;
+        inset: 10px;
         spacing: Theme.space-s;
+        if root.icon != "" : Icon {
+            d: root.icon;
+            size: 15px;
+            color: root.danger ? Theme.error : root.hovered ? Theme.text-primary : Theme.text-tertiary;
+        }
         RowLabel {
             horizontal-stretch: 1;
-            text: root.text;
-            font-size: Theme.font-body;
-            color: root.danger ? #DC3545 : Theme.text-primary;
+            text: root.clean-text;
+            font-size: Theme.font-rail;
+            color: root.danger ? Theme.error : Theme.text-primary;
             vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.has-sub : Icon {
+            d: Icons.chevron-right;
+            size: 13px;
+            color: Theme.text-tertiary;
         }
         if root.checked : Icon {
             d: Icons.check;
             size: 14px;
             color: Theme.accent;
+        }
+        if root.submenu : Icon {
+            d: Icons.chevron-right;
+            size: 14px;
+            color: Theme.text-secondary;
         }
     }
 }
@@ -70,34 +91,36 @@ export component ContextMenu inherits Rectangle {
     in property <bool> outlined: true;
     callback activated(string /* id */);
 
-    border-radius: 8px;
-    background: #141414F2;
+    border-radius: Theme.radius-surface;
+    background: #181818F7;
     border-width: root.outlined ? 1px : 0px;
-    border-color: Theme.border;
-    drop-shadow-blur: 24px;
+    border-color: Theme.border-subtle;
+    drop-shadow-blur: 28px;
     drop-shadow-offset-y: 10px;
-    drop-shadow-color: #00000066;
+    drop-shadow-color: #00000080;
     accessible-role: AccessibleRole.list;
 
     VerticalLayout {
-        padding-top: Theme.space-xs;
-        padding-bottom: Theme.space-xs;
+        padding-top: 5px;
+        padding-bottom: 5px;
         for entry in root.actions : VerticalLayout {
             if entry.section != "" : ContextMenuCaption { text: entry.section; }
             if entry.separator : VerticalLayout {
-                padding-top: Theme.space-xs;
-                padding-bottom: Theme.space-xs;
+                padding-top: 4px;
+                padding-bottom: 4px;
                 padding-left: Theme.space-s;
                 padding-right: Theme.space-s;
-                Rectangle { height: 1px; background: Theme.border; }
+                Rectangle { height: 1px; background: Theme.hairline; }
             }
             if entry.label != "" : HorizontalLayout {
-                padding-left: Theme.space-xs;
-                padding-right: Theme.space-xs;
+                padding-left: 5px;
+                padding-right: 5px;
                 ContextMenuItem {
+                    icon: entry.icon;
                     text: entry.label;
                     danger: entry.danger;
                     checked: entry.checked;
+                    submenu: entry.submenu;
                     enabled: entry.enabled;
                     clicked => { root.activated(entry.id); }
                 }

@@ -273,7 +273,11 @@ pub fn load() {
 pub fn refresh() {
     with(|s| {
         s.configs.retain(|v| v.alive());
-        let hotkey = s.cache.hotkey_keys();
+        let hotkey = s
+            .cache
+            .get(keys::HOTKEY)
+            .map(crate::hotkey::caps)
+            .filter(|k| !k.is_empty());
         for v in &s.configs {
             v.refresh(hotkey.as_deref().filter(|k| !k.is_empty()));
         }

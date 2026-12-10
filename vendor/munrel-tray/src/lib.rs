@@ -26,6 +26,7 @@
 //! pixels) is plain data and unit-tested; the platform part only forwards.
 //! The host owns its labels (already translated) and its actions.
 
+pub mod exit_cleanup;
 pub mod icon;
 mod platform;
 

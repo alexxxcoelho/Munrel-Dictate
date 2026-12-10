@@ -243,7 +243,7 @@ mod tests {
         let rules = rules();
         assert_eq!(
             first_match(&rules, &dictation(3)).unwrap().action,
-            Action::DontRecord
+            Action::DeleteAfter { secs: 3600 }
         );
         assert_eq!(
             first_match(&rules, &dictation(15)).unwrap().action,
@@ -303,8 +303,9 @@ mod tests {
         assert!(expiry(&rules, &item(10, 30), now).is_none());
         assert!(expiry(&rules, &item(3601, 30), now).is_none());
         assert!(expiry(&rules, &item(86_401, 30), now).is_some());
-        // Under 15 s: goes at once.
-        assert!(expiry(&rules, &item(0, 2), now).is_some());
+        // Under 15 s: goes after 1 hour.
+        assert!(expiry(&rules, &item(0, 2), now).is_none());
+        assert!(expiry(&rules, &item(3601, 2), now).is_some());
     }
 
     #[test]

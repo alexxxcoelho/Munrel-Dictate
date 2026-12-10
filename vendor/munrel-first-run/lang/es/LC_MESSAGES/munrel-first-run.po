@@ -1717,6 +1717,9 @@ msgstr "Mi semana"
 msgid "Ajoutez une touche de modification (Ctrl, ⌘, ⌥ ou ⇧) : seules les touches de droite peuvent servir seules."
 msgstr "Añada una tecla modificadora (Ctrl, ⌘, ⌥ o ⇧): solo las teclas de la derecha pueden usarse solas."
 
+msgid "Ajoutez une touche de modification (Ctrl, Win, Alt ou Shift) : seules les touches de droite peuvent servir seules."
+msgstr "Añada una tecla modificadora (Ctrl, Win, Alt o Shift): solo las teclas de la derecha pueden usarse solas."
+
 msgid "Une touche de modification de gauche ne peut pas servir seule : ajoutez une autre touche, ou utilisez celle de droite."
 msgstr "Una tecla modificadora izquierda no puede usarse sola: añada otra tecla o use la de la derecha."
 

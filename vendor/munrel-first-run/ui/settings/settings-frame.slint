@@ -11,7 +11,7 @@ import { Body, Small, RowLabel } from "../munrel/atoms/text.slint";
 import { ItemSurface } from "../munrel/atoms/item-surface.slint";
 import { Pressable } from "../munrel/atoms/pressable.slint";
 import { Hairline } from "../munrel/atoms/hairline.slint";
-import { SettingsLook } from "settings-kit.slint";
+import { SettingsLook, SettingsButton } from "settings-kit.slint";
 import { WindowChrome, WindowControls, WindowDragArea } from "../munrel/molecules/window-chrome.slint";
 
 // One rail entry: 15px icon (accent when current), 13/500 label, bg-hover plate when current.
@@ -152,7 +152,10 @@ export component SettingsRail inherits Rectangle {
 export component SettingsHeader inherits Rectangle {
     in property <string> title;
     in property <string> parent;
+    in property <bool> show-refresh: false;
+    in property <bool> refreshing: false;
     callback back();
+    callback refresh();
     height: SettingsLook.header-height;
 
     // Windows: the header moves the frameless window and carries « – » « × »
@@ -206,6 +209,17 @@ export component SettingsHeader inherits Rectangle {
                 text: root.title;
                 font-weight: 600;
                 vertical-alignment: center;
+            }
+        }
+        if root.show-refresh : VerticalLayout {
+            alignment: center;
+            padding-right: WindowChrome.custom ? Theme.space-xs : SettingsLook.content-inset;
+            SettingsButton {
+                text: "";
+                icon: Icons.refresh;
+                enabled: !root.refreshing;
+                accessible-label: @tr("Actualiser");
+                clicked => { root.refresh(); }
             }
         }
         if WindowChrome.custom : WindowControls {

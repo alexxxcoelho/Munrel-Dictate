@@ -96,14 +96,35 @@ fn apply(rules: &[(Regex, String)], text: &str) -> String {
 }
 
 fn build_regex(rule: &Rule) -> Option<Regex> {
-    let pattern = &rule.source_pattern;
+    let pattern = rule.source_pattern.trim();
+    if pattern.is_empty() {
+        return None;
+    }
     let body = pattern
         .split('*')
         .map(regex::escape)
         .collect::<Vec<_>>()
         .join(".*");
     let full = if rule.whole_word && !pattern.contains('*') {
-        format!(r"\b{body}\b")
+        let prefix = if pattern
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            r"\b"
+        } else {
+            ""
+        };
+        let suffix = if pattern
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_')
+        {
+            r"\b"
+        } else {
+            ""
+        };
+        format!("{prefix}{body}{suffix}")
     } else {
         body
     };
@@ -146,6 +167,19 @@ mod tests {
         );
         assert_eq!(f("la Maquete euh , Slack", true), "la maquette, Slack");
         assert_eq!(f("la maquete", false), "la maquete");
+    }
+
+    #[test]
+    fn multi_word_and_punctuation_rules_match() {
+        let f = filter(
+            r#"[{"source_pattern":"uploads des produits","replacement":"product uploads"},
+                {"source_pattern":"C++","replacement":"Rust"},
+                {"source_pattern":"VapShop,","replacement":"VapeShop,"}]"#,
+        );
+        assert_eq!(
+            f("les uploads des produits et C++ sur VapShop, ok", true),
+            "les product uploads et Rust sur VapeShop, ok"
+        );
     }
 
     #[test]

@@ -16,11 +16,17 @@ pub const DIR_NAME: &str = ".munrel";
 /// the real crates against another data root.
 pub const HOME_ENV: &str = "MUNREL_HOME";
 
-/// `$MUNREL_HOME` when it is set to an absolute path, else `~/.munrel`, or
-/// `None` when the home directory cannot be resolved.
+/// `$MUNREL_HOME` when it is set to an absolute path, else `~/.munrel` (or
+/// `Library/Application Support/.munrel` on iOS, where the container root is
+/// read-only), or `None` when the home directory cannot be resolved.
 pub fn base_dir() -> Option<PathBuf> {
-    override_dir(std::env::var_os(HOME_ENV))
-        .or_else(|| dirs::home_dir().map(|home| home.join(DIR_NAME)))
+    override_dir(std::env::var_os(HOME_ENV)).or_else(|| {
+        dirs::home_dir().map(|home| {
+            #[cfg(target_os = "ios")]
+            let home = home.join("Library").join("Application Support");
+            home.join(DIR_NAME)
+        })
+    })
 }
 
 /// The `MUNREL_HOME` value when usable: non-empty and absolute.

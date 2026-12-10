@@ -5,17 +5,16 @@
 //!   size) + an [`Action`] (never save, delete after a delay, keep). Rules
 //!   are ordered; the first enabled match decides; no match = kept.
 //! * [`store`]: the rules, the « à garder » locks, the kinds noted at
-//!   admission, the simulation switch and the journal, in the account's
-//!   `retention/retention.db`. Seeded with [`defaults::default_rules`] on
-//!   first open, **in simulation**.
+//!   admission and the journal, in the account's `retention/retention.db`.
+//!   Seeded with [`defaults::default_rules`] on first open.
 //! * [`admit`]: asked when a take finishes, before it is written: « keep it? ».
 //! * [`sweep`]: lists every [`Source`], deletes what expired through the
 //!   source's own API (the capture history for recordings), skips locked
-//!   items. In simulation it only journals.
+//!   items.
 //! * Screen-capture frames: the host application deletes them itself, driven
 //!   by its own frame-retention setting; [`screenshot_retention_days`] turns
-//!   the frame rule into that setting's value (the host writes it, outside
-//!   simulation), so there is one deleter for frames.
+//!   the frame rule into that setting's value (the host writes it), so there
+//!   is one deleter for frames.
 //!
 //! Everything blocks (SQLite, file system): call from a worker thread.
 
@@ -116,8 +115,7 @@ pub fn admit(candidate: &Candidate<'_>) -> Admission {
 }
 
 /// « Keep this take? »: `Drop` when the first matching rule is
-/// « Ne pas enregistrer ». In simulation the take is kept and the would-be
-/// drop journaled. A kept take's kind is noted (imports stay imports).
+/// « Ne pas enregistrer ». A kept take's kind is noted (imports stay imports).
 pub fn admit_in(store: &RetentionStore, candidate: &Candidate<'_>) -> Result<Admission> {
     let facts = ItemFacts {
         kind: candidate.kind,
@@ -129,19 +127,8 @@ pub fn admit_in(store: &RetentionStore, candidate: &Candidate<'_>) -> Result<Adm
         .filter(|r| r.action == Action::DontRecord)
         .map(|r| r.id);
     if let Some(rule_id) = drop_rule {
-        if store.simulate()? {
-            store.journal(
-                candidate.id,
-                candidate.kind,
-                Some(rule_id),
-                Outcome::WouldDrop,
-                candidate.label,
-                "",
-            )?;
-        } else {
-            // Not kept means not kept: nothing of the take is written anywhere.
-            return Ok(Admission::Drop { rule_id });
-        }
+        // Not kept means not kept: nothing of the take is written anywhere.
+        return Ok(Admission::Drop { rule_id });
     }
     if !candidate.id.is_empty() {
         store.note_kind(candidate.id, candidate.kind)?;
@@ -157,13 +144,8 @@ pub fn sweep_default() -> Result<SweepReport> {
     let history = history_source::HistorySource::open_default();
     let sources: Vec<&dyn Source> = history.iter().map(|h| h as &dyn Source).collect();
     let report = sweep(&store, &sources, chrono::Utc::now())?;
-    let verb = if report.simulated {
-        "would delete"
-    } else {
-        "deleted"
-    };
     eprintln!(
-        "retention: sweep examined {} item(s), {verb} {}, {} locked, {} error(s)",
+        "retention: sweep examined {} item(s), deleted {}, {} locked, {} error(s)",
         report.examined,
         report.expired.len(),
         report.locked,
@@ -171,7 +153,7 @@ pub fn sweep_default() -> Result<SweepReport> {
     );
     for item in &report.expired {
         eprintln!(
-            "retention:   {verb} {} {} « {} » (rule {})",
+            "retention:   deleted {} {} « {} » (rule {})",
             item.kind.id(),
             item.id,
             item.label,
@@ -196,19 +178,25 @@ mod tests {
     }
 
     #[test]
-    fn admission_in_simulation_keeps_and_journals() {
-        let store = RetentionStore::open_in_memory().unwrap();
-        assert_eq!(admit_in(&store, &take(3)).unwrap(), Admission::Keep);
-        assert_eq!(
-            store.recent_journal(1).unwrap()[0].outcome,
-            Outcome::WouldDrop
-        );
-    }
-
-    #[test]
     fn admission_drops_short_takes() {
         let store = RetentionStore::open_in_memory().unwrap();
-        store.set_simulate(false).unwrap();
+        // Default rules keep short dictations at admission (deleted after 1 h).
+        assert_eq!(admit_in(&store, &take(3)).unwrap(), Admission::Keep);
+        let short_rule = store
+            .rules()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.kind == ItemKind::Dictation && r.conditions.max_duration_ms == Some(15_000))
+            .unwrap();
+        store
+            .update_rule(
+                short_rule.id,
+                &RuleDraft {
+                    action: Action::DontRecord,
+                    ..short_rule.draft()
+                },
+            )
+            .unwrap();
         assert!(matches!(
             admit_in(&store, &take(3)).unwrap(),
             Admission::Drop { .. }

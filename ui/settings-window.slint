@@ -76,7 +76,10 @@ export component SettingsWindow inherits Window {
                     SettingsHeader {
                         title: SettingsData.subpage == "dictionary" ? @tr("Dictionnaire") : root.title-of(SettingsData.section);
                         parent: SettingsData.subpage == "dictionary" ? root.title-of(SettingsData.section) : "";
+                        show-refresh: SettingsData.section == "dictation" && SettingsData.subpage == "";
+                        refreshing: SettingsData.models-refreshing;
                         back => { SettingsData.subpage = ""; }
+                        refresh => { SettingsData.action("catalog_refresh", ""); }
                     }
                 }
             }

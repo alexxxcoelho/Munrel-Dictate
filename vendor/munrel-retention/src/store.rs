@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 //! The retention store: `retention/retention.db` in the active account's
 //! data (`munrel_paths::data_path`). Holds the ordered rules, the « à
-//! garder » locks, the kind noted for each admitted take, the simulation
-//! switch and the journal of what a sweep / admission did (or would do).
+//! garder » locks, the kind noted for each admitted take and the journal of
+//! what a sweep / admission did.
 //!
 //! Schema (no migrations; `CREATE … IF NOT EXISTS` only):
 //!
@@ -13,7 +13,7 @@
 //!          action TEXT, delay_secs INTEGER)
 //! locks   (item_id TEXT PK, kind TEXT, locked_at TEXT)
 //! items   (item_id TEXT PK, kind TEXT, noted_at TEXT)
-//! meta    (key TEXT PK, value TEXT)        -- seeded, simulate, last_sweep
+//! meta    (key TEXT PK, value TEXT)        -- seeded, last_sweep
 //! journal (id INTEGER PK AUTOINCREMENT, at TEXT, item_id TEXT, kind TEXT,
 //!          rule_id INTEGER NULL, outcome TEXT, label TEXT, detail TEXT)
 //! ```
@@ -76,11 +76,7 @@ CREATE TABLE IF NOT EXISTS journal (
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
-    /// Simulation: the sweep would have deleted it.
-    WouldDelete,
     Deleted,
-    /// Simulation: admission would have refused the take (it was saved).
-    WouldDrop,
     /// Admission refused the take (never saved).
     Dropped,
     /// The deletion failed (`detail` says why).
@@ -90,9 +86,7 @@ pub enum Outcome {
 impl Outcome {
     pub fn id(self) -> &'static str {
         match self {
-            Self::WouldDelete => "would_delete",
             Self::Deleted => "deleted",
-            Self::WouldDrop => "would_drop",
             Self::Dropped => "dropped",
             Self::Failed => "failed",
         }
@@ -101,10 +95,8 @@ impl Outcome {
     fn from_id(id: &str) -> Self {
         match id {
             "deleted" => Self::Deleted,
-            "would_drop" => Self::WouldDrop,
             "dropped" => Self::Dropped,
-            "failed" => Self::Failed,
-            _ => Self::WouldDelete,
+            _ => Self::Failed,
         }
     }
 }
@@ -155,8 +147,16 @@ impl RetentionStore {
         let store = Self { conn };
         if store.meta("seeded")?.is_none() {
             store.reset_to_defaults()?;
-            store.set_meta("simulate", "1")?;
             store.set_meta("seeded", "1")?;
+        }
+        if store.meta("simulate")?.is_some() {
+            store.conn.execute(
+                "DELETE FROM journal WHERE outcome IN ('would_delete', 'would_drop')",
+                [],
+            )?;
+            store
+                .conn
+                .execute("DELETE FROM meta WHERE key = 'simulate'", [])?;
         }
         Ok(store)
     }
@@ -178,22 +178,6 @@ impl RetentionStore {
             params![key, value],
         )?;
         Ok(())
-    }
-
-    /// Simulation (default on): the sweep and admission only journal what
-    /// they would do.
-    pub fn simulate(&self) -> Result<bool> {
-        Ok(self.meta("simulate")?.as_deref() != Some("0"))
-    }
-
-    /// Leaving simulation also forgets what it journaled (titles of items
-    /// that real sweeps will now delete): no trace is kept of them.
-    pub fn set_simulate(&self, on: bool) -> Result<()> {
-        if !on {
-            self.conn.execute("DELETE FROM journal", [])?;
-            self.conn.execute_batch("VACUUM;")?;
-        }
-        self.set_meta("simulate", if on { "1" } else { "0" })
     }
 
     /// RFC 3339 instant + summary of the last sweep (`SweepReport::summary`).
@@ -525,10 +509,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn seeded_once_in_simulation() {
+    fn seeded_once() {
         let store = RetentionStore::open_in_memory().unwrap();
         assert_eq!(store.rules().unwrap().len(), default_rules().len());
-        assert!(store.simulate().unwrap());
         // Deleting every rule does not re-seed.
         for rule in store.rules().unwrap() {
             store.delete_rule(rule.id).unwrap();

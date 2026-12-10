@@ -119,6 +119,7 @@ impl DownloadManagerBuilder {
             // names. A caller-supplied client keeps its own policy, and is
             // responsible for the same guarantee.
             None => {
+                #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
                 let mut builder = reqwest::Client::builder()
                     .redirect(reqwest::redirect::Policy::none())
                     .connect_timeout(config.connect_timeout);

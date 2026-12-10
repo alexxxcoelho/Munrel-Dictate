@@ -137,11 +137,18 @@ pub fn run() -> Result<(), slint::PlatformError> {
         main_window::refresh_week,
     );
 
+    // Same cleanup on every quit path: after the event loop for an in-app
+    // quit, from applicationShouldTerminate: for a system one (⌘Q, Dock).
+    munrel_tray::exit_cleanup::set(|| {
+        notch::hide();
+        dictation::shutdown();
+        shortcuts::stop();
+        TRAY.with(|tray| tray.borrow_mut().take());
+    });
+    munrel_tray::exit_cleanup::install_terminate_hook();
+
     let result = slint::run_event_loop_until_quit();
-    notch::hide();
-    dictation::shutdown();
-    shortcuts::stop();
-    TRAY.with(|tray| tray.borrow_mut().take());
+    munrel_tray::exit_cleanup::run();
     result
 }
 
@@ -280,6 +287,21 @@ pub(crate) fn require_account() {
 
 /// The account step signed in: every window shows the account.
 pub(crate) fn on_signed_in() {
+    if let Some(backend) = backend::get()
+        && !backend::models::refreshed_this_session()
+        && !backend::models::is_refreshing()
+    {
+        backend.spawn(async {
+            if let Err(error) = backend::models::refresh_catalog().await {
+                tracing::debug!(%error, "post-sign-in catalogue refresh failed");
+            }
+        });
+    }
+    if first_run::finish_if_account_only() {
+        main_window::set_notice("");
+        popover::refresh();
+        return;
+    }
     settings_window::refresh();
     main_window::refresh_all();
     main_window::set_notice("");

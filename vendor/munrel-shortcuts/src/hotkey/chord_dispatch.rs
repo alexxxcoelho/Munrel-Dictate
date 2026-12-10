@@ -138,6 +138,37 @@ impl ChordDispatcher {
         stale
     }
 
+    /// Add any physical modifier key that the native event flags report as
+    /// currently down (`is_down(k) == Some(true)`), healing missed modifier
+    /// press events before evaluating a `KeyChord`.
+    pub fn sync_modifiers(&mut self, is_down: impl Fn(rdev::Key) -> Option<bool>) {
+        const MODIFIERS: [rdev::Key; 8] = [
+            rdev::Key::ControlLeft,
+            rdev::Key::ControlRight,
+            rdev::Key::ShiftLeft,
+            rdev::Key::ShiftRight,
+            rdev::Key::Alt,
+            rdev::Key::AltGr,
+            rdev::Key::MetaLeft,
+            rdev::Key::MetaRight,
+        ];
+        for key in MODIFIERS {
+            if is_down(key) == Some(true) {
+                self.held.insert(key);
+            }
+        }
+    }
+
+    pub fn held_keys(&self) -> Vec<rdev::Key> {
+        self.held.iter().copied().collect()
+    }
+
+    pub fn has_key_chord_for(&self, key: rdev::Key) -> bool {
+        self.bindings
+            .values()
+            .any(|b| b.spec.shape == ChordShape::KeyChord && b.spec.main_key == Some(key))
+    }
+
     /// Side-insensitive 4-bit mask (Ctrl=1, Alt=2, Shift=4, Meta=8) of the
     /// modifiers currently held — what the mouse bindings match on.
     pub fn modifier_mask(&self) -> u8 {
@@ -600,5 +631,24 @@ mod tests {
         // OS auto-repeat of a key the HID state already reports up must stay
         // a no-op, not re-arm the solo.
         assert!(d.prune_released(AltGr, |_| Some(false)).is_empty());
+    }
+
+    #[test]
+    fn sync_modifiers_heals_missed_modifier_press_for_key_chord() {
+        let (mut d, ids) = d(&[("Ctrl+Cmd+A", Policy::Toggle)]);
+        assert!(d.has_key_chord_for(KeyA));
+        assert!(!d.has_key_chord_for(KeyB));
+
+        // Ambiguous None never invents a key.
+        d.sync_modifiers(|_| None);
+        assert!(d.held_keys().is_empty());
+
+        // Native flags report ControlLeft and MetaLeft down even though their
+        // FlagsChanged press events were never delivered.
+        d.sync_modifiers(|k| match k {
+            ControlLeft | MetaLeft => Some(true),
+            _ => Some(false),
+        });
+        assert_eq!(d.key_press(KeyA), vec![(ids[0], Edge::Press)]);
     }
 }

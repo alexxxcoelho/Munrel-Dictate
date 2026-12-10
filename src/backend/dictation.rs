@@ -266,11 +266,33 @@ pub fn toggle_pause() {
     });
 }
 
-/// Quit: drop the take, put the sound back, stop the Scribe sidecar.
+/// Quit: drop the take, put the sound back, stop the Scribe sidecar, and
+/// release the speech model's GPU buffers before `exit()`.
 pub fn shutdown() {
     cancel();
     restore_sound();
     scribe::shutdown();
+    unload_engine_before_exit();
+}
+
+/// Drops the speech model so it frees its Metal buffers before `exit()`:
+/// libggml-metal's static destructor aborts if any are still held. Bounded
+/// to 3 s so a decode in flight cannot hang quit forever.
+fn unload_engine_before_exit() {
+    let Some(slot) = ENGINE.get().cloned() else {
+        return;
+    };
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        slot.unload();
+        let _ = done.send(());
+    });
+    if wait
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .is_err()
+    {
+        tracing::warn!("speech model still busy at exit; not unloaded");
+    }
 }
 
 fn open(take: u64, options: TakeOptions) {

@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
-// TreeRail: the one rail every space uses (pages, captures, activities, workflows…),
-// measured on the shipping React rail: a 28px search field with the space's
-// icon actions (each may open a menu), then 26px rows. Row kinds (TreeNode.kind):
-//   "section"  collapsible caption (13px chevron, 12px medium, text-tertiary,
-//              6px above); on hover: bg-hover plate, text-primary, the section
-//              actions — all of `section-actions`, or only the ids listed in the
-//              section node's `meta` ("filter,more"), in the list's order
-//   "caption"  same caption without chevron, not collapsible (« En cours »)
-//   ""         item: 15px icon, 13px label; selected = bg-active + accent icon;
-//              hover = bg-hover + text-primary + « ··· » (a node with children
-//              swaps its icon for the filled disclosure); right click = dark
-//              ContextMenu
-// Drag & drop (can-reorder): the pointer's row decides, by its own geometry:
-// top 30 % « before », bottom 30 % « after » (2px accent line across the row),
-// middle « inside » (accent-soft plate), as munrel-ui tree-drop-zones. Never
-// onto « Récents » / « Épinglés » mirrors ("rec:" / "pin:" ids), top-level
-// rows, or the dragged row's own subtree.
-// Toggled row menus: rows whose id is listed in `alt-ids` (",a,b,") open
-// `alt-node-actions` instead of `node-actions` (Work: « Désépingler » for a
-// pinned page and its mirrors).
-//   "live"     item whose icon is the red recording dot
+// TreeRail: the shared left rail for spaces, pages, recordings and workflows.
+// Row kinds (TreeNode.kind):
+//   "section"  collapsible root caption (grip when reorderable, label + chevron
+//              button, hover actions on the right)
+//   "group"    collapsible project header (grip when reorderable, label + chevron
+//              button, hover edit & more actions on the right)
+//   "caption"  static caption without chevron
+//   "" / "live" item row (15px icon, 13px label, optional status dot/badge/meta;
+//              a row from another device shows its icon where « ··· » appears on hover);
+//              a "grp:" row with host menus also gets a hover New button
 //   "action"   "+ Nouveau …" row
-//   "empty"    24px hint line (« Aucune base »)
-// Rule: no data lives here; ids go back through callbacks. Search is a
-// case-insensitive substring match (Slint 1.19 strings have no `contains`).
+//   "empty"    24px hint line
+// Drag & drop (can-reorder):
+//   - "section" & "group" blocks drag smoothly as whole groups with animated row
+//     displacement and a floating ghost header pill.
+//   - "item" rows drop before / after (2px accent line) or inside (accent-soft
+//     plate), never onto mirrors ("rec:" / "pin:"), groups or their own subtree.
+// Rule: no business data lives here; ids go back through callbacks.
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../tokens/theme.slint";
 import { Icons } from "../tokens/icons.slint";
@@ -31,6 +24,7 @@ import { TreeNode } from "../tokens/tree-node.slint";
 import { MenuAction } from "../tokens/menu-action.slint";
 import { Icon } from "../atoms/icon.slint";
 import { Badge } from "../atoms/badge.slint";
+import { Spinner } from "../atoms/spinner.slint";
 import { TextField } from "../atoms/text-field.slint";
 import { IconButton } from "../atoms/icon-button.slint";
 import { MenuAnchor } from "../molecules/menu.slint";
@@ -39,61 +33,112 @@ component TreeRow inherits Rectangle {
     in property <TreeNode> node;
     in property <int> index;
     in property <bool> selected;
-    // The row itself is the selection (not a « Récents » mirror): keeps « ··· » shown.
     in property <bool> primary-selected;
-    // false: no « ··· » (the rail has no row actions, e.g. Automate views).
     in property <bool> has-more: true;
     in property <bool> can-reorder;
     in property <bool> being-dragged;
+    in property <bool> in-dragged-block;
+    in property <bool> block-dragging;
+    in property <length> shift-y: 0px;
+    in property <int> drag-from: -1;
+    in property <int> drag-sub-end: -1;
     in property <bool> meta-accent;
     in property <[MenuAction]> section-actions;
-    // Empty slot kept after an item's label (Work: the state badge's 16px).
     in property <length> badge-slot;
-    // A drag is running elsewhere in the rail: its pointer, in the y space of
-    // the rows' parent, and whether this row may receive it.
     in property <length> drag-y;
     in property <bool> accepts-drop;
+    in property <bool> section-menus;
+
     callback activated();
     callback new-tab();
     callback toggled();
     callback select-request();
-    // ⌘/Ctrl-click ("toggle") or Shift-click ("range") on an item: multi-selection.
     callback multi-click(string);
     callback context-select();
     callback section-action(string /* action id */);
     callback context(length /* abs x */, length /* abs y */);
-    // Sections have a menu too (right click, « ··· »): the rail's host-built menus.
-    in property <bool> section-menus;
-    callback drag-moved(length /* pointer y in the rows' parent */);
+    callback context-step(length /* abs x */, length /* abs y */, string /* step */);
+    callback drag-started(string /* kind */, int /* depth */, string /* label */, string /* icon */);
+    callback drag-moved(length /* pointer y in rows space */);
     callback drag-ended();
+    callback drag-cancelled();
     callback zone-changed(string /* "" | "before" | "after" | "inside" */);
+    callback pointer-over(int /* row index */);
+    callback report-block-top(length);
+    callback report-block-bottom(length);
     callback report-index(int);
-    // Drop feedback drawn by the row under the pointer: "" | "before" | "after" | "inside".
+
+    // Drop feedback for item-level drag ("before" | "after" | "inside" | "").
     property <length> drag-local: root.drag-y - root.y;
-    property <string> drop: !root.accepts-drop || root.drag-local < 0px || root.drag-local >= root.height ? ""
+    property <string> drop: root.block-dragging || !root.accepts-drop || root.drag-local < 0px || root.drag-local >= root.height ? ""
         : root.drag-local < root.height * 0.3 ? "before"
         : root.drag-local > root.height * 0.7 ? "after" : "inside";
     changed drop => { root.zone-changed(root.drop); }
+
+    // Block-level pointer hit detection (stable layout bounds prevent oscillation).
+    property <bool> hit: root.block-dragging && root.drag-y >= root.y && root.drag-y < root.y + root.height;
+    changed hit => {
+        if (self.hit) {
+            root.pointer-over(root.index);
+        }
+    }
+
+    property <bool> is-block-head: root.block-dragging && root.index == root.drag-from;
+    property <bool> is-block-tail: root.block-dragging && root.index == root.drag-sub-end - 1;
+    changed is-block-head => {
+        if (self.is-block-head) {
+            root.report-block-top(root.y);
+        }
+    }
+    changed is-block-tail => {
+        if (self.is-block-tail) {
+            root.report-block-bottom(root.y + root.height);
+        }
+    }
+
     property <bool> dragging;
     property <length> press-y;
     property <bool> pressed-left;
     property <bool> is-section: root.node.kind == "section";
-    property <bool> is-caption: root.node.kind == "section" || root.node.kind == "caption";
+    property <bool> is-group: root.node.kind == "group";
+    property <bool> is-header: root.is-section || root.is-group;
+    property <bool> is-caption: root.is-section || root.node.kind == "caption";
     property <bool> is-item: root.node.kind == "" || root.node.kind == "live";
     property <bool> is-empty: root.node.kind == "empty";
-    property <bool> hovered: touch.has-hover || more.hovered || root.actions-hovered;
+    property <bool> chev-hovered;
+    property <bool> item-chev-hovered;
+    property <bool> more-hovered;
+    property <bool> new-hovered;
+    property <bool> hovered: touch.has-hover || root.chev-hovered || root.item-chev-hovered || root.more-hovered || root.new-hovered || root.actions-hovered;
     property <bool> actions-hovered;
-    property <bool> show-more: root.has-more && root.is-item && (root.hovered || root.primary-selected);
-    // Section actions this section shows: every one, or those its meta lists.
+    property <bool> grip-hovered: touch.has-hover && touch.mouse-x < 20px;
+    property <bool> show-dot: root.is-item && root.node.dot != "" && !root.hovered;
+    property <bool> show-more: root.has-more && root.is-item
+        && (root.hovered || (root.primary-selected && root.node.dot == "" && root.node.device == ""));
+    property <bool> show-device: root.is-item && root.node.device != "" && root.node.dot == "" && !root.hovered;
+    // A type group makes its own kind in one click; templates and databases
+    // have several ways in, left to their menu.
+    property <bool> show-new: root.show-more && root.section-menus && root.node.id.starts-with("grp:")
+        && root.node.id.replace-all(":template", "") == root.node.id
+        && root.node.id.replace-all(":database", "") == root.node.id;
+    property <color> item-icon-tint: Icons.harness-tint(root.node.icon);
+
+    property <length> anim-shift: root.shift-y;
+    animate anim-shift { duration: 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
     pure function section-has(id: string) -> bool {
         return root.node.meta == ""
             || ("," + root.node.meta + ",").replace-all("," + id + ",", "") != "," + root.node.meta + ",";
     }
-    // Item rows indent 16px per level below their section.
-    property <length> indent: root.is-caption ? Theme.gap-inline : Theme.space-s + max(0, root.node.depth - 1) * Theme.space-l;
 
-    height: root.is-caption ? Theme.rail-item-height + Theme.gap-inline : root.is-empty ? 24px : Theme.rail-item-height;
-    opacity: root.being-dragged ? 0.5 : 1;
+    property <length> indent: root.is-section ? (root.can-reorder ? 2px : Theme.gap-inline)
+        : root.node.kind == "caption" ? Theme.gap-inline
+        : root.is-group ? (root.can-reorder ? 2px : Theme.space-s) + max(0, root.node.depth - 1) * Theme.space-l
+        : Theme.space-s + max(0, root.node.depth - 1) * Theme.space-l;
+
+    height: (root.is-header || root.node.kind == "caption") ? Theme.rail-item-height + Theme.gap-inline
+        : root.is-empty ? 24px : Theme.rail-item-height;
+    opacity: root.in-dragged-block ? 0.25 : root.being-dragged ? 0.5 : 1;
     accessible-role: AccessibleRole.list-item;
     accessible-label: root.node.label;
     accessible-item-selectable: root.is-item;
@@ -101,31 +146,36 @@ component TreeRow inherits Rectangle {
     accessible-item-index: root.index;
     accessible-expandable: root.node.expandable;
     accessible-expanded: root.node.expanded;
-    accessible-action-default => { if (root.is-section) { root.toggled(); } else if (!root.is-caption) { root.activated(); } }
+    accessible-action-default => { if (root.is-header) { root.toggled(); } else if (!root.is-caption) { root.activated(); } }
     accessible-action-expand => { if (root.node.expandable && !root.node.expanded) { root.toggled(); } }
 
     init => { if (root.selected) { root.report-index(root.index); } }
     changed selected => { if (root.selected) { root.report-index(root.index); } }
     changed index => { if (root.selected) { root.report-index(root.index); } }
 
-    // The visible body (sections keep 6px of air above it).
+    // The visible body (headers keep 6px of air above them).
     body := Rectangle {
-        y: parent.height - self.height;
+        x: 0px;
+        y: (parent.height - self.height) + (root.block-dragging ? root.anim-shift : 0px);
+        width: parent.width;
         height: root.is-empty ? 24px : Theme.rail-item-height;
         border-radius: Theme.radius-control;
-        // Measured: « inside » is the accent-soft plate alone (no border); the
-        // row under a before/after drop keeps its hover plate.
         background: root.drop == "inside" ? Theme.accent-soft
             : root.selected && root.is-item ? Theme.bg-active
-            : root.drop != "" || (root.hovered && (root.is-item || root.is-section || root.node.kind == "action")) ? Theme.bg-hover
+            : root.drop != "" || (root.hovered && (root.is-item || root.is-header || root.node.kind == "action")) ? Theme.bg-hover
             : transparent;
+        animate background { duration: 100ms; }
 
         touch := TouchArea {
             enabled: !root.is-empty && root.node.kind != "caption";
-            mouse-cursor: root.dragging ? grabbing : pointer;
+            mouse-cursor: root.dragging ? MouseCursor.grabbing
+                : (root.can-reorder && root.is-header && root.grip-hovered) ? MouseCursor.grab
+                : MouseCursor.pointer;
             pointer-event(e) => {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
-                    if (root.is-item && !e.modifiers.control && !e.modifiers.meta && !e.modifiers.shift) { root.select-request(); }
+                    if (root.is-item && !e.modifiers.control && !e.modifiers.meta && !e.modifiers.shift) {
+                        root.select-request();
+                    }
                     root.pressed-left = true;
                     root.dragging = false;
                     root.press-y = self.mouse-y;
@@ -134,59 +184,67 @@ component TreeRow inherits Rectangle {
                     if (root.dragging) {
                         root.dragging = false;
                         root.drag-ended();
-                    } else if (root.is-section) {
+                    } else if (root.is-header) {
                         root.toggled();
                     } else if (e.modifiers.shift && root.is-item) {
                         root.multi-click("range");
                     } else if ((e.modifiers.control || e.modifiers.meta) && root.is-item) {
-                        // ⌘-click (arrives as `control` on macOS) adds or removes the row.
                         root.multi-click("toggle");
                     } else {
                         root.activated();
                     }
+                } else if (e.kind == PointerEventKind.cancel) {
+                    root.pressed-left = false;
+                    if (root.dragging) {
+                        root.dragging = false;
+                        root.drag-cancelled();
+                    }
                 } else if (e.button == PointerEventButton.middle && e.kind == PointerEventKind.up && root.is-item) {
                     root.new-tab();
-                } else if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up && (root.is-item || (root.is-section && root.section-menus))) {
+                } else if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up && (root.is-item || (root.is-header && root.section-menus))) {
                     root.context-select();
                     root.context(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
             moved => {
-                if (root.pressed-left && root.can-reorder && root.is-item) {
-                    if (root.dragging || Math.abs((self.mouse-y - root.press-y) / 1px) > 4) {
+                if (root.pressed-left && root.can-reorder && (root.is-item || root.is-header)) {
+                    if (!root.dragging && Math.abs((self.mouse-y - root.press-y) / 1px) > 4) {
                         root.dragging = true;
-                        // In the rows' parent space: each row tests it against its own y/height.
+                        root.drag-started(
+                            root.is-section ? "section" : root.is-group ? "group" : "item",
+                            root.node.depth,
+                            root.node.label,
+                            root.node.icon
+                        );
+                    }
+                    if (root.dragging) {
                         root.drag-moved(root.y + body.y + self.mouse-y);
                     }
                 }
             }
         }
 
-        // Spacing 0: each element carries the gap before it (as the flex gaps of
-        // the real row), so hidden parts never leave a stray gap behind them.
         HorizontalLayout {
             cross-axis-alignment: center;
             padding-left: root.indent;
-            // Measured: section actions run flush to the plate's right edge.
-            padding-right: root.is-section ? 0px : root.is-caption ? Theme.space-xs : Theme.gap-inline;
+            padding-right: root.is-header ? 2px : root.is-caption ? Theme.space-xs : Theme.gap-inline;
             spacing: 0px;
 
-            // Sections: 13px chevron, label 5px after it (row + 24px).
-            if root.is-section : Rectangle {
-                width: 13px + 5px;
-                height: 13px;
-                Rectangle {
-                    x: 0px;
-                    width: 13px;
-                    height: 13px;
-                    transform-rotation: root.node.expanded ? 90deg : 0deg;
-                    animate transform-rotation { duration: 120ms; }
-                    Icon { d: Icons.chevron-right; size: 13px; color: root.hovered ? Theme.text-primary : Theme.text-tertiary; }
+            // Headers (sections & projects): 6-dot drag handle on hover when reorderable.
+            if root.is-header && root.can-reorder : Rectangle {
+                width: 16px;
+                height: 22px;
+                Icon {
+                    d: Icons.grip;
+                    size: 12px;
+                    color: root.grip-hovered || root.being-dragged ? Theme.text-primary : Theme.text-hint;
+                    opacity: root.hovered || root.being-dragged ? 1 : 0;
+                    animate opacity { duration: 120ms; }
                 }
             }
-            // Items: 15px icon box, label 8px after it. A node with children shows
-            // the filled disclosure instead on hover (munrel-ui ChevronIcon).
-            if !root.is-caption && !root.is-empty : Rectangle {
+
+            // Items / actions: 15px icon box, label 8px after it.
+            if !root.is-header && !root.is-caption && !root.is-empty : Rectangle {
                 width: Theme.icon-size + Theme.space-s;
                 height: Theme.icon-size;
                 Rectangle {
@@ -210,45 +268,104 @@ component TreeRow inherits Rectangle {
                     }
                     if root.node.kind != "live" && !(root.node.expandable && root.hovered) : Icon {
                         d: root.node.kind == "action" ? Icons.plus : root.node.icon;
-                        // Measured: leaves and actions take the label colour (secondary,
-                        // primary on hover); nodes with children stay text-tertiary.
-                        color: root.selected ? Theme.accent
+                        color: root.item-icon-tint.alpha > 0 ? root.item-icon-tint
+                            : root.selected ? Theme.accent
                             : root.node.expandable ? Theme.text-tertiary
                             : root.hovered ? Theme.text-primary : Theme.text-secondary;
                     }
                     chevron-touch := TouchArea {
-                        enabled: root.node.expandable;
+                        enabled: !root.is-header && root.node.expandable;
+                        mouse-cursor: MouseCursor.pointer;
+                        changed has-hover => { root.item-chev-hovered = self.has-hover; }
                         clicked => { root.toggled(); }
                     }
                 }
             }
+
             Text {
-                horizontal-stretch: 1;
+                horizontal-stretch: root.is-header ? 0 : 1;
+                min-width: 0px;
                 text: root.node.label;
-                color: root.is-caption ? (root.hovered && root.is-section ? Theme.text-primary : Theme.text-tertiary)
+                color: root.is-section ? (root.hovered ? Theme.text-primary : Theme.text-tertiary)
+                    : root.is-group ? (root.hovered ? Theme.text-primary : Theme.text-secondary)
+                    : root.is-caption ? Theme.text-tertiary
                     : root.is-empty ? Theme.text-hint
                     : root.selected || root.hovered || root.drop != "" ? Theme.text-primary : Theme.text-secondary;
                 font-family: Theme.font;
-                font-size: root.is-caption || root.is-empty ? Theme.font-small : Theme.font-rail;
-                font-weight: root.is-caption ? 500 : 400;
+                // Section headers keep the rail size (13px), only above them the
+                // item rows: a 12px header over 13px items read as level confusion.
+                font-size: root.node.kind == "caption" || root.is-empty ? Theme.font-small : Theme.font-rail;
+                font-weight: root.is-caption ? 500 : root.is-group ? 500 : 400;
                 vertical-alignment: center;
                 overflow: elide;
             }
-            // A conversation's state: one dot in place of its age.
-            if root.is-item && root.node.dot != "" && !root.show-more : VerticalLayout {
+
+            // Header chevron pill right beside the label (hover & accent border).
+            if root.is-header : Rectangle {
+                width: 26px;
+                height: 22px;
+                chev-box := Rectangle {
+                    x: 4px;
+                    width: 22px;
+                    height: 22px;
+                    border-radius: Theme.radius-control;
+                    border-width: 1px;
+                    background: chev-touch.has-hover ? Theme.bg-active : transparent;
+                    border-color: chev-touch.has-hover ? Theme.accent : transparent;
+                    animate background { duration: 120ms; }
+                    animate border-color { duration: 120ms; }
+                    Rectangle {
+                        transform-rotation: root.node.expanded ? 0deg : -90deg;
+                        animate transform-rotation { duration: 150ms; easing: ease-out; }
+                        Icon {
+                            d: Icons.chevron;
+                            size: 13px;
+                            color: chev-touch.has-hover || root.hovered ? Theme.text-primary : Theme.text-tertiary;
+                        }
+                    }
+                    opacity: (root.hovered || !root.node.expanded || chev-touch.has-hover) ? 1 : 0.45;
+                    animate opacity { duration: 120ms; }
+                    chev-touch := TouchArea {
+                        enabled: root.is-header && root.node.expandable;
+                        mouse-cursor: MouseCursor.pointer;
+                        changed has-hover => { root.chev-hovered = self.has-hover; }
+                        clicked => { root.toggled(); }
+                    }
+                }
+            }
+
+            // Flexible spacer pushes right-side header actions to the trailing edge.
+            if root.is-header : Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+
+            // Conversation status indicator: smooth spinner while running,
+            // coloured dot when waiting for input (orange) or finished unread (blue).
+            if root.show-dot : VerticalLayout {
                 alignment: center;
                 padding-left: Theme.space-s;
-                padding-right: 4px;
                 Rectangle {
-                    width: 7px;
-                    height: 7px;
-                    border-radius: 3.5px;
-                    background: root.node.dot == "input" ? Theme.warning
-                        : root.node.dot == "done" ? #4A9DFF
-                        : Theme.text-tertiary;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: root.node.dot == "input" ? @tr("Attend votre réponse")
-                        : root.node.dot == "done" ? @tr("Terminé, non lu") : @tr("En cours");
+                    width: 14px;
+                    height: 14px;
+                    if root.node.dot == "running" : Spinner {
+                        size: 14px;
+                        stroke-width: 1.6px;
+                        arc-color: root.item-icon-tint.alpha > 0 ? root.item-icon-tint : Theme.accent;
+                        track-color: Theme.text-primary.with-alpha(0.14);
+                        accessible-label: @tr("En cours");
+                    }
+                    if root.node.dot != "running" : Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 3.5px;
+                        background: root.node.dot == "input" ? Theme.warning
+                            : root.node.dot == "done" ? #4A9DFF
+                            : Theme.text-tertiary;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: root.node.dot == "input" ? @tr("Attend votre réponse")
+                            : @tr("Terminé, non lu");
+                    }
                 }
             }
             if root.is-item && root.node.badge != "" && !root.show-more : VerticalLayout {
@@ -256,8 +373,7 @@ component TreeRow inherits Rectangle {
                 padding-left: Theme.space-s;
                 Badge { text: root.node.badge; }
             }
-            // Meta (time): 8px gap + the real chip's 8px inner padding before it.
-            if root.is-item && root.node.badge == "" && root.node.dot == "" && root.node.meta != "" && !root.show-more : HorizontalLayout {
+            if root.is-item && root.node.badge == "" && root.node.dot == "" && root.node.meta != "" && !root.show-more && (root.node.device == "" || !root.hovered) : HorizontalLayout {
                 padding-left: Theme.space-s + Theme.space-s;
                 Text {
                     text: root.node.meta;
@@ -267,17 +383,28 @@ component TreeRow inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
-            // Work: the empty state-badge slot every page row keeps (8px gap + 16px).
+            // Hovered, the icon gave way to « ··· »: the device's name says which one.
+            if root.is-item && root.node.device != "" && root.hovered : HorizontalLayout {
+                padding-left: Theme.space-s;
+                Text {
+                    text: root.node.device;
+                    max-width: 96px;
+                    overflow: elide;
+                    color: Theme.text-hint;
+                    font-family: Theme.font;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                }
+            }
             if root.is-item && root.badge-slot > 0px && root.node.depth >= 1 : Rectangle {
                 width: Theme.space-s + root.badge-slot;
             }
-            // Section actions on hover: all, or the ones the section's meta lists.
-            // Kept mounted (only faded out): mounting them on hover made the row
-            // lose its hover to the button under the pointer, unmount them, get the
-            // hover back, mount them again… a flicker no click could land on.
+
+            // Section actions on hover: always mounted so hover never flickers.
             if root.is-section : HorizontalLayout {
                 spacing: 0px;
                 opacity: root.hovered ? 1 : 0;
+                animate opacity { duration: 120ms; }
                 for a in root.section-actions : Rectangle {
                     width: root.section-has(a.id) ? 22px : 0px;
                     height: 22px;
@@ -288,7 +415,6 @@ component TreeRow inherits Rectangle {
                         label: a.label;
                         changed hovered => { root.actions-hovered = self.hovered; }
                         clicked => {
-                            // A section's « ··· » opens its menu (host-built) under the button.
                             if (a.id == "more" && root.section-menus) {
                                 root.context(self.absolute-position.x, self.absolute-position.y + self.height);
                             } else {
@@ -298,18 +424,76 @@ component TreeRow inherits Rectangle {
                     }
                 }
             }
-            // « ··· » on hover / selection, same menu as right click; kept mounted so
-            // hover is stable. At rest its zone is zero-wide but keeps the 8px gap.
-            Rectangle {
-                width: root.show-more ? Theme.space-s + 22px : root.is-item && root.has-more ? Theme.space-s : 0px;
+
+            // Group (project) actions on hover: quick New thread/doc + More menu.
+            if root.is-group : HorizontalLayout {
+                spacing: 0px;
+                opacity: root.hovered ? 1 : 0;
+                animate opacity { duration: 120ms; }
+                IconButton {
+                    size: 22px;
+                    icon-size: 13px;
+                    icon: Icons.edit;
+                    label: @tr("Nouveau");
+                    changed hovered => { root.actions-hovered = self.hovered; }
+                    clicked => {
+                        if (root.section-menus) {
+                            root.context-step(self.absolute-position.x, self.absolute-position.y + self.height, "new");
+                        } else {
+                            root.section-action("new");
+                        }
+                    }
+                }
+                IconButton {
+                    size: 22px;
+                    icon-size: 13px;
+                    icon: Icons.more;
+                    label: @tr("Autres actions");
+                    changed hovered => { root.actions-hovered = self.hovered; }
+                    clicked => {
+                        if (root.section-menus) {
+                            root.context(self.absolute-position.x, self.absolute-position.y + self.height);
+                        } else {
+                            root.section-action("more");
+                        }
+                    }
+                }
+            }
+
+            // Item « ··· » button (and a group's New button) on hover / selection.
+            if !root.is-header : Rectangle {
+                width: root.show-more ? Theme.space-s + (root.show-new ? 44px : 22px)
+                    : root.show-device ? Theme.space-s + 22px
+                    : root.is-item && root.has-more ? Theme.space-s : 0px;
                 height: 22px;
-                more := IconButton {
+                if root.show-device : Icon {
                     x: Theme.space-s;
+                    width: 22px;
+                    height: 22px;
+                    d: root.node.device-icon;
+                    size: 13px;
+                    color: Theme.text-tertiary;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: root.node.device;
+                }
+                IconButton {
+                    x: Theme.space-s;
+                    visible: root.show-new;
+                    size: 22px;
+                    icon-size: 13px;
+                    icon: Icons.edit;
+                    label: @tr("Nouveau");
+                    changed hovered => { root.new-hovered = self.hovered; }
+                    clicked => { root.section-action("new"); }
+                }
+                more := IconButton {
+                    x: Theme.space-s + (root.show-new ? 22px : 0px);
                     visible: root.show-more;
                     size: 22px;
                     icon-size: 13px;
                     icon: Icons.more;
                     label: @tr("Autres actions — {}", root.node.label);
+                    changed hovered => { root.more-hovered = self.hovered; }
                     clicked => {
                         root.select-request();
                         root.context(self.absolute-position.x, self.absolute-position.y + self.height);
@@ -318,7 +502,7 @@ component TreeRow inherits Rectangle {
             }
         }
 
-        // Drop line (before / after).
+        // Item drop line (before / after).
         if root.drop == "before" || root.drop == "after" : Rectangle {
             y: root.drop == "before" ? -1px : parent.height - 1px;
             height: 2px;
@@ -328,80 +512,27 @@ component TreeRow inherits Rectangle {
     }
 }
 
-export component TreeRail inherits Rectangle {
-    in property <string> title;
+// Virtualized rows for non-reorderable rails (hundreds of entries).
+component VirtualTreeList inherits Rectangle {
     in property <[TreeNode]> nodes;
-    in-out property <string> selected-id;
-    in-out property <string> query;
-    in property <bool> show-search: true;
-    in property <string> search-placeholder: @tr("Rechercher");
-    // false: the search text is only reported through `query` (the page filters
-    // its own list, as in Automate and Marketplace); the rows stay as they are.
-    in property <bool> filters-rows: true;
-    in property <[MenuAction]> header-actions;
-    // Menu of each header action, same index (empty: the action fires directly).
-    in property <[[MenuAction]]> header-menus;
-    // Right-click / « ··· » menu of an item (dark ContextMenu).
-    in property <[MenuAction]> node-actions;
-    // Same menu for the rows listed in `alt-ids` (",id,id,"), e.g. pinned pages.
-    in property <[MenuAction]> alt-node-actions;
-    in property <string> alt-ids;
-    // Host-built menus (Work's rail): a right click or « ··· » on a row or a
-    // section asks `menu-requested(id, "")`, which fills `dynamic-actions` and
-    // answers whether to show them; each pick asks `menu-requested(id, action)`
-    // again: true = a next step was filled (« Nouveau ▸ »), shown at the same point;
-    // false = node-action(id, action) as usual.
-    in property <bool> dynamic-menus;
-    in property <[MenuAction]> dynamic-actions;
-    callback menu-requested(string /* row id */, string /* "" | picked action */) -> bool;
-    // Icon actions shown on a hovered section row.
-    in property <[MenuAction]> section-actions;
-    // Item meta (time) in the accent colour (Capture).
+    in property <string> selected-id;
+    in property <string> multi-ids;
+    in property <bool> has-more;
+    in property <bool> section-menus;
     in property <bool> meta-accent;
-    in property <bool> can-reorder;
-    // Empty slot every item below a section keeps after its label (Work: 16px,
-    // the real rail's empty state-badge chip).
-    in property <length> badge-slot: 0px;
-    // Width of each header action's menu, same index (missing: 240px).
-    in property <[length]> header-menu-widths;
-    callback activated(string /* id */);
-    callback opened-in-new-tab(string /* id */);
-    callback toggled(string /* id */);
-    callback node-action(string /* node id */, string /* action id */);
-    callback header-action(string /* action id */);
-    callback section-action(string /* section id */, string /* action id */);
-    callback reordered(string /* id */, string /* target id */, string /* "before" | "after" | "inside" */);
-    // Multi-selection: the extra selected ids (",a,b,", the host may set it: a
-    // Shift range is computed there); `range-requested` asks for the items
-    // between two row indexes; Delete / ⌫ asks to delete the selection (",a,b,").
-    in-out property <string> multi-ids;
-    callback range-requested(int /* from */, int /* to */);
-    callback delete-requested(string /* ",id,id," */);
+    in property <[MenuAction]> section-actions;
+    in property <length> badge-slot;
+    in property <bool> filtering;
+    in property <string> query;
+    in property <bool> pointer-hover;
+    in property <int> scroll-serial;
+    in property <int> scroll-target;
 
-    property <bool> filtering: root.filters-rows && root.query != "";
-    // The row a Shift range starts from (the last plain or ⌘ click).
-    property <int> anchor-index: -1;
-    property <int> reported-index: -1;
-    // Selected row index, validated against the current nodes.
-    property <int> sel-index: root.reported-index >= 0 && root.reported-index < root.nodes.length
-        && root.nodes[root.reported-index].id == root.selected-id ? root.reported-index : -1;
-    property <string> menu-node;
-    property <bool> menu-alt: root.alt-ids != ""
-        && root.alt-ids.replace-all("," + root.menu-node + ",", "") != root.alt-ids;
-
-    property <length> menu-x;
-    property <length> menu-y;
-    property <int> header-menu-index: -1;
-    property <length> header-menu-x;
-    property <length> header-menu-y;
-    // Drag: the dragged row, the pointer (y in the rows' parent), and the row
-    // under it with its zone, as that row reports it.
-    property <int> drag-from: -1;
-    property <length> drag-y: -1000px;
-    property <int> drag-target: -1;
-    property <string> drag-pos;
-    // End (exclusive) of the dragged row's subtree among the shown rows.
-    property <int> drag-sub-end: root.sub-end(root.drag-from);
+    changed scroll-serial => {
+        if (root.scroll-target >= 0 && root.scroll-target < root.nodes.length) {
+            list.ensure-row-visible(root.scroll-target, ScrollBehavior.instant);
+        }
+    }
 
     pure function is-item(i: int) -> bool {
         return root.nodes[i].kind == "" || root.nodes[i].kind == "live";
@@ -413,41 +544,278 @@ export component TreeRail inherits Rectangle {
         return i >= 0 && i < root.nodes.length
             && (!root.filtering || (root.is-item(i) && root.matches(i)));
     }
-    // Keyboard moves only between items.
+
+    callback row-select(int, string);
+    callback row-context-select(int, string);
+    callback row-multi(int, string, string);
+    callback row-activated(string);
+    callback row-new-tab(string);
+    callback row-toggled(string);
+    callback row-section-action(string, string);
+    callback row-report-index(int);
+    callback row-context(string, length, length, string);
+
+    list := ListView {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        vertical-scrollbar-policy: root.pointer-hover ? ScrollBarPolicy.as-needed : ScrollBarPolicy.always-off;
+        for n[i] in root.nodes : TreeRow {
+            visible: root.ok(i);
+            height: !root.ok(i) ? 0px
+                : (n.kind == "section" || n.kind == "caption" || n.kind == "group") ? Theme.rail-item-height + Theme.gap-inline
+                : n.kind == "empty" ? 24px : Theme.rail-item-height;
+            node: n;
+            index: i;
+            selected: n.id == root.selected-id || root.multi-ids.replace-all("," + n.id + ",", "") != root.multi-ids;
+            primary-selected: n.id == root.selected-id;
+            has-more: root.has-more;
+            section-menus: root.section-menus;
+            can-reorder: false;
+            meta-accent: root.meta-accent;
+            section-actions: root.section-actions;
+            badge-slot: root.badge-slot;
+            select-request => { root.row-select(i, n.id); }
+            context-select => { root.row-context-select(i, n.id); }
+            multi-click(mode) => { root.row-multi(i, n.id, mode); }
+            activated => { root.row-activated(n.id); }
+            new-tab => { root.row-new-tab(n.id); }
+            toggled => { root.row-toggled(n.id); }
+            section-action(action) => { root.row-section-action(n.id, action); }
+            report-index(idx) => { root.row-report-index(idx); }
+            context(ax, ay) => { root.row-context(n.id, ax, ay, ""); }
+            context-step(ax, ay, step) => { root.row-context(n.id, ax, ay, step); }
+        }
+    }
+}
+
+export component TreeRail inherits Rectangle {
+    in property <string> title;
+    in property <[TreeNode]> nodes;
+    in-out property <string> selected-id;
+    in-out property <string> query;
+    in property <bool> show-search: true;
+    in property <string> search-placeholder: @tr("Rechercher");
+    in property <bool> filters-rows: true;
+    in property <[MenuAction]> header-actions;
+    in property <[[MenuAction]]> header-menus;
+    in property <[MenuAction]> node-actions;
+    in property <[MenuAction]> alt-node-actions;
+    in property <string> alt-ids;
+    in property <bool> dynamic-menus;
+    in property <[MenuAction]> dynamic-actions;
+    callback menu-requested(string /* row id */, string /* "" | picked action */) -> bool;
+    in property <[MenuAction]> section-actions;
+    in property <bool> meta-accent;
+    in property <bool> can-reorder;
+    in property <bool> has-block-callbacks;
+    pure callback block-owner(int /* row */, int /* depth */) -> int;
+    pure callback block-end(int /* owner */) -> int;
+    in property <length> badge-slot: 0px;
+    in property <[length]> header-menu-widths;
+    callback activated(string /* id */);
+    callback opened-in-new-tab(string /* id */);
+    callback toggled(string /* id */);
+    callback node-action(string /* node id */, string /* action id */);
+    callback header-action(string /* action id */);
+    callback section-action(string /* section id */, string /* action id */);
+    callback reordered(string /* id */, string /* target id */, string /* "before" | "after" | "inside" */);
+    in-out property <string> multi-ids;
+    callback range-requested(int /* from */, int /* to */);
+    callback delete-requested(string /* ",id,id," */);
+
+    property <bool> filtering: root.filters-rows && root.query != "";
+    property <int> anchor-index: -1;
+    property <int> reported-index: -1;
+    property <int> sel-index: root.reported-index >= 0 && root.reported-index < root.nodes.length
+        && root.nodes[root.reported-index].id == root.selected-id ? root.reported-index : -1;
+    property <int> scroll-serial;
+    property <int> scroll-target: -1;
+    property <string> menu-node;
+    property <bool> menu-alt: root.alt-ids != ""
+        && root.alt-ids.replace-all("," + root.menu-node + ",", "") != root.alt-ids;
+
+    property <length> menu-x;
+    property <length> menu-y;
+    property <int> header-menu-index: -1;
+    property <length> header-menu-x;
+    property <length> header-menu-y;
+
+    // Drag state: item-level and animated section/group block-level.
+    property <int> drag-from: -1;
+    property <string> drag-kind;
+    property <int> drag-depth;
+    property <string> drag-ghost-label;
+    property <string> drag-ghost-icon;
+    property <length> drag-y: -1000px;
+    property <int> drag-target: -1;
+    property <string> drag-pos;
+    property <int> drag-sub-end: -1;
+    property <length> drag-block-top;
+    property <length> drag-block-bottom;
+    property <length> drag-block-h: max(0px, root.drag-block-bottom - root.drag-block-top);
+    property <int> drag-insert-idx: -1;
+    property <bool> block-dragging: root.drag-from >= 0 && (root.drag-kind == "section" || root.drag-kind == "group");
+
+    pure function is-item(i: int) -> bool {
+        return root.nodes[i].kind == "" || root.nodes[i].kind == "live";
+    }
+    pure function matches(i: int) -> bool {
+        return root.nodes[i].label.to-lowercase().replace-all(root.query.to-lowercase(), "") != root.nodes[i].label.to-lowercase();
+    }
+    pure function ok(i: int) -> bool {
+        return i >= 0 && i < root.nodes.length
+            && (!root.filtering || (root.is-item(i) && root.matches(i)));
+    }
     pure function nav(i: int) -> bool {
         return root.ok(i) && root.is-item(i);
     }
-    // Nearest item from `from` in direction `dir` (+1 / -1), -1 when none (looks 24 rows ahead).
     pure function neighbour(from: int, dir: int) -> int {
         return nav(from + 1 * dir) ? from + 1 * dir : nav(from + 2 * dir) ? from + 2 * dir : nav(from + 3 * dir) ? from + 3 * dir : nav(from + 4 * dir) ? from + 4 * dir : nav(from + 5 * dir) ? from + 5 * dir : nav(from + 6 * dir) ? from + 6 * dir : nav(from + 7 * dir) ? from + 7 * dir : nav(from + 8 * dir) ? from + 8 * dir : nav(from + 9 * dir) ? from + 9 * dir : nav(from + 10 * dir) ? from + 10 * dir : nav(from + 11 * dir) ? from + 11 * dir : nav(from + 12 * dir) ? from + 12 * dir : nav(from + 13 * dir) ? from + 13 * dir : nav(from + 14 * dir) ? from + 14 * dir : nav(from + 15 * dir) ? from + 15 * dir : nav(from + 16 * dir) ? from + 16 * dir : nav(from + 17 * dir) ? from + 17 * dir : nav(from + 18 * dir) ? from + 18 * dir : nav(from + 19 * dir) ? from + 19 * dir : nav(from + 20 * dir) ? from + 20 * dir : nav(from + 21 * dir) ? from + 21 * dir : nav(from + 22 * dir) ? from + 22 * dir : nav(from + 23 * dir) ? from + 23 * dir : nav(from + 24 * dir) ? from + 24 * dir : -1;
     }
-    // Rows that move: items under a section, never the « Récents » /
-    // « Épinglés » mirrors ("rec:<id>", "pin:<id>") nor top-level rows (Journal).
     pure function movable(i: int) -> bool {
         return i >= 0 && i < root.nodes.length && root.is-item(i)
             && root.nodes[i].depth >= 1 && !root.nodes[i].id.starts-with("rec:")
-            && !root.nodes[i].id.starts-with("pin:");
+            && !root.nodes[i].id.starts-with("pin:")
+            && !root.nodes[i].id.starts-with("grp:")
+            && !root.nodes[i].id.starts-with("lib:");
     }
-    // Row k leaves the subtree of row f (or the list ends).
     pure function past(k: int, f: int) -> bool {
         return k >= root.nodes.length || root.nodes[k].depth <= root.nodes[f].depth;
     }
-    // First row after f's subtree (looks 24 rows ahead), -1 without f.
     pure function sub-end(f: int) -> int {
         return f < 0 || f >= root.nodes.length ? -1 : past(f + 1, f) ? f + 1 : past(f + 2, f) ? f + 2 : past(f + 3, f) ? f + 3 : past(f + 4, f) ? f + 4 : past(f + 5, f) ? f + 5 : past(f + 6, f) ? f + 6 : past(f + 7, f) ? f + 7 : past(f + 8, f) ? f + 8 : past(f + 9, f) ? f + 9 : past(f + 10, f) ? f + 10 : past(f + 11, f) ? f + 11 : past(f + 12, f) ? f + 12 : past(f + 13, f) ? f + 13 : past(f + 14, f) ? f + 14 : past(f + 15, f) ? f + 15 : past(f + 16, f) ? f + 16 : past(f + 17, f) ? f + 17 : past(f + 18, f) ? f + 18 : past(f + 19, f) ? f + 19 : past(f + 20, f) ? f + 20 : past(f + 21, f) ? f + 21 : past(f + 22, f) ? f + 22 : past(f + 23, f) ? f + 23 : past(f + 24, f) ? f + 24 : f + 25;
     }
-    // Row i can take the running drag (not the dragged row nor its subtree).
     pure function takes-drop(i: int) -> bool {
-        return root.drag-from >= 0 && root.movable(i) && (i < root.drag-from || i >= root.drag-sub-end);
+        return root.drag-from >= 0 && !root.block-dragging && root.movable(i) && (i < root.drag-from || i >= root.drag-sub-end);
     }
+    pure function row-shift(i: int) -> length {
+        if (!root.block-dragging || root.drag-insert-idx < 0 || root.drag-block-h <= 0px) {
+            return 0px;
+        }
+        if (root.drag-insert-idx < root.drag-from && i >= root.drag-insert-idx && i < root.drag-from) {
+            return root.drag-block-h;
+        }
+        if (root.drag-insert-idx > root.drag-sub-end && i >= root.drag-sub-end && i < root.drag-insert-idx) {
+            return -root.drag-block-h;
+        }
+        return 0px;
+    }
+
+    function resolve-block-owner(k: int, depth: int) -> int {
+        if (k < 0 || k >= root.nodes.length) { return -1; }
+        if (root.has-block-callbacks) { return root.block-owner(k, depth); }
+        return root.nodes[k].kind == root.drag-kind && root.nodes[k].depth == depth ? k : -1;
+    }
+    function resolve-block-end(owner: int) -> int {
+        if (owner < 0 || owner >= root.nodes.length) { return -1; }
+        if (root.has-block-callbacks) {
+            let end = root.block-end(owner);
+            return end > owner ? end : owner + 1;
+        }
+        return root.sub-end(owner);
+    }
+
     function select-index(i: int) {
         if (i >= 0 && i < root.nodes.length) {
             root.selected-id = root.nodes[i].id;
-            // The row may not exist yet to report its index (virtualised list).
             root.reported-index = i;
-            // Rows out of view do not exist: bring the keyboard's row in.
-            list.ensure-row-visible(i, ScrollBehavior.instant);
+            root.scroll-target = i;
+            root.scroll-serial += 1;
         }
+    }
+    function row-select(i: int, id: string) {
+        fs.focus();
+        root.selected-id = id;
+        root.multi-ids = "";
+        root.anchor-index = i;
+    }
+    function row-context-select(i: int, id: string) {
+        fs.focus();
+        if (root.multi-ids.replace-all("," + id + ",", "") == root.multi-ids) {
+            root.selected-id = id;
+            root.multi-ids = "";
+            root.anchor-index = i;
+        }
+    }
+    function row-multi(i: int, id: string, mode: string) {
+        fs.focus();
+        if (mode == "range") {
+            root.range-requested(root.anchor-index >= 0 ? root.anchor-index : max(0, root.sel-index), i);
+        } else {
+            if (root.multi-ids == "" && root.selected-id != "" && root.selected-id != id && root.sel-index >= 0 && root.is-item(root.sel-index)) {
+                root.multi-ids = "," + root.selected-id + ",";
+            }
+            if (root.multi-ids.replace-all("," + id + ",", "") != root.multi-ids) {
+                root.multi-ids = root.multi-ids.replace-all("," + id + ",", ",");
+                if (root.multi-ids == ",") { root.multi-ids = ""; }
+            } else {
+                root.multi-ids = (root.multi-ids == "" ? "," : root.multi-ids) + id + ",";
+            }
+            root.anchor-index = i;
+        }
+    }
+    function row-context(id: string, ax: length, ay: length, step: string) {
+        root.menu-node = id;
+        root.menu-x = ax - root.absolute-position.x;
+        root.menu-y = ay - root.absolute-position.y;
+        if (root.dynamic-menus) {
+            if (root.menu-requested(id, step)) {
+                node-anchor.show-at(root.menu-x, root.menu-y);
+            }
+        } else if (step == "" && root.node-actions.length > 0) {
+            node-anchor.show-at(root.menu-x, root.menu-y);
+        }
+    }
+    function row-drag-started(i: int, kind: string, depth: int, label: string, icon: string) {
+        root.drag-from = i;
+        root.drag-kind = kind;
+        root.drag-depth = depth;
+        root.drag-ghost-label = label;
+        root.drag-ghost-icon = icon;
+        root.drag-target = -1;
+        root.drag-pos = "";
+        root.drag-insert-idx = -1;
+        root.drag-block-top = 0px;
+        root.drag-block-bottom = 0px;
+        if (kind == "section" || kind == "group") {
+            root.drag-sub-end = root.resolve-block-end(i);
+        } else {
+            root.drag-sub-end = root.sub-end(i);
+        }
+    }
+    function row-pointer-over(k: int) {
+        if (!root.block-dragging) { return; }
+        let owner = root.resolve-block-owner(k, root.drag-depth);
+        if (owner < 0) { return; }
+        if (owner == root.drag-from) {
+            root.drag-target = -1;
+            root.drag-pos = "";
+            root.drag-insert-idx = -1;
+        } else if (owner < root.drag-from) {
+            root.drag-target = owner;
+            root.drag-pos = "before";
+            root.drag-insert-idx = owner;
+        } else if (owner >= root.drag-sub-end) {
+            root.drag-target = owner;
+            root.drag-pos = "after";
+            root.drag-insert-idx = root.resolve-block-end(owner);
+        }
+    }
+    function row-drag-ended(id: string) {
+        if (root.drag-target >= 0 && root.drag-target < root.nodes.length && root.drag-pos != "") {
+            root.reordered(id, root.nodes[root.drag-target].id, root.drag-pos);
+        }
+        root.drag-from = -1;
+        root.drag-kind = "";
+        root.drag-sub-end = -1;
+        root.drag-y = -1000px;
+        root.drag-target = -1;
+        root.drag-pos = "";
+        root.drag-insert-idx = -1;
+        root.drag-block-top = 0px;
+        root.drag-block-bottom = 0px;
     }
 
     accessible-role: AccessibleRole.list;
@@ -455,10 +823,8 @@ export component TreeRail inherits Rectangle {
 
     VerticalLayout {
         padding: Theme.space-s;
-        // Measured: 4px between the search row and the first section's 6px air.
         spacing: Theme.space-xs;
 
-        // Search + the space's icon actions (28px, 2px apart).
         if root.show-search : HorizontalLayout {
             cross-axis-alignment: center;
             spacing: Theme.space-xxs;
@@ -476,7 +842,6 @@ export component TreeRail inherits Rectangle {
                 clicked => {
                     if (root.header-menus[i].length > 0) {
                         root.header-menu-index = i;
-                        // Measured: the menu's left edge 1px right of the button, 5px below it.
                         root.header-menu-x = self.absolute-position.x - root.absolute-position.x + 1px;
                         root.header-menu-y = self.absolute-position.y - root.absolute-position.y + self.height + 5px;
                         header-anchor.show-at(root.header-menu-x, root.header-menu-y);
@@ -523,105 +888,146 @@ export component TreeRail inherits Rectangle {
                 }
                 return reject;
             }
-            // Virtualised: only the rows in view exist (Capture lists hundreds).
-            // A ListView, not ScrollView > Rectangle > VerticalLayout: a Flickable
-            // only sizes its content from a direct layout child, so the old
-            // Rectangle wrapper left content-height = visible height (no scroll).
-            // Hover only: its pointer filter runs before the rows, so it knows
-            // the pointer is over the list without taking the rows' events.
+
             hover := TouchArea {
-                list := ListView {
-                    // Scrollbar only while the pointer is over the list.
-                    vertical-scrollbar-policy: hover.has-hover ? ScrollBarPolicy.as-needed : ScrollBarPolicy.always-off;
-                    for n[i] in root.nodes : TreeRow {
-                        visible: root.ok(i);
-                        height: !root.ok(i) ? 0px
-                            : n.kind == "section" || n.kind == "caption" ? Theme.rail-item-height + Theme.gap-inline
-                            : n.kind == "empty" ? 24px : Theme.rail-item-height;
-                        node: n;
-                        index: i;
-                        // Recents mirror documents: "rec:<id>" lights up with its document.
-                        // Only the row that opened the document is lit, never its mirror too.
-                        selected: n.id == root.selected-id || root.multi-ids.replace-all("," + n.id + ",", "") != root.multi-ids;
-                        primary-selected: n.id == root.selected-id;
-                        has-more: root.dynamic-menus || root.node-actions.length > 0;
-                        section-menus: root.dynamic-menus;
-                        can-reorder: root.can-reorder && !root.filtering && root.movable(i);
-                        being-dragged: root.drag-from == i;
-                        meta-accent: root.meta-accent;
-                        section-actions: root.section-actions;
-                        badge-slot: root.badge-slot;
-                        drag-y: root.drag-y;
-                        accepts-drop: root.takes-drop(i);
-                        select-request => {
-                            fs.focus();
-                            root.selected-id = n.id;
-                            root.multi-ids = "";
-                            root.anchor-index = i;
-                        }
-                        // A right click inside the selection keeps it (its menu acts on all).
-                        context-select => {
-                            fs.focus();
-                            if (root.multi-ids.replace-all("," + n.id + ",", "") == root.multi-ids) {
-                                root.selected-id = n.id;
-                                root.multi-ids = "";
-                                root.anchor-index = i;
-                            }
-                        }
-                        multi-click(mode) => {
-                            fs.focus();
-                            if (mode == "range") {
-                                root.range-requested(root.anchor-index >= 0 ? root.anchor-index : max(0, root.sel-index), i);
-                            } else {
-                                // The first ⌘-click keeps the row already lit in the selection.
-                                if (root.multi-ids == "" && root.selected-id != "" && root.selected-id != n.id && root.sel-index >= 0 && root.is-item(root.sel-index)) {
-                                    root.multi-ids = "," + root.selected-id + ",";
+                if !root.can-reorder : VirtualTreeList {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    nodes: root.nodes;
+                    selected-id: root.selected-id;
+                    multi-ids: root.multi-ids;
+                    has-more: root.dynamic-menus || root.node-actions.length > 0;
+                    section-menus: root.dynamic-menus;
+                    meta-accent: root.meta-accent;
+                    section-actions: root.section-actions;
+                    badge-slot: root.badge-slot;
+                    filtering: root.filtering;
+                    query: root.query;
+                    pointer-hover: hover.has-hover;
+                    scroll-serial: root.scroll-serial;
+                    scroll-target: root.scroll-target;
+                    row-select(i, id) => { root.row-select(i, id); }
+                    row-context-select(i, id) => { root.row-context-select(i, id); }
+                    row-multi(i, id, mode) => { root.row-multi(i, id, mode); }
+                    row-activated(id) => { root.activated(id); }
+                    row-new-tab(id) => { root.opened-in-new-tab(id); }
+                    row-toggled(id) => { root.toggled(id); }
+                    row-section-action(id, action) => { root.section-action(id, action); }
+                    row-report-index(idx) => { root.reported-index = idx; }
+                    row-context(id, ax, ay, step) => { root.row-context(id, ax, ay, step); }
+                }
+
+                if root.can-reorder : drag-wrap := Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    clip: true;
+
+                    drag-flick := Flickable {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        content-width: parent.width;
+                        content-height: drag-col.preferred-height;
+                        mouse-drag-pan-enabled: false;
+
+                        drag-col := VerticalLayout {
+                            width: parent.width;
+                            for n[i] in root.nodes : TreeRow {
+                                visible: root.ok(i);
+                                height: !root.ok(i) ? 0px
+                                    : (n.kind == "section" || n.kind == "caption" || n.kind == "group") ? Theme.rail-item-height + Theme.gap-inline
+                                    : n.kind == "empty" ? 24px : Theme.rail-item-height;
+                                node: n;
+                                index: i;
+                                selected: n.id == root.selected-id || root.multi-ids.replace-all("," + n.id + ",", "") != root.multi-ids;
+                                primary-selected: n.id == root.selected-id;
+                                has-more: root.dynamic-menus || root.node-actions.length > 0;
+                                section-menus: root.dynamic-menus;
+                                can-reorder: !root.filtering && ((n.kind == "section" || n.kind == "group") || root.movable(i));
+                                being-dragged: root.drag-from == i;
+                                in-dragged-block: root.block-dragging && i >= root.drag-from && i < root.drag-sub-end;
+                                block-dragging: root.block-dragging;
+                                shift-y: root.row-shift(i);
+                                drag-from: root.drag-from;
+                                drag-sub-end: root.drag-sub-end;
+                                meta-accent: root.meta-accent;
+                                section-actions: root.section-actions;
+                                badge-slot: root.badge-slot;
+                                drag-y: root.block-dragging ? clamp(root.drag-y, 0px, max(0px, drag-col.height - 1px)) : root.drag-y;
+                                accepts-drop: root.takes-drop(i);
+                                select-request => { root.row-select(i, n.id); }
+                                context-select => { root.row-context-select(i, n.id); }
+                                multi-click(mode) => { root.row-multi(i, n.id, mode); }
+                                activated => { root.activated(n.id); }
+                                new-tab => { root.opened-in-new-tab(n.id); }
+                                toggled => { root.toggled(n.id); }
+                                section-action(action) => { root.section-action(n.id, action); }
+                                report-index(idx) => { root.reported-index = idx; }
+                                context(ax, ay) => { root.row-context(n.id, ax, ay, ""); }
+                                context-step(ax, ay, step) => { root.row-context(n.id, ax, ay, step); }
+                                drag-started(kind, depth, label, icon) => { root.row-drag-started(i, kind, depth, label, icon); }
+                                drag-moved(y) => { root.drag-y = y; }
+                                pointer-over(row-idx) => { root.row-pointer-over(row-idx); }
+                                report-block-top(y) => { root.drag-block-top = y; }
+                                report-block-bottom(y) => { root.drag-block-bottom = y; }
+                                zone-changed(zone) => {
+                                    if (!root.block-dragging) {
+                                        if (zone != "") {
+                                            root.drag-target = i;
+                                            root.drag-pos = zone;
+                                        } else if (root.drag-target == i) {
+                                            root.drag-target = -1;
+                                        }
+                                    }
                                 }
-                                if (root.multi-ids.replace-all("," + n.id + ",", "") != root.multi-ids) {
-                                    root.multi-ids = root.multi-ids.replace-all("," + n.id + ",", ",");
-                                    if (root.multi-ids == ",") { root.multi-ids = ""; }
-                                } else {
-                                    root.multi-ids = (root.multi-ids == "" ? "," : root.multi-ids) + n.id + ",";
+                                drag-ended => { root.row-drag-ended(n.id); }
+                                drag-cancelled => {
+                                    root.drag-target = -1;
+                                    root.drag-pos = "";
+                                    root.row-drag-ended(n.id);
                                 }
-                                root.anchor-index = i;
                             }
                         }
-                        activated => { root.activated(n.id); }
-                        new-tab => { root.opened-in-new-tab(n.id); }
-                        toggled => { root.toggled(n.id); }
-                        section-action(action) => { root.section-action(n.id, action); }
-                        report-index(idx) => { root.reported-index = idx; }
-                        context(ax, ay) => {
-                            root.menu-node = n.id;
-                            root.menu-x = ax - root.absolute-position.x;
-                            root.menu-y = ay - root.absolute-position.y;
-                            if (root.dynamic-menus) {
-                                if (root.menu-requested(n.id, "")) {
-                                    node-anchor.show-at(root.menu-x, root.menu-y);
-                                }
-                            } else if (root.node-actions.length > 0) {
-                                node-anchor.show-at(root.menu-x, root.menu-y);
+                    }
+
+                    // Floating header pill following the pointer during section/project drag.
+                    if root.block-dragging : Rectangle {
+                        x: 2px;
+                        y: clamp(root.drag-y + drag-flick.content-y - 16px, 0px, max(0px, drag-wrap.height - 32px));
+                        width: max(0px, drag-wrap.width - 4px);
+                        height: 32px;
+                        border-radius: Theme.radius-control;
+                        background: Theme.bg-elevated;
+                        border-width: 1px;
+                        border-color: Theme.accent.with-alpha(0.65);
+                        drop-shadow-blur: 18px;
+                        drop-shadow-offset-y: 6px;
+                        drop-shadow-color: #00000080;
+                        HorizontalLayout {
+                            padding-left: Theme.space-s;
+                            padding-right: Theme.space-s;
+                            spacing: Theme.gap-inline;
+                            cross-axis-alignment: center;
+                            Icon {
+                                d: Icons.grip;
+                                size: 12px;
+                                color: Theme.text-primary;
                             }
-                        }
-                        drag-moved(y) => {
-                            root.drag-from = i;
-                            root.drag-y = y;
-                        }
-                        zone-changed(zone) => {
-                            if (zone != "") {
-                                root.drag-target = i;
-                                root.drag-pos = zone;
-                            } else if (root.drag-target == i) {
-                                root.drag-target = -1;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.drag-ghost-label;
+                                color: Theme.text-primary;
+                                font-family: Theme.font;
+                                font-size: Theme.font-rail;
+                                font-weight: 500;
+                                overflow: elide;
+                                vertical-alignment: center;
                             }
-                        }
-                        drag-ended => {
-                            if (root.drag-target >= 0 && root.drag-target < root.nodes.length && root.drag-pos != "") {
-                                root.reordered(n.id, root.nodes[root.drag-target].id, root.drag-pos);
-                            }
-                            root.drag-from = -1;
-                            root.drag-y = -1000px;
-                            root.drag-target = -1;
                         }
                     }
                 }
@@ -629,8 +1035,6 @@ export component TreeRail inherits Rectangle {
         }
     }
 
-    // Menus are drawn by the window's MenuLayerHost (no PopupWindow): two
-    // invisible anchors over the rail, opened at a point of it.
     node-anchor := MenuAnchor {
         x: 0px;
         y: 0px;
@@ -640,11 +1044,9 @@ export component TreeRail inherits Rectangle {
         use-actions: true;
         actions: root.dynamic-menus ? root.dynamic-actions
             : root.menu-alt && root.alt-node-actions.length > 0 ? root.alt-node-actions : root.node-actions;
-        // Measured: the real row menu is 225px wide.
         menu-width: 225px;
         picked-action(id) => {
             if (root.dynamic-menus && root.menu-requested(root.menu-node, id)) {
-                // A next step (« Nouveau ▸ »): the same spot, the new list.
                 self.show-at(root.menu-x, root.menu-y);
             } else if (id == "delete" && root.multi-ids.replace-all("," + root.menu-node + ",", "") != root.multi-ids) {
                 root.delete-requested(root.multi-ids);

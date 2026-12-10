@@ -61,6 +61,10 @@ struct KeyboardEntry {
 struct KeyboardTable {
     dispatcher: ChordDispatcher,
     entries: HashMap<BindingId, KeyboardEntry>,
+    /// Physical keys whose key-down was consumed by our hook (so OS async key
+    /// state never marked them down), with the time of press so a missed
+    /// release cannot permanently block solo hotkeys.
+    consumed_down: HashMap<rdev::Key, std::time::Instant>,
 }
 
 // ─── Mouse binding types ────────────────────────────────────────────────────
@@ -153,6 +157,7 @@ impl GlobalInputHook {
         if !paused {
             if let Ok(mut table) = self.keyboard.lock() {
                 table.dispatcher.reset_held();
+                table.consumed_down.clear();
             }
         }
         info!(paused, "GlobalInputHook pause state changed");
@@ -364,6 +369,8 @@ impl GlobalInputHook {
 
         let mut map = self.mouse_bindings.lock().unwrap();
         map.entry(binding_key).or_default().push(entry);
+        #[cfg(target_os = "windows")]
+        rdev::win_set_mouse_capture(true);
         info!("Registered mouse binding: {}", id);
         id
     }
@@ -375,6 +382,8 @@ impl GlobalInputHook {
             entries.retain(|e| e.id != id);
         }
         map.retain(|_, entries| !entries.is_empty());
+        #[cfg(target_os = "windows")]
+        rdev::win_set_mouse_capture(!map.is_empty());
         info!("Unregistered mouse binding: {}", id);
     }
 
@@ -383,6 +392,8 @@ impl GlobalInputHook {
     /// Stop the hook thread.
     pub fn stop(&self) {
         self.running.store(false, Ordering::Relaxed);
+        #[cfg(target_os = "windows")]
+        rdev::win_stop_grab();
         info!("GlobalInputHook stop requested");
     }
 
@@ -474,15 +485,37 @@ fn spawn_grab_thread(handles: GrabHandles) {
                 match &event.event_type {
                     rdev::EventType::KeyPress(key) => {
                         if let Ok(mut table) = keyboard.lock() {
-                            reset_held_if_tap_was_reenabled(&mut table.dispatcher);
-                            prune_keys_released_behind_the_tap(&mut table.dispatcher, *key);
+                            reset_held_if_tap_was_reenabled(&mut table);
+                            prune_keys_released_behind_the_tap(&mut table, *key);
+                            #[cfg(target_os = "macos")]
+                            if super::chord::modifier_of_key(key).is_none() {
+                                table.dispatcher.sync_modifiers(rdev::event_modifier_state);
+                            }
                             let fired = table.dispatcher.key_press(*key);
-                            consume |= run_keyboard_edges(&table, &fired, true);
+                            if fired.is_empty()
+                                && table.dispatcher.has_key_chord_for(*key)
+                                && table.dispatcher.modifier_mask() != 0
+                            {
+                                info!(
+                                    key = ?key,
+                                    held = ?table.dispatcher.held_keys(),
+                                    "KeyChord main key pressed but modifiers did not match"
+                                );
+                            }
+                            let swallowed = run_keyboard_edges(&table, &fired, true);
+                            // Windows Raw Input observes keys without suppressing them,
+                            // so OS async key state always reflects the press.
+                            #[cfg(not(target_os = "windows"))]
+                            if swallowed {
+                                table.consumed_down.insert(*key, std::time::Instant::now());
+                            }
+                            consume |= swallowed;
                         }
                     }
                     rdev::EventType::KeyRelease(key) => {
                         if let Ok(mut table) = keyboard.lock() {
-                            reset_held_if_tap_was_reenabled(&mut table.dispatcher);
+                            reset_held_if_tap_was_reenabled(&mut table);
+                            table.consumed_down.remove(key);
                             let fired = table.dispatcher.key_release(*key);
                             consume |= run_keyboard_edges(&table, &fired, false);
                         }
@@ -665,7 +698,7 @@ fn run_keyboard_edges(table: &KeyboardTable, fired: &[(BindingId, Edge)], is_pre
         };
         match edge {
             Edge::Press => {
-                debug!("Keyboard binding fired (press)");
+                info!(binding_id = %entry.id, "Keyboard binding fired (press)");
                 (entry.callbacks.on_press)();
                 consume |= is_press && entry.consume_event;
             }
@@ -696,13 +729,14 @@ fn run_keyboard_edges(table: &KeyboardTable, fired: &[(BindingId, Edge)], is_pre
 ///
 /// No-op off macOS: no other backend re-arms a tap behind our back.
 #[cfg(target_os = "macos")]
-fn reset_held_if_tap_was_reenabled(dispatcher: &mut ChordDispatcher) {
+fn reset_held_if_tap_was_reenabled(table: &mut KeyboardTable) {
     use std::sync::atomic::AtomicU64;
     static LAST_REENABLE: AtomicU64 = AtomicU64::new(0);
     let current = rdev::TAP_REENABLE_COUNT.load(Ordering::SeqCst);
     if current != LAST_REENABLE.load(Ordering::SeqCst) {
         LAST_REENABLE.store(current, Ordering::SeqCst);
-        dispatcher.reset_held();
+        table.dispatcher.reset_held();
+        table.consumed_down.clear();
         // The patched rdev's only trace of a re-arm is an `eprintln!` on stderr,
         // which the file log never captures — so a tap that macOS switched off
         // and rdev switched back on left no record at all. Log it here, from
@@ -713,6 +747,23 @@ fn reset_held_if_tap_was_reenabled(dispatcher: &mut ChordDispatcher) {
             target: "hotkey.lifecycle",
             rearm_count = current,
             "macOS disabled the CGEventTap and rdev re-enabled it — held-key state reset"
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn reset_held_if_tap_was_reenabled(table: &mut KeyboardTable) {
+    use std::sync::atomic::AtomicU64;
+    static LAST_REINSTALL: AtomicU64 = AtomicU64::new(0);
+    let current = rdev::HOOK_REINSTALL_COUNT.load(Ordering::SeqCst);
+    if current != LAST_REINSTALL.load(Ordering::SeqCst) {
+        LAST_REINSTALL.store(current, Ordering::SeqCst);
+        table.dispatcher.reset_held();
+        table.consumed_down.clear();
+        warn!(
+            target: "hotkey.lifecycle",
+            reinstall_count = current,
+            "Windows Raw Input keyboard sink was re-registered — held-key state reset"
         );
     }
 }
@@ -794,11 +845,70 @@ fn spawn_tap_watchdog(alive: Arc<AtomicBool>) {
         });
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn spawn_tap_watchdog(alive: Arc<AtomicBool>) {
+    const TICK: std::time::Duration = std::time::Duration::from_secs(15);
+    const HEARTBEAT_EVERY_TICKS: u32 = 60;
+    const WARN_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60);
+
+    let _ = std::thread::Builder::new()
+        .name("munrel-tap-watchdog".to_string())
+        .spawn(move || {
+            let mut ticks: u32 = 0;
+            let mut prev_key_events: Option<u64> = None;
+            let mut last_warn: Option<std::time::Instant> = None;
+            while alive.load(Ordering::SeqCst) {
+                std::thread::sleep(TICK);
+                if !alive.load(Ordering::SeqCst) {
+                    break;
+                }
+                ticks = ticks.wrapping_add(1);
+                let st = rdev::win_hook_status();
+                if !st.armed {
+                    continue;
+                }
+                let key_silent = prev_key_events == Some(st.key_hook_events);
+                let key_down_unseen = key_silent && st.any_key_down;
+                let lost_ownership = !st.raw_keyboard_owned;
+                prev_key_events = Some(st.key_hook_events);
+
+                let cooled = last_warn.is_none_or(|t| t.elapsed() >= WARN_COOLDOWN);
+                if (key_down_unseen || lost_ownership) && cooled {
+                    last_warn = Some(std::time::Instant::now());
+                    let reinstall_count = rdev::HOOK_REINSTALL_COUNT.load(Ordering::SeqCst);
+                    warn!(
+                        target: "hotkey.lifecycle",
+                        raw_events = st.hook_events,
+                        raw_key_events = st.key_hook_events,
+                        key_down_unseen,
+                        raw_keyboard_owned = st.raw_keyboard_owned,
+                        reinstall_count,
+                        "Windows Raw Input keyboard sink lost events or ownership — re-registering"
+                    );
+                    eprintln!(
+                        "shortcuts: Windows Raw Input sink lost keyboard (key_down_unseen={key_down_unseen}, raw_keyboard_owned={}), re-registering",
+                        st.raw_keyboard_owned
+                    );
+                    rdev::win_request_rehook();
+                } else if ticks % HEARTBEAT_EVERY_TICKS == 0 {
+                    info!(
+                        target: "hotkey.lifecycle",
+                        raw_events = st.hook_events,
+                        raw_key_events = st.key_hook_events,
+                        raw_keyboard_owned = st.raw_keyboard_owned,
+                        reinstall_count = rdev::HOOK_REINSTALL_COUNT.load(Ordering::SeqCst),
+                        "tap watchdog heartbeat"
+                    );
+                }
+            }
+        });
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn spawn_tap_watchdog(_alive: Arc<AtomicBool>) {}
 
-#[cfg(not(target_os = "macos"))]
-fn reset_held_if_tap_was_reenabled(_dispatcher: &mut ChordDispatcher) {}
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn reset_held_if_tap_was_reenabled(_table: &mut KeyboardTable) {}
 
 /// Reconcile held modifiers with the flags of the event being dispatched.
 ///
@@ -807,8 +917,10 @@ fn reset_held_if_tap_was_reenabled(_dispatcher: &mut ChordDispatcher) {}
 /// working until I pressed some other key" outage. The snapshot on the current
 /// native event reconciles those modifiers without consulting later HID state.
 #[cfg(target_os = "macos")]
-fn prune_keys_released_behind_the_tap(dispatcher: &mut ChordDispatcher, incoming: rdev::Key) {
-    let dropped = dispatcher.prune_released(incoming, rdev::event_modifier_state);
+fn prune_keys_released_behind_the_tap(table: &mut KeyboardTable, incoming: rdev::Key) {
+    let dropped = table
+        .dispatcher
+        .prune_released(incoming, rdev::event_modifier_state);
     if !dropped.is_empty() {
         warn!(
             target: "hotkey.lifecycle",
@@ -818,8 +930,43 @@ fn prune_keys_released_behind_the_tap(dispatcher: &mut ChordDispatcher, incoming
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn prune_keys_released_behind_the_tap(_dispatcher: &mut ChordDispatcher, _incoming: rdev::Key) {}
+/// Drop held keys whose release the Windows hook missed (lock screen, UAC,
+/// elevated foreground window, sleep), skipping keys whose press our own hook
+/// consumed so Windows async key state never marked them down.
+#[cfg(any(target_os = "windows", test))]
+fn prune_table_keys(
+    table: &mut KeyboardTable,
+    incoming: rdev::Key,
+    is_down: impl Fn(rdev::Key) -> Option<bool>,
+) -> Vec<rdev::Key> {
+    const CONSUMED_TTL: std::time::Duration = std::time::Duration::from_secs(5);
+    let now = std::time::Instant::now();
+    table
+        .consumed_down
+        .retain(|_, at| now.saturating_duration_since(*at) < CONSUMED_TTL);
+    let consumed = &table.consumed_down;
+    table.dispatcher.prune_released(incoming, |key| {
+        if consumed.contains_key(&key) {
+            return None;
+        }
+        is_down(key)
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn prune_keys_released_behind_the_tap(table: &mut KeyboardTable, incoming: rdev::Key) {
+    let dropped = prune_table_keys(table, incoming, rdev::key_is_down);
+    if !dropped.is_empty() {
+        warn!(
+            target: "hotkey.lifecycle",
+            dropped = ?dropped,
+            "held keys reconciled with Windows async key state"
+        );
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn prune_keys_released_behind_the_tap(_table: &mut KeyboardTable, _incoming: rdev::Key) {}
 
 fn rdev_button_to_mouse_button(btn: &rdev::Button) -> Option<MouseButton> {
     match btn {
@@ -1093,5 +1240,23 @@ mod tests {
         assert_eq!(modifiers, vec![Modifier::Meta]);
         assert!(parse_hotkey_to_rdev("Ctrl").is_err());
         assert!(parse_hotkey_to_rdev("RightCtrl+RightCmd").is_err());
+    }
+
+    #[test]
+    fn stale_key_pruning_drops_missed_releases_but_keeps_consumed_keys() {
+        let mut table = KeyboardTable::default();
+        let _ = table.dispatcher.key_press(rdev::Key::MetaLeft);
+        let _ = table.dispatcher.key_press(rdev::Key::ControlRight);
+        // Simulate a consumed PTT key-down: OS async state reports false for
+        // both keys, yet only the unconsumed stale key (MetaLeft) may be pruned.
+        table
+            .consumed_down
+            .insert(rdev::Key::ControlRight, std::time::Instant::now());
+        let dropped = prune_table_keys(&mut table, rdev::Key::AltGr, |_| Some(false));
+        assert_eq!(dropped, vec![rdev::Key::MetaLeft]);
+        // Releasing ControlRight clears consumed_down.
+        table.consumed_down.remove(&rdev::Key::ControlRight);
+        let _ = table.dispatcher.key_release(rdev::Key::ControlRight);
+        assert!(table.consumed_down.is_empty());
     }
 }

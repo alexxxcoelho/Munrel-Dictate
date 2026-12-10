@@ -36,6 +36,9 @@ export component Select inherits FieldColumn {
     property <string> shown: root.items.length > 0
         ? (root.current-index >= 0 && root.current-index < root.items.length ? root.items[root.current-index].label : "")
         : (root.current-index >= 0 && root.current-index < root.options.length ? root.options[root.current-index] : "");
+    property <string> shown-icon: root.items.length > 0
+        ? (root.current-index >= 0 && root.current-index < root.items.length ? root.items[root.current-index].icon : "")
+        : (root.current-index >= 0 && root.current-index < root.icons.length ? root.icons[root.current-index] : "");
 
     box := FieldBox {
         focused: anchor.is-open;
@@ -56,6 +59,12 @@ export component Select inherits FieldColumn {
         Rectangle {
             opacity: anchor.covering ? 0 : 1;
             FieldContent {
+                if root.shown-icon != "" : Icon {
+                    d: root.shown-icon;
+                    size: 15px;
+                    color: Icons.harness-tint(root.shown-icon).alpha > 0
+                        ? Icons.harness-tint(root.shown-icon) : Theme.text-secondary;
+                }
                 Body {
                     horizontal-stretch: 1;
                     text: root.shown;
@@ -83,7 +92,7 @@ export component Select inherits FieldColumn {
             searchable: root.searchable;
             details: root.details;
             current-index: root.current-index;
-            label-x: Theme.space-m;
+            label-x: root.shown-icon != "" ? Theme.space-m + 15px + Theme.space-s : Theme.space-m;
             trigger-radius: Theme.radius-control;
             picked-index(i) => {
                 root.current-index = i;

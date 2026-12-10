@@ -36,6 +36,9 @@ pub const SIGNUP_SOURCE: &str = "munrel_dictate";
 pub const PRODUCT_ID: &str = "munrel-dictate";
 /// Service name of the session in the OS secret store (the bundle id).
 pub const SECRET_SERVICE: &str = "ch.munrel.dictate";
+/// Separate service name when talking to a non-production gateway so dev
+/// runs never overwrite or clear the production Keychain session.
+pub const SECRET_SERVICE_DEV: &str = "ch.munrel.dictate.dev";
 
 /// Shown when the OS secret store could not be used.
 pub const SECRET_STORE_FALLBACK: &str = "Le trousseau du système est indisponible : la session est gardée dans un fichier lisible par votre seul compte utilisateur.";
@@ -58,13 +61,23 @@ fn use_os_store() -> bool {
     )
 }
 
+fn secret_service_for(gateway_url: &str) -> (&'static str, &'static str) {
+    if gateway_url == crate::core::settings::DEFAULT_GATEWAY_URL {
+        (SECRET_SERVICE, "secrets")
+    } else {
+        (SECRET_SERVICE_DEV, "secrets-dev")
+    }
+}
+
 /// The one token store of the process.
 fn store() -> Arc<SecretTokenStore> {
     STORE
         .get_or_init(|| {
-            let fallback = crate::core::paths::state_dir().join("secrets");
+            let (service, fallback_name) =
+                secret_service_for(&crate::core::settings::resolved_gateway());
+            let fallback = crate::core::paths::state_dir().join(fallback_name);
             Arc::new(SecretTokenStore::for_app(
-                SECRET_SERVICE,
+                service,
                 &fallback,
                 use_os_store(),
             ))
@@ -674,5 +687,17 @@ mod tests {
     fn the_cloud_client_strips_a_trailing_slash() {
         let cloud = Cloud::new("https://api.munrel.com/");
         assert_eq!(cloud.base_url(), "https://api.munrel.com");
+    }
+
+    #[test]
+    fn dev_and_prod_gateways_use_separate_keychain_services() {
+        assert_eq!(
+            secret_service_for(crate::core::settings::DEFAULT_GATEWAY_URL),
+            (SECRET_SERVICE, "secrets")
+        );
+        assert_eq!(
+            secret_service_for(crate::core::settings::DEV_GATEWAY_URL),
+            (SECRET_SERVICE_DEV, "secrets-dev")
+        );
     }
 }

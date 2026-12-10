@@ -245,6 +245,11 @@ use crate::linux::{display_size as _display_size, listen as _listen, simulate as
 mod windows;
 #[cfg(target_os = "windows")]
 pub use crate::windows::Keyboard;
+#[cfg(all(target_os = "windows", feature = "unstable_grab"))]
+pub use crate::windows::{
+    key_is_down, win_hook_status, win_request_rehook, win_set_mouse_capture, win_stop_grab,
+    WinHookStatus, HOOK_REINSTALL_COUNT,
+};
 #[cfg(target_os = "windows")]
 use crate::windows::{display_size as _display_size, listen as _listen, simulate as _simulate};
 

@@ -21,6 +21,7 @@ pub fn from_catalog_row(row: &CatalogRow, roots: &ModelRoots) -> Option<ModelDes
     if !is_allowed_url(url) {
         return None;
     }
+    let url = crate::descriptor::normalize_download_url(url);
     let digest = row.sha256.as_deref()?.trim();
     if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;

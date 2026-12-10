@@ -430,6 +430,8 @@ export component RecordDetail inherits Rectangle {
     property <int> request-end;
     property <int> copy-serial;
     property <int> copy-block: -1;
+    property <string> last-record-id;
+    property <bool> single-text: !root.timed && !root.shown.pending && root.derived && !root.shown.markdown && root.shown.whole != "";
 
     changed press-y => {
         if (root.has-band) {
@@ -491,12 +493,8 @@ export component RecordDetail inherits Rectangle {
     init => { if (root.record.versions.length > 0) { root.reset(); } }
 
     function reset() {
-        root.picked-type = "";
-        root.playing = false;
-        root.position = 0;
-        root.rate = 1;
-        root.toast = "";
-        root.menu = "";
+        let same = root.record.id != "" && root.record.id == root.last-record-id;
+        root.last-record-id = root.record.id;
         if (root.record.versions.length > 0) {
             root.versions = root.record.versions;
         } else {
@@ -504,6 +502,19 @@ export component RecordDetail inherits Rectangle {
                 { id: "raw", label: @tr("Original"), kind: "raw", meta: "", blocks: root.record.paragraphs, pending: false },
             ];
         }
+        if (same) {
+            root.active = clamp(root.active, 0, max(0, root.versions.length - 1));
+            root.generated = root.versions.length - 1;
+            root.blocks = root.versions[root.active].blocks;
+            root.close-overlays();
+            return;
+        }
+        root.picked-type = "";
+        root.playing = false;
+        root.position = 0;
+        root.rate = 1;
+        root.toast = "";
+        root.menu = "";
         // Opens on the latest text; the split button's « back » returns to the Original.
         root.active = root.record.latest > 0 && root.record.latest < root.versions.length ? root.record.latest : 0;
         root.previous = root.active > 0 ? 0 : -1;
@@ -548,17 +559,21 @@ export component RecordDetail inherits Rectangle {
 
     // ── Corrections ── whole-word count and replace over every block (host side).
     pure function count-all(word: string) -> int {
-        return CaptureText.count-all(root.blocks, word);
+        return root.single-text
+            ? CaptureText.count-word(root.shown.whole, word)
+            : CaptureText.count-all(root.blocks, word);
     }
     function apply-fix(scope: string, always: bool) {
         let count = root.count-all(root.fix-original);
         // The stored text is rewritten first (same block / offsets).
         CaptureBackend.fix-word(root.record.id, root.shown.id, root.fix-block, root.fix-start, root.fix-end,
             root.fix-original, root.fix-next, scope, always);
-        if (scope == "everywhere" && count >= 2) {
-            CaptureText.replace-all(root.blocks, root.fix-original, root.fix-next);
-        } else {
-            root.blocks[root.fix-block] = CaptureText.splice(root.blocks[root.fix-block], root.fix-start, root.fix-end, root.fix-next);
+        if (!root.single-text) {
+            if (scope == "everywhere" && count >= 2) {
+                CaptureText.replace-all(root.blocks, root.fix-original, root.fix-next);
+            } else {
+                root.blocks[root.fix-block] = CaptureText.splice(root.blocks[root.fix-block], root.fix-start, root.fix-end, root.fix-next);
+            }
         }
         let message = scope == "everywhere" && count >= 2 ? @tr("{n} occurrence corrigée" | "{n} occurrences corrigées" % count) : @tr("Corrigé");
         root.toast = always ? @tr("{} · désormais toujours", message) : message;
@@ -948,7 +963,7 @@ export component RecordDetail inherits Rectangle {
     }
     // « Corriger » on a selection: the words it touches open in the field.
     function correct-selection() {
-        let text = root.blocks[root.sel-block];
+        let text = root.single-text ? root.shown.whole : root.blocks[root.sel-block];
         root.request-block = root.sel-block;
         root.request-start = CaptureText.word-start(text, root.sel-start);
         root.request-end = CaptureText.word-end(text, max(root.sel-start, root.sel-end - 1));
