@@ -4677,7 +4677,7 @@ dependencies = [
 
 [[package]]
 name = "munrel-dictate-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -4701,6 +4701,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit 0.3.2",
+ "open",
  "reqwest",
  "serde",
  "serde_json",

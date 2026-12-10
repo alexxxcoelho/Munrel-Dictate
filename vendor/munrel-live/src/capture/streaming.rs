@@ -54,6 +54,18 @@ fn device_name(device: &Device) -> Option<String> {
     device.description().ok().map(|d| d.name().to_string())
 }
 
+/// Whether a cpal stream error means the stream is dead.
+///
+/// cpal also reports notices through the error callback while audio keeps
+/// flowing. On Windows a single WASAPI data discontinuity arrives as `Xrun`,
+/// which is common when a call app shares the microphone.
+fn is_fatal_stream_error(kind: cpal::ErrorKind) -> bool {
+    !matches!(
+        kind,
+        cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied | cpal::ErrorKind::DeviceChanged
+    )
+}
+
 /// Streaming audio capture that writes directly to disk.
 ///
 /// Key differences from AudioCapture:
@@ -1077,6 +1089,10 @@ impl StreamingAudioCapture {
                     producer.push(&mono_samples);
                 },
                 move |err| {
+                    if !is_fatal_stream_error(err.kind()) {
+                        tracing::warn!("Audio input stream glitch, still recording: {err}");
+                        return;
+                    }
                     tracing::error!("Audio input stream failed: {err}");
                     // First error wins; polled by the transcription loops so
                     // a dead stream surfaces in the UI instead of recording
@@ -1622,6 +1638,13 @@ fn sanitize_bench_feed_speed(speed: f64) -> f64 {
 #[cfg(all(test, debug_assertions))]
 mod file_feed_tests {
     use super::*;
+
+    #[test]
+    fn an_audio_glitch_does_not_stop_the_recording() {
+        assert!(!is_fatal_stream_error(cpal::ErrorKind::Xrun));
+        assert!(is_fatal_stream_error(cpal::ErrorKind::DeviceNotAvailable));
+        assert!(is_fatal_stream_error(cpal::ErrorKind::StreamInvalidated));
+    }
 
     #[test]
     fn drained_mixed_pcm_matches_stems_and_archived_tracks() {

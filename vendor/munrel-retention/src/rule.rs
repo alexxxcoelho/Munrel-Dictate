@@ -22,14 +22,19 @@ pub enum ItemKind {
     /// A screen-capture frame image. Applied through the host's existing
     /// frame-retention setting, see [`screenshot_retention_days`].
     RememberScreenshot,
+    /// The text read from a screen-capture frame. Applied by the host, see
+    /// [`text_retention_hours`]; the app, window, address and time of the frame
+    /// stay.
+    RememberText,
 }
 
 impl ItemKind {
-    pub const ALL: [ItemKind; 4] = [
+    pub const ALL: [ItemKind; 5] = [
         Self::Dictation,
         Self::Meeting,
         Self::Import,
         Self::RememberScreenshot,
+        Self::RememberText,
     ];
 
     pub fn id(self) -> &'static str {
@@ -38,6 +43,7 @@ impl ItemKind {
             Self::Meeting => "meeting",
             Self::Import => "import",
             Self::RememberScreenshot => "remember_screenshot",
+            Self::RememberText => "remember_text",
         }
     }
 
@@ -48,7 +54,7 @@ impl ItemKind {
     /// Recordings carry a duration and a size; screenshots carry neither
     /// condition here (their rule is a plain delay).
     pub fn has_conditions(self) -> bool {
-        !matches!(self, Self::RememberScreenshot)
+        !matches!(self, Self::RememberScreenshot | Self::RememberText)
     }
 }
 
@@ -210,6 +216,20 @@ pub fn screenshot_retention_days(rules: &[Rule]) -> Option<u32> {
     }
 }
 
+/// Hours the host keeps the text of a screen-capture frame, 0 = always: the
+/// first enabled `RememberText` rule, or always without one.
+pub fn text_retention_hours(rules: &[Rule]) -> u32 {
+    let facts = ItemFacts {
+        kind: ItemKind::RememberText,
+        duration_ms: None,
+        size_bytes: None,
+    };
+    match first_match(rules, &facts).map(|r| r.action) {
+        Some(Action::DeleteAfter { secs }) => secs.div_ceil(3600).clamp(1, 24 * 3650) as u32,
+        _ => 0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -273,6 +293,8 @@ mod tests {
         };
         assert!(first_match(&rules, &import).is_none());
         assert_eq!(screenshot_retention_days(&rules), Some(7));
+        assert_eq!(text_retention_hours(&rules), 24);
+        assert_eq!(text_retention_hours(&[]), 0);
     }
 
     #[test]

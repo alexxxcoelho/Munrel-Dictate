@@ -744,6 +744,10 @@ msgstr "1 month"
 msgid "Capture d'écran Remember"
 msgstr "Remember screenshot"
 
+#: ui/settings/retention-data.slint:57
+msgid "Texte extrait Remember"
+msgstr "Remember extracted text"
+
 msgid "1 semaine"
 msgstr "1 week"
 

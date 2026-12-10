@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
@@ -107,6 +107,8 @@ transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["me
 [target.'cfg(target_os = "windows")'.dependencies]
 # Same reason as on macOS; same features as the engine (Vulkan backend).
 transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["vulkan"] }
+# Browser launch without `cmd /C start`, which cuts a URL at its first `&`.
+open = "5"
 
 [dev-dependencies]
 tempfile = "3"

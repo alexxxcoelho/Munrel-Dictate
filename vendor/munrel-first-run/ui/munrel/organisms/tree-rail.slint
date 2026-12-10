@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 // TreeRail: the shared left rail for spaces, pages, recordings and workflows.
 // Row kinds (TreeNode.kind):
-//   "section"  collapsible root caption (grip when reorderable, label + chevron
+//   "section"  collapsible root caption (grip when reorderable, icon if any, label + chevron
 //              button, hover actions on the right)
 //   "group"    collapsible project header (grip when reorderable, label + chevron
 //              button, hover edit & more actions on the right)
@@ -240,6 +240,18 @@ component TreeRow inherits Rectangle {
                     color: root.grip-hovered || root.being-dragged ? Theme.text-primary : Theme.text-hint;
                     opacity: root.hovered || root.being-dragged ? 1 : 0;
                     animate opacity { duration: 120ms; }
+                }
+            }
+
+            // A section with an icon shows it before its label.
+            if root.is-section && root.node.icon != "" : Rectangle {
+                width: Theme.icon-size + Theme.space-s;
+                height: Theme.icon-size;
+                Icon {
+                    x: 0px;
+                    d: root.node.icon;
+                    size: Theme.icon-size;
+                    color: root.hovered ? Theme.text-primary : Theme.text-tertiary;
                 }
             }
 
@@ -789,6 +801,8 @@ export component TreeRail inherits Rectangle {
         if (!root.block-dragging) { return; }
         let owner = root.resolve-block-owner(k, root.drag-depth);
         if (owner < 0) { return; }
+        // A group only moves among groups; a section may land beside one.
+        if (root.drag-kind == "group" && root.nodes[owner].kind != "group") { return; }
         if (owner == root.drag-from) {
             root.drag-target = -1;
             root.drag-pos = "";

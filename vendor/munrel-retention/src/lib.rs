@@ -26,8 +26,8 @@ pub mod store;
 pub mod sweep;
 
 pub use rule::{
-    expiry, first_match, screenshot_retention_days, Action, Conditions, Item, ItemFacts, ItemKind,
-    Rule, RuleDraft,
+    expiry, first_match, screenshot_retention_days, text_retention_hours, Action, Conditions, Item,
+    ItemFacts, ItemKind, Rule, RuleDraft,
 };
 pub use store::{JournalLine, Outcome, RetentionStore};
 pub use sweep::{sweep, Source, SweepReport, SweptItem};

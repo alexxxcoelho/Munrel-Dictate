@@ -24,7 +24,8 @@ fn rule(kind: ItemKind, max_duration_secs: Option<u64>, action: Action) -> RuleD
 /// 3. under 1 min: 1 day;
 /// 4. under 5 min: 1 week;
 /// 5. every other dictation: 1 month;
-/// 6. Screen-capture frames: 1 week.
+/// 6. Screen-capture frames: 1 week;
+/// 7. the text read from them: 1 day.
 ///
 /// Imports match no default rule: they are kept.
 pub fn default_rules() -> Vec<RuleDraft> {
@@ -59,5 +60,15 @@ pub fn default_rules() -> Vec<RuleDraft> {
             None,
             Action::DeleteAfter { secs: 7 * DAY },
         ),
+        remember_text_rule(),
     ]
+}
+
+/// Also added once to a store seeded before the kind existed.
+pub(crate) fn remember_text_rule() -> RuleDraft {
+    rule(
+        ItemKind::RememberText,
+        None,
+        Action::DeleteAfter { secs: DAY },
+    )
 }

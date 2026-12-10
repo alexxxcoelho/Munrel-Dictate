@@ -24,7 +24,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
-use crate::defaults::default_rules;
+use crate::defaults::{default_rules, remember_text_rule};
 use crate::rule::{Action, Conditions, ItemKind, Rule, RuleDraft};
 use crate::{Error, Result};
 
@@ -148,6 +148,16 @@ impl RetentionStore {
         if store.meta("seeded")?.is_none() {
             store.reset_to_defaults()?;
             store.set_meta("seeded", "1")?;
+        }
+        if store.meta("seeded_remember_text")?.is_none() {
+            if !store
+                .rules()?
+                .iter()
+                .any(|r| r.kind == ItemKind::RememberText)
+            {
+                store.add_rule(&remember_text_rule())?;
+            }
+            store.set_meta("seeded_remember_text", "1")?;
         }
         if store.meta("simulate")?.is_some() {
             store.conn.execute(
@@ -488,7 +498,7 @@ fn validate(draft: &RuleDraft) -> Result<()> {
             return Err(Error::invalid("size_bounds"));
         }
     }
-    if draft.kind == ItemKind::RememberScreenshot {
+    if !draft.kind.has_conditions() {
         if !c.is_empty() {
             return Err(Error::invalid("screenshot_conditions"));
         }

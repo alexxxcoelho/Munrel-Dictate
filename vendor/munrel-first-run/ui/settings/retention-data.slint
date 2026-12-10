@@ -14,7 +14,7 @@
 //   sweep ""             run a sweep now
 //   lock "<item id>|1|0|<record type>"   « à garder » on / off
 // <draft> = "kind|min-s|max-s|min-mb|max-mb|action|delay|unit", empty = no bound;
-// kind = dictation | meeting | import | remember_screenshot; action = dont_record |
+// kind = dictation | meeting | import | remember_screenshot | remember_text; action = dont_record |
 // delete_after | keep; unit = h | d | w | m (hour, day, week, 30 days).
 
 export struct RetentionRule {
@@ -54,8 +54,8 @@ export global RetentionData {
     callback action(string /* id */, string /* arg */);
 
     // Choices of the editor (values, then labels in the same order).
-    out property <[string]> kind-values: ["dictation", "meeting", "import", "remember_screenshot"];
-    out property <[string]> kind-names: [@tr("Dictée"), @tr("Réunion"), @tr("Import"), @tr("Capture d'écran Remember")];
+    out property <[string]> kind-values: ["dictation", "meeting", "import", "remember_screenshot", "remember_text"];
+    out property <[string]> kind-names: [@tr("Dictée"), @tr("Réunion"), @tr("Import"), @tr("Capture d'écran Remember"), @tr("Texte extrait Remember")];
     out property <[string]> action-values: ["dont_record", "delete_after", "keep"];
     out property <[string]> action-names: [@tr("Ne pas enregistrer"), @tr("Supprimer après…"), @tr("Conserver")];
     out property <[string]> unit-values: ["h", "d", "w", "m"];
