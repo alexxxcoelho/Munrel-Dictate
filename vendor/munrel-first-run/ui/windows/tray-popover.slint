@@ -5,9 +5,10 @@
 //   the app's name and its state (« Prêt », « J’écoute… »…);
 //   the big « Dicter » button (« Arrêter » during a take);
 //   the last dictation (its time, the start of its text, « Copier »);
-//   the rows the HOST builds from its state, in its order — Micro, Modèle,
-//   Langue (sub-lists), Nettoyage Scribe (a switch), then its actions
-//   (Historique, Importer, Réglages…, Quitter);
+//   optionally « Nouveau » and its tiles (Munrel: Agent, Document, Design,
+//   Réunion; Dictate has none);
+//   the rows the HOST builds from its state, in its order — settings
+//   (sub-lists, switches), then its actions (… Réglages…, Quitter);
 //   an optional footer (Dictate: « Passer à Munrel »).
 // Composition of the shared theme and atoms only; the host handles every id.
 import { Theme } from "../munrel/tokens/theme.slint";
@@ -32,6 +33,44 @@ export struct PopoverRow {
     value: string,
     checked: bool,
     enabled: bool,
+}
+
+// One « Nouveau » tile; `icon` names one of the glyphs below.
+export struct PopoverShortcut {
+    id: string,
+    label: string,
+    icon: string,   // "code" | "file" | "palette" | "meeting"
+}
+
+component ShortcutTile inherits ItemSurface {
+    in property <PopoverShortcut> entry;
+    height: 48px;
+    border-radius: Theme.radius-small;
+    focusable: false;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.entry.label;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                d: root.entry.icon == "code" ? Icons.code
+                    : root.entry.icon == "palette" ? Icons.palette
+                    : root.entry.icon == "meeting" ? Icons.meeting
+                    : Icons.file-text;
+                size: 15px;
+                color: Theme.text-secondary;
+            }
+        }
+        Small {
+            text: root.entry.label;
+            color: Theme.text-primary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
 }
 
 // A clickable line of the list.
@@ -80,6 +119,11 @@ export component PopoverWindow inherits Window {
     in property <string> last-meta;
     in property <string> last-text;
     in property <[PopoverRow]> rows;
+    // The « Nouveau » tiles (none: no section); a click is `picked(id)`.
+    in property <string> shortcuts-title;
+    in property <[PopoverShortcut]> shortcuts;
+    // A stopped take is being processed: no « Dicter » / « Arrêter ».
+    in property <bool> processing;
     callback dictate();
     callback copy-last();
     callback picked(string /* row id */);
@@ -89,7 +133,7 @@ export component PopoverWindow inherits Window {
     callback upgrade();
     callback dismiss();
 
-    property <length> margin: 10px;
+    property <length> margin: 0px;
     property <color> dot: root.state-tone == "recording" ? Theme.recording
         : root.state-tone == "working" ? Theme.accent
         : root.state-tone == "error" ? Theme.error
@@ -121,8 +165,6 @@ export component PopoverWindow inherits Window {
             border-radius: Theme.radius-dialog;
             border-width: 1px;
             border-color: Theme.border;
-            drop-shadow-blur: 8px;
-            drop-shadow-color: #00000066;
             clip: true;
 
             VerticalLayout {
@@ -143,7 +185,7 @@ export component PopoverWindow inherits Window {
                         }
                         Small { text: root.state-text; overflow: elide; }
                     }
-                    SmallButton {
+                    if !root.processing : SmallButton {
                         kind: "primary";
                         height: 36px;
                         horizontal-stretch: 1;
@@ -171,6 +213,25 @@ export component PopoverWindow inherits Window {
                     if !root.has-last : Small { text: @tr("Aucune dictée pour l’instant."); }
                 }
                 Divider { }
+                if root.shortcuts.length > 0 : VerticalLayout {
+                    padding: Theme.space-xs;
+                    padding-top: Theme.space-s;
+                    spacing: Theme.space-xs;
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        Small { text: root.shortcuts-title; }
+                    }
+                    HorizontalLayout {
+                        for entry in root.shortcuts : ShortcutTile {
+                            entry: entry;
+                            horizontal-stretch: 1;
+                            // Four equal tiles, whatever the words' length.
+                            preferred-width: 0px;
+                            clicked => { root.picked(entry.id); }
+                        }
+                    }
+                }
+                if root.shortcuts.length > 0 : Divider { }
                 // Rows built by the host.
                 VerticalLayout {
                     padding: Theme.space-xs;

@@ -97,6 +97,7 @@ pub fn open() {
             Ok(window) => {
                 munrel_first_run::window_chrome!(window, crate::WindowChrome);
                 wire(&window);
+                crate::tour::wire_main(&window);
                 WINDOW.with(|w| *w.borrow_mut() = Some(window));
                 refresh_all();
             }
@@ -114,56 +115,11 @@ pub fn open() {
     crate::app::note_window_shown("main");
 }
 
-/// Shows the window again without bringing the app forward: ordered behind
-/// every other app's windows, the app not activated (the end of a take, when
-/// « Masquer pendant la dictée » had hidden it). Not created yet: nothing to do.
-pub fn restore_in_background() {
-    with_window(|w| {
-        if let Err(error) = w.show() {
-            tracing::warn!(%error, "main window not restored");
-        }
-        #[cfg(target_os = "macos")]
-        send_to_back(w.window());
-    });
-    crate::app::note_window_restored("main");
-}
-
-/// winit shows a window with `makeKeyAndOrderFront`, which puts it over the
-/// active app's windows even though this app stays inactive: order it back.
-#[cfg(target_os = "macos")]
-fn send_to_back(window: &slint::Window) {
-    use objc2_app_kit::{NSView, NSWindow};
-    use slint::winit_030::WinitWindowAccessor;
-    use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-
-    let _ = window.with_winit_window(|winit| {
-        let Ok(handle) = winit.window_handle() else {
-            return;
-        };
-        let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
-            return;
-        };
-        // SAFETY: winit hands out this window's live NSView; main thread.
-        let view: &NSView = unsafe { appkit.ns_view.cast::<NSView>().as_ref() };
-        let Some(ns_window): Option<objc2::rc::Retained<NSWindow>> = view.window() else {
-            return;
-        };
-        #[allow(unused_unsafe)]
-        unsafe {
-            ns_window.orderBack(None);
-        }
-    });
-}
-
 pub fn hide() {
     with_window(|w| {
         let _ = w.hide();
     });
     crate::app::note_window_hidden("main");
-}
-
-pub fn is_visible() -> bool {
-    WINDOW.with(|w| w.borrow().as_ref().is_some_and(|w| w.window().is_visible()))
 }
 
 /// Opens the window on « Ma semaine » (there are no tabs any more: the
@@ -244,6 +200,8 @@ struct StatusBar {
     scribe: bool,
     hotkey: String,
     busy: bool,
+    /// The step of a stopped take (nothing to start or stop then).
+    processing: Option<String>,
 }
 
 impl StatusBar {
@@ -281,6 +239,7 @@ fn status_bar() -> StatusBar {
         scribe: settings.scribe_enabled,
         hotkey: settings.hotkey,
         busy: dictation::busy(),
+        processing: dictation::processing_step(),
     }
 }
 
@@ -336,13 +295,16 @@ fn render_status(w: &MainWindow, bar: &StatusBar) {
         None if bar.models.is_empty() => crate::tr!("Aucun modèle prêt"),
         None => crate::tr!("Choisir un modèle"),
     };
-    let record_label = if bar.busy {
-        crate::tr!("Arrêter")
-    } else {
-        crate::tr!("Dicter")
+    let record_label = match &bar.processing {
+        Some(step) => step.clone(),
+        None if bar.busy => crate::tr!("Arrêter"),
+        None => crate::tr!("Dicter"),
     };
     let mut record = menu_action("record", &record_label, false, "");
-    record.shortcut = caps(&bar.hotkey);
+    // Processing: the item only says the step; its click does nothing.
+    if bar.processing.is_none() {
+        record.shortcut = caps(&bar.hotkey);
+    }
     let clean_label = if bar.scribe {
         crate::tr!("Nettoyer")
     } else {
@@ -658,7 +620,7 @@ fn wire(w: &MainWindow) {
             if dictation::busy() {
                 dictation::stop();
             } else {
-                crate::app::start_take(true);
+                crate::app::start_take();
             }
         }
     });

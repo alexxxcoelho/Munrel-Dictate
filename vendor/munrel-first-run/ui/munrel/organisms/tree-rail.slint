@@ -28,8 +28,11 @@ import { Spinner } from "../atoms/spinner.slint";
 import { TextField } from "../atoms/text-field.slint";
 import { IconButton } from "../atoms/icon-button.slint";
 import { MenuAnchor } from "../molecules/menu.slint";
+import { TourProbe } from "../molecules/tour.slint";
 
 component TreeRow inherits Rectangle {
+    // Feature tips naming this row ("" = none).
+    in property <string> tips;
     in property <TreeNode> node;
     in property <int> index;
     in property <bool> selected;
@@ -48,6 +51,7 @@ component TreeRow inherits Rectangle {
     in property <length> drag-y;
     in property <bool> accepts-drop;
     in property <bool> section-menus;
+    in property <bool> command-opens-tab;
 
     callback activated();
     callback new-tab();
@@ -131,10 +135,13 @@ component TreeRow inherits Rectangle {
             || ("," + root.node.meta + ",").replace-all("," + id + ",", "") != "," + root.node.meta + ",";
     }
 
-    property <length> indent: root.is-section ? (root.can-reorder ? 2px : Theme.gap-inline)
+    // One shared left gutter for every row: the drag-handle slot (2px + 16px)
+    // is reserved whether or not this row can actually be dragged, so section
+    // headers, project groups and plain items all line up (only captions,
+    // the little type labels, keep their own offset).
+    property <length> indent: root.is-header ? 2px
         : root.node.kind == "caption" ? Theme.gap-inline
-        : root.is-group ? (root.can-reorder ? 2px : Theme.space-s) + max(0, root.node.depth - 1) * Theme.space-l
-        : Theme.space-s + max(0, root.node.depth - 1) * Theme.space-l;
+        : 2px + max(0, root.node.depth - 1) * Theme.space-l;
 
     height: (root.is-header || root.node.kind == "caption") ? Theme.rail-item-height + Theme.gap-inline
         : root.is-empty ? 24px : Theme.rail-item-height;
@@ -169,7 +176,7 @@ component TreeRow inherits Rectangle {
         touch := TouchArea {
             enabled: !root.is-empty && root.node.kind != "caption";
             mouse-cursor: root.dragging ? MouseCursor.grabbing
-                : (root.can-reorder && root.is-header && root.grip-hovered) ? MouseCursor.grab
+                : (root.can-reorder && root.grip-hovered) ? MouseCursor.grab
                 : MouseCursor.pointer;
             pointer-event(e) => {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
@@ -189,7 +196,11 @@ component TreeRow inherits Rectangle {
                     } else if (e.modifiers.shift && root.is-item) {
                         root.multi-click("range");
                     } else if ((e.modifiers.control || e.modifiers.meta) && root.is-item) {
-                        root.multi-click("toggle");
+                        if (root.command-opens-tab) {
+                            root.new-tab();
+                        } else {
+                            root.multi-click("toggle");
+                        }
                     } else {
                         root.activated();
                     }
@@ -230,15 +241,18 @@ component TreeRow inherits Rectangle {
             padding-right: root.is-header ? 2px : root.is-caption ? Theme.space-xs : Theme.gap-inline;
             spacing: 0px;
 
-            // Headers (sections & projects): 6-dot drag handle on hover when reorderable.
-            if root.is-header && root.can-reorder : Rectangle {
+            // Every row reserves the 6-dot drag handle; the dots show on
+            // hover only when this row can actually be dragged (headers and
+            // movable items). A mirror (rec:/pin:) keeps an empty slot: same
+            // alignment for everyone, no fake affordance.
+            if !root.is-caption : Rectangle {
                 width: 16px;
                 height: 22px;
                 Icon {
                     d: Icons.grip;
                     size: 12px;
                     color: root.grip-hovered || root.being-dragged ? Theme.text-primary : Theme.text-hint;
-                    opacity: root.hovered || root.being-dragged ? 1 : 0;
+                    opacity: root.can-reorder && (root.hovered || root.being-dragged) ? 1 : 0;
                     animate opacity { duration: 120ms; }
                 }
             }
@@ -522,10 +536,16 @@ component TreeRow inherits Rectangle {
             background: Theme.accent;
         }
     }
+    if root.tips != "" : TourProbe { tips: root.tips; }
 }
 
 // Virtualized rows for non-reorderable rails (hundreds of entries).
 component VirtualTreeList inherits Rectangle {
+    // TreeRail's item-tips, section-tips, marked-id and marked-tips.
+    in property <string> item-tips;
+    in property <string> section-tips;
+    in property <string> marked-id;
+    in property <string> marked-tips;
     in property <[TreeNode]> nodes;
     in property <string> selected-id;
     in property <string> multi-ids;
@@ -539,6 +559,7 @@ component VirtualTreeList inherits Rectangle {
     in property <bool> pointer-hover;
     in property <int> scroll-serial;
     in property <int> scroll-target;
+    in property <bool> command-opens-tab;
 
     changed scroll-serial => {
         if (root.scroll-target >= 0 && root.scroll-target < root.nodes.length) {
@@ -574,6 +595,9 @@ component VirtualTreeList inherits Rectangle {
         height: parent.height;
         vertical-scrollbar-policy: root.pointer-hover ? ScrollBarPolicy.as-needed : ScrollBarPolicy.always-off;
         for n[i] in root.nodes : TreeRow {
+            tips: n.id == root.marked-id ? root.marked-tips
+                : n.kind == "section" || n.kind == "group" ? root.section-tips
+                : n.kind == "" ? root.item-tips : "";
             visible: root.ok(i);
             height: !root.ok(i) ? 0px
                 : (n.kind == "section" || n.kind == "caption" || n.kind == "group") ? Theme.rail-item-height + Theme.gap-inline
@@ -584,6 +608,7 @@ component VirtualTreeList inherits Rectangle {
             primary-selected: n.id == root.selected-id;
             has-more: root.has-more;
             section-menus: root.section-menus;
+            command-opens-tab: root.command-opens-tab;
             can-reorder: false;
             meta-accent: root.meta-accent;
             section-actions: root.section-actions;
@@ -603,6 +628,15 @@ component VirtualTreeList inherits Rectangle {
 }
 
 export component TreeRail inherits Rectangle {
+    // Feature tips: of the whole list, of the first item row, of the first
+    // section or group row, of one row by id, and of the header buttons (in the
+    // order of header-actions).
+    in property <string> list-tips;
+    in property <string> item-tips;
+    in property <string> section-tips;
+    in property <string> marked-id;
+    in property <string> marked-tips;
+    in property <[string]> header-tips;
     in property <string> title;
     in property <[TreeNode]> nodes;
     in-out property <string> selected-id;
@@ -633,6 +667,9 @@ export component TreeRail inherits Rectangle {
     callback header-action(string /* action id */);
     callback section-action(string /* section id */, string /* action id */);
     callback reordered(string /* id */, string /* target id */, string /* "before" | "after" | "inside" */);
+    // ⌘ / Ctrl + click opens the row in a new tab instead of adding it to the
+    // multi-selection (Shift + click still selects a range).
+    in property <bool> command-opens-tab;
     in-out property <string> multi-ids;
     callback range-requested(int /* from */, int /* to */);
     callback delete-requested(string /* ",id,id," */);
@@ -851,6 +888,7 @@ export component TreeRail inherits Rectangle {
             }
             for a[i] in root.header-actions : IconButton {
                 size: Theme.control-height;
+                if i < root.header-tips.length && root.header-tips[i] != "" : TourProbe { tips: root.header-tips[i]; }
                 icon: a.icon;
                 label: a.label;
                 clicked => {
@@ -903,8 +941,13 @@ export component TreeRail inherits Rectangle {
                 return reject;
             }
 
+            if root.list-tips != "" : TourProbe { tips: root.list-tips; }
             hover := TouchArea {
                 if !root.can-reorder : VirtualTreeList {
+                    item-tips: root.item-tips;
+                    section-tips: root.section-tips;
+                    marked-id: root.marked-id;
+                    marked-tips: root.marked-tips;
                     x: 0px;
                     y: 0px;
                     width: parent.width;
@@ -914,6 +957,7 @@ export component TreeRail inherits Rectangle {
                     multi-ids: root.multi-ids;
                     has-more: root.dynamic-menus || root.node-actions.length > 0;
                     section-menus: root.dynamic-menus;
+                    command-opens-tab: root.command-opens-tab;
                     meta-accent: root.meta-accent;
                     section-actions: root.section-actions;
                     badge-slot: root.badge-slot;
@@ -952,6 +996,9 @@ export component TreeRail inherits Rectangle {
                         drag-col := VerticalLayout {
                             width: parent.width;
                             for n[i] in root.nodes : TreeRow {
+                                tips: n.id == root.marked-id ? root.marked-tips
+                                    : n.kind == "section" || n.kind == "group" ? root.section-tips
+                                    : n.kind == "" ? root.item-tips : "";
                                 visible: root.ok(i);
                                 height: !root.ok(i) ? 0px
                                     : (n.kind == "section" || n.kind == "caption" || n.kind == "group") ? Theme.rail-item-height + Theme.gap-inline
@@ -962,6 +1009,7 @@ export component TreeRail inherits Rectangle {
                                 primary-selected: n.id == root.selected-id;
                                 has-more: root.dynamic-menus || root.node-actions.length > 0;
                                 section-menus: root.dynamic-menus;
+                                command-opens-tab: root.command-opens-tab;
                                 can-reorder: !root.filtering && ((n.kind == "section" || n.kind == "group") || root.movable(i));
                                 being-dragged: root.drag-from == i;
                                 in-dragged-block: root.block-dragging && i >= root.drag-from && i < root.drag-sub-end;
@@ -1019,9 +1067,6 @@ export component TreeRail inherits Rectangle {
                         background: Theme.bg-elevated;
                         border-width: 1px;
                         border-color: Theme.accent.with-alpha(0.65);
-                        drop-shadow-blur: 18px;
-                        drop-shadow-offset-y: 6px;
-                        drop-shadow-color: #00000080;
                         HorizontalLayout {
                             padding-left: Theme.space-s;
                             padding-right: Theme.space-s;

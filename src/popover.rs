@@ -362,6 +362,12 @@ pub fn hide() {
 }
 
 #[cfg(target_os = "macos")]
+thread_local! {
+    static OUTSIDE: std::cell::RefCell<Option<munrel_tray::OutsideClicks>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Closed from outside (focus lost, click elsewhere).
+#[cfg(target_os = "macos")]
 fn hide_after_focus_loss() {
     if visible() {
         HIDDEN_AT.with(|h| h.set(Some(Instant::now())));
@@ -439,7 +445,7 @@ fn ensure_window() -> Result<(), slint::PlatformError> {
         if dictation::busy() {
             dictation::stop();
         } else {
-            crate::app::start_take(true);
+            crate::app::start_take();
         }
     });
     window.on_copy_last(|| {
@@ -457,6 +463,10 @@ fn ensure_window() -> Result<(), slint::PlatformError> {
     #[cfg(target_os = "macos")]
     {
         use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+        let outside = munrel_tray::watch_outside_clicks(|| {
+            slint::Timer::single_shot(Duration::ZERO, hide_after_focus_loss);
+        });
+        OUTSIDE.with(|o| *o.borrow_mut() = outside);
         window.window().on_winit_window_event(|_, event| {
             if let WindowEvent::Focused(false) = event {
                 slint::Timer::single_shot(Duration::ZERO, hide_after_focus_loss);
@@ -571,13 +581,20 @@ pub fn on_event(event: &dictation::Ui) {
         dictation::Ui::Phase(phase) => {
             let (text, tone) = phase_line(phase);
             let busy = dictation::busy();
+            let processing = dictation::processing_step().is_some();
             STATE.with(|s| s.borrow_mut().busy = busy);
             with_window(|w| {
+                w.set_processing(processing);
                 w.set_state_text(text.into());
                 w.set_state_tone(tone.into());
                 w.set_busy(busy);
             });
             push_rows();
+        }
+        dictation::Ui::Cleaning => {
+            if let Some(step) = dictation::processing_step() {
+                with_window(|w| w.set_state_text(step.into()));
+            }
         }
         dictation::Ui::Finished(_) => refresh(),
         _ => {}
@@ -608,7 +625,13 @@ pub fn refresh() {
         s.scribe_on = settings.scribe_enabled && scribe_ready;
         s.scribe_ready = scribe_ready;
     });
+    let step = dictation::processing_step();
     with_window(|w| {
+        w.set_processing(step.is_some());
+        if let Some(step) = step {
+            w.set_state_text(step.into());
+            w.set_state_tone("working".into());
+        }
         if !busy {
             let (text, tone) = phase_line(&dictation::Phase::Idle);
             w.set_state_text(text.into());

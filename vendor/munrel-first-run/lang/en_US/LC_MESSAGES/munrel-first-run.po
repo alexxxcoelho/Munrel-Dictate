@@ -187,8 +187,8 @@ msgstr "Turn on voice feedback"
 msgid "Lire à voix haute les résultats de workflow éligibles avec une voix locale."
 msgstr "Read eligible workflow results aloud with a local voice."
 
-msgid "Choisissez un pack de langue Kyutai Pocket TTS pour utiliser ses voix hors ligne."
-msgstr "Choose a Kyutai Pocket TTS language pack to use its voices offline."
+msgid "Téléchargez une voix locale dans Réglages › Lecture pour lire hors ligne."
+msgstr "Download a local voice in Settings › Playback to read offline."
 
 msgid "La synthèse vocale est générée sur cet appareil."
 msgstr "Speech is generated on this device."
@@ -1765,3 +1765,15 @@ msgstr "Re-transcribe"
 
 msgid "Close"
 msgstr "Close"
+
+#: ui/munrel/organisms/tour-overlay.slint
+msgid "Tutorial"
+msgstr "Tutorial"
+
+#: ui/munrel/organisms/tour-overlay.slint
+msgid "Compris !"
+msgstr "Got it!"
+
+#: ui/munrel/organisms/tour-overlay.slint
+msgid "Suivant"
+msgstr "Next"

@@ -30,6 +30,9 @@ pub const DICTATION_LANGUAGES: &[(&str, &str)] = &[
     ("zh", "Chinese"),
     ("ja", "Japanese"),
     ("ko", "Korean"),
+    ("ar", "Arabic"),
+    ("el", "Greek"),
+    ("vi", "Vietnamese"),
 ];
 
 /// Why [`negotiate`] changed the configured language.

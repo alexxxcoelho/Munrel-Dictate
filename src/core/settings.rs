@@ -112,8 +112,6 @@ pub struct Settings {
     pub auto_copy: bool,
     /// Paste the result into the app that was in front.
     pub auto_paste: bool,
-    /// Hide the main window when a take starts from the button.
-    pub hide_while_dictating: bool,
     /// Start / stop / done clicks.
     pub sound_effects: bool,
     /// Silence the other apps (music, video) while a take records.
@@ -151,6 +149,10 @@ pub struct Settings {
     pub advanced_mode: bool,
     /// PostHog EU telemetry. Off by default; the UI asks explicitly.
     pub telemetry_opt_in: bool,
+    /// Feature tips switched off (Réglages › Général).
+    pub tips_off: bool,
+    /// The feature tips already shown, by id.
+    pub tips_seen: Vec<String>,
     /// First-run tour already seen.
     pub onboarded: bool,
     /// The onboarding step on screen last (its slug), to reopen there.
@@ -197,7 +199,6 @@ impl Default for Settings {
             scribe_enabled: true,
             auto_copy: true,
             auto_paste: true,
-            hide_while_dictating: true,
             sound_effects: true,
             mute_other_apps: false,
             input_device: None,
@@ -213,6 +214,8 @@ impl Default for Settings {
             gateway_url: resolved_gateway(),
             advanced_mode: false,
             telemetry_opt_in: false,
+            tips_off: false,
+            tips_seen: Vec::new(),
             onboarded: false,
             onboarding_step: String::new(),
             install_id: String::new(),

@@ -34,6 +34,8 @@ pub mod popover;
 pub mod settings_panels;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod settings_window;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod tour;
 
 pub use backend::APP_VERSION as VERSION;
 
@@ -425,7 +427,9 @@ fn backend_selector() -> slint::BackendSelector {
             Chrome::Titled => attributes
                 .with_titlebar_transparent(true)
                 .with_fullsize_content_view(true),
-            Chrome::Native | Chrome::Tool => attributes,
+            Chrome::Native => attributes,
+            // No system shadow (nor its dark rim) around a floating surface.
+            Chrome::Tool => attributes.with_has_shadow(false),
         }
     })
 }

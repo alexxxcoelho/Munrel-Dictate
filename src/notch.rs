@@ -55,11 +55,7 @@ enum Stage {
     #[default]
     Idle,
     Recording,
-    /// `delivering`: the second « Transcribing » of a take (the final text
-    /// is being cleaned and delivered).
-    Transcribing {
-        delivering: bool,
-    },
+    Transcribing,
     Finished,
 }
 
@@ -70,9 +66,9 @@ pub struct Tracker {
 }
 
 impl Tracker {
-    /// A phase of the take; `held` = push to talk, `scribe` = the cleanup
-    /// will run. `None`: the face does not change.
-    pub fn phase(&mut self, phase: &dictation::Phase, held: bool, scribe: bool) -> Option<Face> {
+    /// A phase of the take; `held` = push to talk. `None`: the face does not
+    /// change.
+    pub fn phase(&mut self, phase: &dictation::Phase, held: bool) -> Option<Face> {
         use dictation::Phase;
         match phase {
             Phase::Starting | Phase::Listening | Phase::Paused => {
@@ -82,17 +78,14 @@ impl Tracker {
                 self.stage = Stage::Recording;
                 Some(notch::face(TakeState::Recording { held }))
             }
-            Phase::Transcribing => match self.stage {
-                Stage::Transcribing { delivering: false } => {
-                    self.stage = Stage::Transcribing { delivering: true };
-                    scribe.then(|| notch::face(TakeState::Cleaning))
+            // Sent again at delivery: the face stays (it may say « cleaning »).
+            Phase::Transcribing => {
+                if self.stage == Stage::Transcribing {
+                    return None;
                 }
-                Stage::Transcribing { delivering: true } => None,
-                _ => {
-                    self.stage = Stage::Transcribing { delivering: false };
-                    Some(notch::face(TakeState::Transcribing))
-                }
-            },
+                self.stage = Stage::Transcribing;
+                Some(notch::face(TakeState::Transcribing))
+            }
             Phase::Idle => {
                 let face = match self.stage {
                     // The finished face lingers and goes back by itself.
@@ -100,7 +93,7 @@ impl Tracker {
                     // Stopped before any transcription: cancelled.
                     Stage::Recording => Some(notch::face(TakeState::Cancelled)),
                     // Transcribed without a final text: nothing was heard.
-                    Stage::Transcribing { .. } => Some(notch::face(TakeState::Done {
+                    Stage::Transcribing => Some(notch::face(TakeState::Done {
                         heard: false,
                         delivered: false,
                     })),
@@ -114,6 +107,11 @@ impl Tracker {
                 Some(Face::Idle)
             }
         }
+    }
+
+    /// The Scribe cleanup of the stopped take started.
+    pub fn cleaning(&mut self) -> Option<Face> {
+        (self.stage == Stage::Transcribing).then(|| notch::face(TakeState::Cleaning))
     }
 
     /// The take ended with its text (`heard`), pasted or copied (`delivered`).
@@ -301,8 +299,8 @@ pub fn hide() {
 pub fn on_event(event: &dictation::Ui) {
     let face = match event {
         dictation::Ui::Phase(phase) => {
-            let (held, scribe) = take_options();
-            let face = TRACKER.with(|t| t.borrow_mut().phase(phase, held, scribe));
+            let held = push_to_talk();
+            let face = TRACKER.with(|t| t.borrow_mut().phase(phase, held));
             if matches!(phase, dictation::Phase::Starting) {
                 with_window(|w| w.set_elapsed(0));
             }
@@ -331,6 +329,7 @@ pub fn on_event(event: &dictation::Ui) {
             refresh_recent();
             Some(TRACKER.with(|t| t.borrow_mut().finished(heard, delivered)))
         }
+        dictation::Ui::Cleaning => TRACKER.with(|t| t.borrow_mut().cleaning()),
         dictation::Ui::Level(_) | dictation::Ui::Partial(_) | dictation::Ui::Warning(_) => None,
     };
     if let Some(face) = face {
@@ -338,16 +337,8 @@ pub fn on_event(event: &dictation::Ui) {
     }
 }
 
-/// Push to talk, and whether Scribe will clean the take.
-fn take_options() -> (bool, bool) {
-    let Some(backend) = backend::get() else {
-        return (false, false);
-    };
-    let settings = backend.settings();
-    (
-        settings.activation_mode == "push_to_talk",
-        settings.scribe_enabled && backend.scribe_ready(),
-    )
+fn push_to_talk() -> bool {
+    backend::get().is_some_and(|b| b.settings().activation_mode == "push_to_talk")
 }
 
 /// The resting notch stays painted between takes.
@@ -749,53 +740,45 @@ mod tests {
     #[test]
     fn a_toggled_take_that_is_pasted() {
         let mut t = Tracker::default();
-        assert_eq!(
-            t.phase(&Phase::Starting, false, false),
-            Some(Face::HandsFree)
-        );
-        assert_eq!(t.phase(&Phase::Listening, false, false), None);
+        assert_eq!(t.phase(&Phase::Starting, false), Some(Face::HandsFree));
+        assert_eq!(t.phase(&Phase::Listening, false), None);
         assert!(t.recording());
         assert_eq!(
-            t.phase(&Phase::Transcribing, false, false),
+            t.phase(&Phase::Transcribing, false),
             Some(Face::Transcribing)
         );
         // The second « Transcribing » (delivery) without Scribe changes nothing.
-        assert_eq!(t.phase(&Phase::Transcribing, false, false), None);
+        assert_eq!(t.phase(&Phase::Transcribing, false), None);
         assert_eq!(t.finished(true, true), Face::Pasted);
         // The pasted card lingers: idle does not cut it short.
-        assert_eq!(t.phase(&Phase::Idle, false, false), None);
+        assert_eq!(t.phase(&Phase::Idle, false), None);
     }
 
     #[test]
     fn push_to_talk_and_scribe() {
         let mut t = Tracker::default();
+        assert_eq!(t.phase(&Phase::Listening, true), Some(Face::Listening));
+        assert_eq!(t.cleaning(), None);
         assert_eq!(
-            t.phase(&Phase::Listening, true, true),
-            Some(Face::Listening)
-        );
-        assert_eq!(
-            t.phase(&Phase::Transcribing, true, true),
+            t.phase(&Phase::Transcribing, true),
             Some(Face::Transcribing)
         );
-        assert_eq!(
-            t.phase(&Phase::Transcribing, true, true),
-            Some(Face::Cleaning)
-        );
-        assert_eq!(t.phase(&Phase::Transcribing, true, true), None);
+        assert_eq!(t.cleaning(), Some(Face::Cleaning));
+        assert_eq!(t.phase(&Phase::Transcribing, true), None);
     }
 
     #[test]
     fn cancelled_nothing_heard_and_errors() {
         let mut t = Tracker::default();
-        t.phase(&Phase::Listening, false, false);
-        assert_eq!(t.phase(&Phase::Idle, false, false), Some(Face::Cancelled));
-        t.phase(&Phase::Listening, false, false);
-        t.phase(&Phase::Transcribing, false, false);
-        assert_eq!(t.phase(&Phase::Idle, false, false), Some(Face::NoVoice));
-        assert_eq!(t.phase(&Phase::Idle, false, false), None);
-        t.phase(&Phase::Listening, false, false);
+        t.phase(&Phase::Listening, false);
+        assert_eq!(t.phase(&Phase::Idle, false), Some(Face::Cancelled));
+        t.phase(&Phase::Listening, false);
+        t.phase(&Phase::Transcribing, false);
+        assert_eq!(t.phase(&Phase::Idle, false), Some(Face::NoVoice));
+        assert_eq!(t.phase(&Phase::Idle, false), None);
+        t.phase(&Phase::Listening, false);
         assert_eq!(
-            t.phase(&Phase::Error("micro".into()), false, false),
+            t.phase(&Phase::Error("micro".into()), false),
             Some(Face::Idle)
         );
         assert_eq!(t.finished(false, false), Face::NoVoice);

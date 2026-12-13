@@ -65,7 +65,7 @@ pub use engine::slot::EngineSlot;
 pub use engine::UnifiedSttEngine;
 pub use error::LiveError;
 pub use file::{transcribe_file, transcribe_files, FileConfig};
-pub use finalize::PostProcess;
+pub use finalize::{PostProcess, TransformProvider, Transformed};
 pub use import::ImportEvent;
 pub use lang_observer::LanguageObservation;
 pub use models::EngineSpec;
@@ -84,6 +84,8 @@ pub use types::{SttTuning, TranscriptionResult, TranscriptionSegment, WordTiming
 #[derive(Debug, Clone)]
 pub enum LiveEvent {
     State(LiveState),
+    /// After Stop: the Scribe cleanup starts (loading its model if cold).
+    Cleaning,
     /// 0..1 meter values, every 50 ms (microphone, computer audio).
     Level {
         mic: f32,

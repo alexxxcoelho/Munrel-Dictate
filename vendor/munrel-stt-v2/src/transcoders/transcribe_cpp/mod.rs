@@ -32,15 +32,16 @@ use std::{
 use transcribe_cpp::{
     backend_available, Backend, CancelToken, Capabilities, Device, Error as TcError, Feature,
     Model, ModelOptions, RunExtension, RunOptions, Session, SessionOptions, Task, TimestampKind,
-    Transcript, WhisperRunOptions,
+    Transcript, TranscriptStyle, WhisperRunOptions,
 };
 
 use crate::{
     normalize_cohere_language, spread_untimed_words, BatchTranscoder, BatchTranscoderSpec,
     DecodeWindow, SampleIndex, TimedWord, TranscoderDescriptor, TranscoderSpec, COHERE_TRANSCRIBE,
-    COHERE_TRANSCRIBE_V2, SAMPLE_RATE_HZ, TRANSCRIBE_CPP_CANARY_QWEN, TRANSCRIBE_CPP_GRANITE5_CTC,
-    TRANSCRIBE_CPP_GRANITE_SPEECH, TRANSCRIBE_CPP_MOONSHINE, TRANSCRIBE_CPP_PARAKEET_TDT,
-    TRANSCRIBE_CPP_QWEN3_ASR, TRANSCRIBE_CPP_VOXTRAL_MINI, TRANSCRIBE_CPP_WHISPER_LARGE_V3_TURBO,
+    COHERE_TRANSCRIBE_V2, SAMPLE_RATE_HZ, TRANSCRIBE_CPP_CANARY_QWEN, TRANSCRIBE_CPP_GIGAAM,
+    TRANSCRIBE_CPP_GRANITE5_CTC, TRANSCRIBE_CPP_GRANITE_SPEECH, TRANSCRIBE_CPP_MOONSHINE,
+    TRANSCRIBE_CPP_PARAKEET_TDT, TRANSCRIBE_CPP_QWEN3_ASR, TRANSCRIBE_CPP_VOXTRAL_MINI,
+    TRANSCRIBE_CPP_WHISPER_LARGE_V3_TURBO,
 };
 
 use words::{map_word_rows, run_language, run_language_exact, word_rows_are_usable};
@@ -70,6 +71,7 @@ const ARCH_MOONSHINE: &str = "moonshine";
 const ARCH_MOONSHINE_STREAMING: &str = "moonshine_streaming";
 /// `granite5_ctc::arch.name` upstream — distinct from the audio-LLM `granite_speech`.
 const ARCH_GRANITE5_CTC: &str = "granite_speech5_ctc";
+const ARCH_GIGAAM: &str = "gigaam";
 
 /// Decode-time knobs, in this crate's own vocabulary.
 ///
@@ -467,6 +469,7 @@ impl TranscribeCppRuntime {
             // `words::run_language_exact`); every other family's is not.
             language: self.run_language_for_family()?,
             family: self.whisper_run_extension(),
+            transcript_style: transcript_style_for(&self.arch),
             // `pnc` / `itn` stay Default: whisper ignores non-default values and
             // only emits a WARN (see whisper.h's file doc), so wiring the host's
             // formatting knobs there would look configured and do nothing.
@@ -584,6 +587,17 @@ impl TranscribeCppRuntime {
     }
 }
 
+/// Cohere Transcribe 2 defaults to VERBATIM, which writes out every « euh »,
+/// repetition and false start; dictation wants them dropped, as v1 did. Other
+/// families keep `Default`: they have no style to choose.
+fn transcript_style_for(arch: &str) -> TranscriptStyle {
+    if arch == ARCH_COHERE_V2 {
+        TranscriptStyle::Clean
+    } else {
+        TranscriptStyle::Default
+    }
+}
+
 /// Model load options shared by every transcribe.cpp load in this crate.
 ///
 /// `no_mmap: true` keeps the pre-0.5 behaviour (weights copied into memory):
@@ -640,6 +654,7 @@ fn descriptor_for_model(
         ARCH_QWEN3_ASR => Some(&TRANSCRIBE_CPP_QWEN3_ASR),
         ARCH_CANARY_QWEN => Some(&TRANSCRIBE_CPP_CANARY_QWEN),
         ARCH_GRANITE5_CTC => Some(&TRANSCRIBE_CPP_GRANITE5_CTC),
+        ARCH_GIGAAM => Some(&TRANSCRIBE_CPP_GIGAAM),
         // `moonshine_streaming` is deliberately absent: like voxtral_realtime
         // it belongs to the streaming transcoder.
         ARCH_MOONSHINE if !capabilities.supports_streaming => Some(&TRANSCRIBE_CPP_MOONSHINE),
@@ -834,6 +849,21 @@ mod tests {
         assert_eq!(
             descriptor_for_model(ARCH_COHERE, &caps_with(false)).map(|d| d.id),
             Some(COHERE_TRANSCRIBE.id)
+        );
+    }
+
+    #[test]
+    fn only_cohere_v2_asks_for_the_clean_style() {
+        assert_eq!(transcript_style_for(ARCH_COHERE_V2), TranscriptStyle::Clean);
+        assert_eq!(transcript_style_for(ARCH_COHERE), TranscriptStyle::Default);
+        assert_eq!(transcript_style_for(ARCH_WHISPER), TranscriptStyle::Default);
+    }
+
+    #[test]
+    fn gigaam_routes_to_its_own_descriptor() {
+        assert_eq!(
+            descriptor_for_model(ARCH_GIGAAM, &caps_with(false)).map(|d| d.id),
+            Some(TRANSCRIBE_CPP_GIGAAM.id)
         );
     }
 

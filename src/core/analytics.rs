@@ -19,6 +19,10 @@ pub const EVENT_UPSELL_CLICKED: &str = "dictate_upsell_clicked";
 pub const EVENT_UPSELL_DISMISSED: &str = "dictate_upsell_dismissed";
 /// The first launch of a new version (`from_version`; `app_version` is the new one).
 pub const EVENT_UPDATE_INSTALLED: &str = "dictate_update_installed";
+/// A feature tip was shown (its id).
+pub const EVENT_TIP_VIEWED: &str = "dictate_tip_viewed";
+/// A batch of feature tips was skipped (how many).
+pub const EVENT_TIPS_SKIPPED: &str = "dictate_tips_skipped";
 
 /// Every event this app can send. Adding one is adding a variant here, with
 /// its properties: nothing else can reach the wire.
@@ -32,6 +36,14 @@ pub enum Event {
     UpdateInstalled {
         from_version: String,
     },
+    /// A feature tip came on screen.
+    TipViewed {
+        step: String,
+    },
+    /// « Passer » on a batch of feature tips.
+    TipsSkipped {
+        steps: usize,
+    },
 }
 
 impl Event {
@@ -41,6 +53,8 @@ impl Event {
             Self::UpsellClicked { .. } => EVENT_UPSELL_CLICKED,
             Self::UpsellDismissed => EVENT_UPSELL_DISMISSED,
             Self::UpdateInstalled { .. } => EVENT_UPDATE_INSTALLED,
+            Self::TipViewed { .. } => EVENT_TIP_VIEWED,
+            Self::TipsSkipped { .. } => EVENT_TIPS_SKIPPED,
         }
     }
 }
@@ -135,6 +149,8 @@ pub fn build_event(
         Event::UpsellClicked { surface } => json!({ "surface": surface.as_str() }),
         Event::UpsellDismissed => json!({}),
         Event::UpdateInstalled { from_version } => json!({ "from_version": from_version }),
+        Event::TipViewed { step } => json!({ "step": step }),
+        Event::TipsSkipped { steps } => json!({ "steps": steps }),
     };
     if let (Some(base), Some(extra)) = (properties.as_object_mut(), extra.as_object()) {
         base.extend(extra.clone());

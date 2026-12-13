@@ -14,7 +14,7 @@ use munrel_gateway_client::{
 };
 use munrel_models::CatalogRow;
 
-pub use crate::families::{COMPANION_FAMILIES, STT_FAMILIES};
+pub use crate::families::{COMPANION_FAMILIES, STT_FAMILIES, TTS_FAMILIES};
 
 /// A row the user can pick (as opposed to a companion).
 pub fn is_selectable_stt(row: &CatalogRow) -> bool {
@@ -71,6 +71,25 @@ pub async fn fetch_stt_rows(client: Arc<GatewayClient>) -> Result<Vec<CatalogRow
     }
     batches.sort_by_key(|(index, _)| *index);
     Ok(dedupe(batches.into_iter().flat_map(|(_, models)| models)))
+}
+
+/// The voice-engine rows, one request per family. Fails as a whole so a
+/// partial catalogue never replaces a good cache.
+pub async fn fetch_tts_rows(client: &GatewayClient) -> Result<Vec<CatalogRow>, String> {
+    let mut models = Vec::new();
+    for family in TTS_FAMILIES {
+        let query = LocalModelsQuery {
+            family: Some(family.to_string()),
+            ..Default::default()
+        };
+        models.extend(
+            client
+                .local_models(Some(&query))
+                .await
+                .map_err(|e| e.to_string())?,
+        );
+    }
+    Ok(dedupe(models.into_iter()))
 }
 
 /// The Scribe language rows: one request for the family; rows

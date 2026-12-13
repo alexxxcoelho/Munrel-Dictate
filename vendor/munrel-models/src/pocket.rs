@@ -1,31 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
-//! Stable voice IDs and verified files shared by the Pocket TTS player and installer.
+//! Stable voice IDs of the Pocket TTS languages. The files to download come
+//! from the model catalogue (family `PocketTTS`, one row per language).
 
 use serde::Deserialize;
 use std::sync::LazyLock;
-
-pub const REVISION: &str = "a7056f505a4a8ca72d8b5fb1440071d6f1a35739";
-
-#[derive(Debug, Deserialize)]
-pub struct Asset {
-    pub size: u64,
-    pub sha256: String,
-}
 
 #[derive(Debug, Deserialize)]
 pub struct Voice {
     pub slug: String,
     pub name: String,
-    pub embedding: Asset,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct Language {
     pub code: String,
     pub locale: String,
-    pub upstream: String,
-    pub model: Asset,
-    pub tokenizer: Asset,
     /// The first speaker is the default for this language.
     pub voices: Vec<Voice>,
 }
@@ -61,24 +50,25 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn every_snapshot_voice_round_trips_to_its_language_and_its_files() {
+    fn every_voice_round_trips_to_its_language() {
         let mut ids = HashSet::new();
         assert_eq!(languages().len(), 7);
         for lang in languages() {
-            assert_eq!(lang.voices.len(), 23);
+            let expected = match lang.code.as_str() {
+                "fr" => 6,
+                "en" => 8,
+                _ => 22,
+            };
+            assert_eq!(lang.voices.len(), expected);
             for voice in &lang.voices {
                 let id = lang.voice_id(voice);
                 assert!(ids.insert(id.clone()));
                 let (matched, speaker) = resolve_voice(&id).unwrap();
                 assert_eq!(matched.code, lang.code);
                 assert_eq!(speaker.slug, voice.slug);
-                for asset in [&matched.model, &matched.tokenizer, &speaker.embedding] {
-                    assert!(asset.size > 0);
-                    assert!(munrel_install::Checksum::sha256(&asset.sha256).is_some());
-                }
             }
         }
-        assert_eq!(ids.len(), 161);
+        assert_eq!(ids.len(), 124);
         for invalid in [
             "pocket:",
             "pocket:de-../../voice",

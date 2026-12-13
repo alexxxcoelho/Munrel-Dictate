@@ -36,6 +36,7 @@
 //! * [`notch`] — what the dictation notch shows for a take (faces, clock, pasted card);
 //! * [`capture`] — a history record as the shared record page shows it;
 //! * [`dashboard`] — the texts of the weekly dashboard (figures, week);
+//! * [`tour`] — the feature tips: anchors, step on screen, window glue;
 //! * `chrome` (feature `chrome`) — the window frame drawn where the OS draws
 //!   none (Windows): drag, « – » « □ » « × », native window attributes;
 //! * `host` (feature `host`) — the onboarding glue every app runs (views,
@@ -58,6 +59,7 @@ pub mod hotkey;
 pub mod notch;
 pub mod permissions;
 pub mod steps;
+pub mod tour;
 
 use std::path::PathBuf;
 

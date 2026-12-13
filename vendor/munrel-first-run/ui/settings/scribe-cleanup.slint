@@ -14,6 +14,7 @@ import {
 } from "settings-kit.slint";
 import { ScribeData } from "scribe-data.slint";
 import { SettingsModelRow, ModelTableColumns } from "settings-model-row.slint";
+import { TourTarget } from "../munrel/molecules/tour.slint";
 
 // « Nettoyage Scribe »: runtime state + Réessayer when it is down + the switch on
 // echo.scribe_enabled.
@@ -58,11 +59,14 @@ export component ScribeCleanupSections inherits VerticalLayout {
 
     SettingsSection {
         title: @tr("Nettoyage");
-        ScribeRow {
-            label: @tr("Nettoyage Scribe");
-            key: "echo.scribe_enabled";
-            phase: root.scribe-phase;
-            retry => { ScribeData.action("retry", ""); }
+        TourTarget {
+            tips: "settings.transcription.scribe";
+            ScribeRow {
+                label: @tr("Nettoyage Scribe");
+                key: "echo.scribe_enabled";
+                phase: root.scribe-phase;
+                retry => { ScribeData.action("retry", ""); }
+            }
         }
     }
     SettingsTable {

@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, Utc};
 use rusqlite::{params, OptionalExtension};
 use serde_json::Value;
 
@@ -579,10 +579,31 @@ impl HistoryDb {
     }
 
     /// Completed entries with text, newest first (5000 max).
-    /// The Capture rail reads `rail_pages` instead.
+    /// The notch stack reads `rail_pages` instead.
     pub fn rail(&self) -> Result<Vec<RailEntry>> {
+        self.entries_where("?1 = ''", "")
+    }
+
+    /// The entries created in `[from, to)`, newest first (one day's list).
+    pub fn rail_between(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Result<Vec<RailEntry>> {
+        // `created_at` is RFC 3339 text and offsets may differ between
+        // writers: the SQL bound is a day early, the exact cut is made on the
+        // parsed instant.
+        let coarse = (from - chrono::Duration::days(1)).to_rfc3339();
+        let mut entries = self.entries_where("created_at >= ?1", &coarse)?;
+        entries.retain(|e| {
+            DateTime::parse_from_rfc3339(&e.created_at).is_ok_and(|at| {
+                let at = at.with_timezone(&Utc);
+                at >= from && at < to
+            })
+        });
+        Ok(entries)
+    }
+
+    /// Completed entries matching `filter` (which reads `?1`), newest first.
+    fn entries_where(&self, filter: &str, value: &str) -> Result<Vec<RailEntry>> {
         let conn = self.ro()?;
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT id, created_at, mode, \
                 COALESCE(json_extract(json, '$.recordType'), json_extract(json, '$.record_type')), \
                 (COALESCE(json_array_length(artifact_json, '$.audioStems'), 0) > 0 \
@@ -591,10 +612,10 @@ impl HistoryDb {
                 substr(COALESCE(NULLIF(raw_text, ''), text), 1, 4000), \
                 COALESCE(json_extract(artifact_json, '$.title'), ''), \
                 COALESCE(json_extract(json, '$.generatedTitle'), '') \
-             FROM entries WHERE status = 'completed' AND trim(text) <> '' \
-             ORDER BY created_at DESC, id DESC LIMIT 5000",
-        )?;
-        let rows = stmt.query_map([], |r| {
+             FROM entries WHERE status = 'completed' AND trim(text) <> '' AND {filter} \
+             ORDER BY created_at DESC, id DESC LIMIT 5000"
+        ))?;
+        let rows = stmt.query_map(params![value], |r| {
             let id: String = r.get(0)?;
             let created_at: String = r.get(1)?;
             let mode: String = r.get(2)?;

@@ -46,7 +46,6 @@ pub mod legacy;
 pub mod licence_consent;
 pub mod peer;
 pub mod pinned;
-mod pocket;
 pub mod reveal;
 pub mod roots;
 pub mod scribe;

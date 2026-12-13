@@ -33,7 +33,8 @@ mod platform;
 use std::collections::BTreeSet;
 
 pub use platform::{
-    activate_app, set_dock_icon, set_dock_visible, set_dock_visible_in_background, Tray,
+    activate_app, set_dock_icon, set_dock_visible, set_dock_visible_in_background,
+    watch_outside_clicks, OutsideClicks, Tray,
 };
 
 /// One line of the status item's menu.

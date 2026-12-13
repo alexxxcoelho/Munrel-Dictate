@@ -363,3 +363,139 @@ msgstr "Servicio de modelos no disponible."
 
 msgid "Version supprimée"
 msgstr "Versión eliminada"
+
+#: ui/tour-playbook.slint
+msgid "Commencez à dicter"
+msgstr "Empiece a dictar"
+
+#: ui/tour-playbook.slint
+msgid "Cliquez ici ou appuyez sur votre raccourci, parlez, puis arrêtez : le texte arrive là où se trouve votre curseur."
+msgstr "Haga clic aquí o pulse su atajo, hable y deténgase: el texto aparece donde está el cursor."
+
+#: ui/tour-playbook.slint
+msgid "Votre modèle vocal"
+msgstr "Su modelo de voz"
+
+#: ui/tour-playbook.slint
+msgid "Le modèle qui transcrit, sur cet ordinateur. Changez-le ici ou téléchargez-en d’autres dans les Réglages."
+msgstr "El modelo que transcribe, en este equipo. Cámbielo aquí o descargue otros en Ajustes."
+
+#: ui/tour-playbook.slint
+msgid "Scribe corrige la ponctuation, les majuscules et les erreurs courantes, sur cet ordinateur. Activez-le ou coupez-le ici."
+msgstr "Scribe corrige la puntuación, las mayúsculas y los errores habituales, en este equipo. Actívelo o desactívelo aquí."
+
+#: ui/tour-playbook.slint
+msgid "Transcrivez un enregistrement audio existant : il rejoint la liste de vos dictées."
+msgstr "Transcriba una grabación de audio existente: se añade a la lista de sus dictados."
+
+#: ui/tour-playbook.slint
+msgid "Vos dictées"
+msgstr "Sus dictados"
+
+#: ui/tour-playbook.slint
+msgid "Cliquez sur une dictée pour la relire. ⌘ ou Ctrl-clic et Maj-clic en sélectionnent plusieurs, Suppr les efface."
+msgstr "Haga clic en un dictado para releerlo. ⌘ o Ctrl-clic y Mayús-clic seleccionan varios, Supr los borra."
+
+#: ui/tour-playbook.slint
+msgid "Votre semaine"
+msgstr "Su semana"
+
+#: ui/tour-playbook.slint
+msgid "Ce que vous avez dicté cette semaine, calculé sur cet ordinateur."
+msgstr "Lo que ha dictado esta semana, calculado en este equipo."
+
+#: ui/tour-playbook.slint
+msgid "Corrigez un mot sur place"
+msgstr "Corrija una palabra en el sitio"
+
+#: ui/tour-playbook.slint
+msgid "Cliquez sur un mot pour le corriger : ici, partout dans la dictée, ou pour les prochaines fois."
+msgstr "Haga clic en una palabra para corregirla: aquí, en todo el dictado o para las próximas veces."
+
+#: ui/tour-playbook.slint
+msgid "Cliquez pour choisir d’autres touches. Le raccourci fonctionne dans toutes les applications."
+msgstr "Haga clic para elegir otras teclas. El atajo funciona en todas las aplicaciones."
+
+#: ui/tour-playbook.slint
+msgid "Des transcriptions plus propres"
+msgstr "Transcripciones más limpias"
+
+#: ui/tour-playbook.slint
+msgid "Scribe améliore localement la ponctuation, les majuscules et les erreurs de reconnaissance courantes."
+msgstr "Scribe mejora localmente la puntuación, las mayúsculas y los errores de reconocimiento habituales."
+
+#: ui/tour-playbook.slint
+msgid "Votre dictionnaire"
+msgstr "Su diccionario"
+
+#: ui/tour-playbook.slint
+msgid "Ajoutez les noms et les mots que la transcription manque, avec leur remplacement."
+msgstr "Añada los nombres y palabras que la transcripción falla, con su sustitución."
+
+#: ui/tour-playbook.slint
+msgid "Afficher les astuces"
+msgstr "Mostrar consejos"
+
+#: ui/tour-playbook.slint
+msgid "Revoir les astuces"
+msgstr "Volver a ver los consejos"
+
+#: ui/tour-playbook.slint
+msgid "Revoir"
+msgstr "Volver a ver"
+
+#: ui/tour-playbook.slint
+msgid "Passez d’une version à l’autre"
+msgstr "Cambie de versión"
+
+#: ui/tour-playbook.slint
+msgid "L’original reste toujours disponible : revenez-y ou comparez les versions produites ensuite."
+msgstr "El original sigue disponible: vuelva a él o compare las versiones creadas después."
+
+#: ui/tour-playbook.slint
+msgid "Transformez cet enregistrement"
+msgstr "Transforme esta grabación"
+
+#: ui/tour-playbook.slint
+msgid "Appliquez un preset ou un workflow : le résultat devient une nouvelle version, l’original est conservé."
+msgstr "Aplique un preset o un workflow: el resultado es una nueva versión y el original se conserva."
+
+#: ui/tour-playbook.slint
+msgid "Maintenir pour parler"
+msgstr "Mantener para hablar"
+
+#: ui/tour-playbook.slint
+msgid "Gardez le raccourci enfoncé pendant que vous parlez, et relâchez pour transcrire."
+msgstr "Mantenga pulsado el atajo mientras habla y suéltelo para transcribir."
+
+#: ui/tour-playbook.slint
+msgid "Vérifiez votre micro"
+msgstr "Compruebe su micrófono"
+
+#: ui/tour-playbook.slint
+msgid "Regardez le niveau bouger, puis enregistrez un essai et réécoutez-le."
+msgstr "Observe cómo se mueve el nivel, grabe una prueba y escúchela."
+
+#: ui/tour-playbook.slint
+msgid "Où va le texte"
+msgstr "Adónde va el texto"
+
+#: ui/tour-playbook.slint
+msgid "Le collage automatique écrit à l’endroit de votre curseur ; la copie automatique le garde dans le presse-papier."
+msgstr "El pegado automático escribe donde está el cursor; la copia automática lo deja en el portapapeles."
+
+#: ui/tour-playbook.slint
+msgid "D’autres modèles vocaux"
+msgstr "Más modelos de voz"
+
+#: ui/tour-playbook.slint
+msgid "Téléchargez un modèle selon votre langue et la puissance de cet ordinateur."
+msgstr "Descargue un modelo según su idioma y la potencia de este ordenador."
+
+#: ui/tour-playbook.slint
+msgid "Emportez vos dictées"
+msgstr "Llévese sus dictados"
+
+#: ui/tour-playbook.slint
+msgid "Exportez tout l’historique dans un fichier Markdown."
+msgstr "Exporte todo el historial a un archivo Markdown."

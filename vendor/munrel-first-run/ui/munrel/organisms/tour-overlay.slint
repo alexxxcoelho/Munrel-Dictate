@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// TutorialDialog: the feature-tip overlay: a ModalScrim (transparent catcher,
+// anchored panel) over a 70% black mask with a rounded hole around the target,
+// a pulsing accent ring and a compact 236px bubble below it (above, or over it,
+// when it does not fit). Keys: Esc skip, → / Enter next, ← back.
+// Composition only; the step on screen is the `Tour` global, filled by the
+// host. It reports done("finish" | "skip") when it closes.
+import { Theme } from "../tokens/theme.slint";
+import { SmallButton } from "../atoms/small-button.slint";
+import { Body, Small, Caption } from "../atoms/text.slint";
+import { Hairline } from "../atoms/hairline.slint";
+import { ModalScrim } from "modal-overlay.slint";
+import { Tour } from "../molecules/tour.slint";
+
+export component TutorialDialog inherits Rectangle {
+    callback done(string /* "finish" | "skip" */);
+
+    property <bool> last: Tour.index >= Tour.count - 1;
+
+    // SpotlightTutorial geometry: PADDING 6, BUBBLE_GAP 12, EDGE_MARGIN 8, compact width 236.
+    property <length> pad: 6px;
+    property <length> bubble-w: 236px;
+    property <length> bubble-h: card.preferred-height;
+    property <length> hole-x: Tour.target-x - root.pad;
+    property <length> hole-y: Tour.target-y - root.pad;
+    property <length> hole-w: Tour.target-width + 2 * root.pad;
+    property <length> hole-h: Tour.target-height + 2 * root.pad;
+    property <length> center-x: Tour.target-x + Tour.target-width / 2;
+    property <length> below-top: Tour.target-y + Tour.target-height + root.pad + 12px;
+    property <length> above-top: Tour.target-y - root.pad - 12px - root.bubble-h;
+    // "below" | "above" | "cover"
+    property <string> placement: root.below-top + root.bubble-h <= root.height - 8px ? "below"
+        : root.above-top >= 8px ? "above" : "cover";
+    property <length> bubble-x: clamp(root.center-x - root.bubble-w / 2, 8px, root.width - root.bubble-w - 8px);
+    property <length> bubble-y: clamp(
+        root.placement == "below" ? root.below-top
+            : root.placement == "above" ? root.above-top
+            : Tour.target-y + Tour.target-height / 2 - root.bubble-h / 2,
+        8px, root.height - root.bubble-h - 8px);
+    property <length> arrow-x: clamp(root.center-x - root.bubble-x, 16px, root.bubble-w - 20px);
+
+    // Animated copies (--transition-normal) of the hole and the bubble.
+    property <length> ax: root.hole-x;
+    property <length> ay: root.hole-y;
+    property <length> aw: root.hole-w;
+    property <length> ah: root.hole-h;
+    animate ax, ay, aw, ah { duration: 200ms; easing: ease-out; }
+
+    // The host records the steps (seen-set); « done » lets the window close us
+    // and give its focus back.
+    function skip() {
+        Tour.skip();
+        root.done("skip");
+    }
+    function go-next() {
+        if (root.last) {
+            root.done("finish");
+        }
+        Tour.next();
+    }
+    function go-back() {
+        Tour.back();
+    }
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Tutorial");
+
+    // The mask: the whole window minus the rounded hole (radius-l 10), even-odd.
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        fill: #000000B3;
+        fill-rule: evenodd;
+        property <float> X: root.ax / 1px;
+        property <float> Y: root.ay / 1px;
+        property <float> W: root.aw / 1px;
+        property <float> H: root.ah / 1px;
+        property <float> R: min(10, self.W / 2, self.H / 2);
+        commands: "M 0 0 L " + (root.width / 1px) + " 0 L " + (root.width / 1px) + " " + (root.height / 1px) + " L 0 " + (root.height / 1px) + " Z "
+            + "M " + (self.X + self.R) + " " + self.Y
+            + " L " + (self.X + self.W - self.R) + " " + self.Y
+            + " A " + self.R + " " + self.R + " 0 0 1 " + (self.X + self.W) + " " + (self.Y + self.R)
+            + " L " + (self.X + self.W) + " " + (self.Y + self.H - self.R)
+            + " A " + self.R + " " + self.R + " 0 0 1 " + (self.X + self.W - self.R) + " " + (self.Y + self.H)
+            + " L " + (self.X + self.R) + " " + (self.Y + self.H)
+            + " A " + self.R + " " + self.R + " 0 0 1 " + self.X + " " + (self.Y + self.H - self.R)
+            + " L " + self.X + " " + (self.Y + self.R)
+            + " A " + self.R + " " + self.R + " 0 0 1 " + (self.X + self.R) + " " + self.Y + " Z";
+    }
+
+    // Pulsing accent ring hugging the hole (inset -3px, 2px, opacity 0.4 → 0.8, 2 s).
+    Rectangle {
+        property <float> phase: (1 - Math.cos(animation-tick() / 2s * 360deg)) / 2;
+        x: root.ax - 3px - self.grow / 2;
+        y: root.ay - 3px - self.grow / 2;
+        property <length> grow: (root.aw + 6px) * 0.02 * self.phase;
+        width: root.aw + 6px + self.grow;
+        height: root.ah + 6px + self.grow;
+        border-radius: 13px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        opacity: 0.4 + 0.4 * self.phase;
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.RightArrow) {
+                root.go-next();
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.go-back();
+                return accept;
+            }
+            return reject;
+        }
+
+        // The shared modal layer: catches every click (nothing below is reachable),
+        // Esc = skip, Enter = next; the panel is the bubble.
+        ModalScrim {
+            dim: false;
+            close-on-scrim: false;
+            placement: "anchor";
+            anchor-x: root.bubble-x;
+            anchor-y: root.bubble-y;
+            panel-width: root.bubble-w;
+            panel-background: Theme.bg-control;
+            panel-radius: Theme.radius-dialog;
+            close => { root.skip(); }
+            submit => { root.go-next(); }
+
+            card := VerticalLayout {
+                // p-m inside the 1px border.
+                padding: Theme.space-m + 1px;
+                spacing: 0px;
+                Body {
+                    text: Tour.title;
+                    color: Theme.accent;
+                    font-weight: 600;
+                    // 14px on 19.6px lines.
+                    line-height-factor: 1.16;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: Theme.space-xs; }
+                Small {
+                    text: Tour.text;
+                    color: Theme.text-secondary;
+                    // leading-relaxed: 12px on 19.5px lines.
+                    line-height-factor: 1.34;
+                    vertical-alignment: top;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: Theme.space-m; }
+                Rectangle {
+                    height: nav.preferred-height;
+                    Hairline { edge: "top"; tone: "border"; }
+                    nav := HorizontalLayout {
+                        padding-top: Theme.space-s + 1px;
+                        spacing: Theme.space-s;
+                        alignment: space-between;
+                        HorizontalLayout {
+                            alignment: start;
+                            VerticalLayout {
+                                alignment: center;
+                                SmallButton {
+                                    kind: "ghost";
+                                    text: @tr("Passer");
+                                    clicked => { root.skip(); }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            alignment: end;
+                            Caption {
+                                text: (Tour.index + 1) + "/" + Tour.count;
+                                font-weight: 400;
+                                vertical-alignment: center;
+                            }
+                            if Tour.index > 0 : SmallButton {
+                                kind: "ghost";
+                                text: @tr("Retour");
+                                clicked => { root.go-back(); }
+                            }
+                            SmallButton {
+                                kind: "primary";
+                                text: root.last ? @tr("Compris !") : @tr("Suivant");
+                                clicked => { root.go-next(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // The arrow (6px, bg-secondary) pointing at the target; none in cover.
+        if root.placement != "cover" : Path {
+            x: root.bubble-x + 1px + root.arrow-x;
+            y: root.placement == "below" ? root.bubble-y - 5px : root.bubble-y + root.bubble-h - 1px;
+            width: 12px;
+            height: 6px;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 12;
+            viewbox-height: 6;
+            fill: Theme.bg-control;
+            commands: root.placement == "below" ? "M 0 6 L 6 0 L 12 6 Z" : "M 0 0 L 6 6 L 12 0 Z";
+        }
+    }
+}

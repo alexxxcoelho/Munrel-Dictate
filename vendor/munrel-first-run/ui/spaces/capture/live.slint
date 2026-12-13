@@ -80,7 +80,8 @@ export component LiveBar inherits Rectangle {
         }
         Clock { text: Clocks.format(root.elapsed); vertical-alignment: center; }
         LevelMeter { paused: root.paused; live-level: LiveCapture.level; }
-        VCenter {
+        if LiveCapture.step != "" : Small { text: LiveCapture.step; vertical-alignment: center; }
+        if LiveCapture.step == "" : VCenter {
             SmallButton {
                 kind: "ghost";
                 text: root.paused ? @tr("Reprendre") : @tr("Pause");
@@ -224,7 +225,7 @@ export component LiveCanvas inherits Rectangle {
                         line-height-factor: LiveLines.body;
                     }
                     if LiveCapture.phase == "loading" : Hint { text: @tr("Chargement du modèle de transcription…"); line-height-factor: LiveLines.small; }
-                    if LiveCapture.phase == "transcribing" : Hint { text: @tr("Transcription en cours…"); line-height-factor: LiveLines.small; }
+                    if LiveCapture.phase == "transcribing" : Hint { text: LiveCapture.step != "" ? LiveCapture.step : @tr("Transcription en cours…"); line-height-factor: LiveLines.small; }
                     if !root.paused : SkeletonLines { }
                     if root.paused : Hint { text: @tr("En pause. Reprenez pour continuer la dictée."); line-height-factor: LiveLines.small; }
                 }

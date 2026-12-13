@@ -14,6 +14,7 @@ import { AboutVersionSection } from "@munrel-first-run/settings/about-version.sl
 import { ScribeCleanupSections } from "@munrel-first-run/settings/scribe-cleanup.slint";
 import { SettingsData } from "settings-data.slint";
 import { StoreToggleRow, StoreSelectRow } from "@munrel-first-run/settings/settings-bound.slint";
+import { TourTarget } from "@munrel-first-run/munrel/molecules/tour.slint";
 import { CaptionHead, ModelLine, LevelMeter, ConfirmRow } from "model-line.slint";
 
 export component GeneralSection inherits SettingsPage {
@@ -39,22 +40,38 @@ export component GeneralSection inherits SettingsPage {
             values: ["notch", "bubble", "none"];
             options: [@tr("Encoche"), @tr("Bulle"), @tr("Aucun")];
         }
+        SettingsToggleRow {
+            label: @tr("Afficher les astuces");
+            checked <=> SettingsData.show-tips;
+            toggled(on) => { SettingsData.set-flag("tips", on); }
+        }
+        SettingsButtonRow {
+            label: @tr("Revoir les astuces");
+            action: @tr("Revoir");
+            clicked => { SettingsData.action("tips_reset", ""); }
+        }
     }
     SettingsSection {
         title: @tr("Raccourcis clavier");
-        SettingsCaptureRow {
-            label: @tr("Dicter");
-            description: SettingsData.hotkey-notice;
-            keys: SettingsData.hotkey;
-            capturing <=> SettingsData.hotkey-capturing;
-            start => { SettingsData.hotkey-start(); }
-            key(text, down) => { SettingsData.hotkey-key(text, down); }
+        TourTarget {
+            tips: "dictate.hotkey";
+            SettingsCaptureRow {
+                label: @tr("Dicter");
+                description: SettingsData.hotkey-notice;
+                keys: SettingsData.hotkey;
+                capturing <=> SettingsData.hotkey-capturing;
+                start => { SettingsData.hotkey-start(); }
+                key(text, down) => { SettingsData.hotkey-key(text, down); }
+            }
         }
-        SettingsToggleRow {
-            label: @tr("Maintenir pour parler");
-            description: @tr("Désactivé : un appui démarre, un second termine.");
-            checked <=> SettingsData.push-to-talk;
-            toggled(on) => { SettingsData.set-flag("push_to_talk", on); }
+        TourTarget {
+            tips: "dictate.hold";
+            SettingsToggleRow {
+                label: @tr("Maintenir pour parler");
+                description: @tr("Désactivé : un appui démarre, un second termine.");
+                checked <=> SettingsData.push-to-talk;
+                toggled(on) => { SettingsData.set-flag("push_to_talk", on); }
+            }
         }
     }
 }
@@ -84,21 +101,24 @@ export component DictationSection inherits SettingsPage {
             current-index <=> SettingsData.input-current;
             changed-index(i) => { SettingsData.pick("input", i); }
         }
-        SettingsRow {
-            label: @tr("Niveau");
-            description: SettingsData.audio-status;
-            VerticalLayout {
-                alignment: center;
-                LevelMeter { level: SettingsData.level; }
-            }
-            VerticalLayout {
-                alignment: center;
-                SettingsButton {
-                    text: SettingsData.mic-test == "recording" ? @tr("Arrêter")
-                        : SettingsData.mic-test == "recorded" ? @tr("Écouter")
-                        : SettingsData.mic-test == "playing" ? @tr("Arrêter")
-                        : @tr("Tester");
-                    clicked => { SettingsData.action("mic_test", ""); }
+        TourTarget {
+            tips: "dictate.mic-test";
+            SettingsRow {
+                label: @tr("Niveau");
+                description: SettingsData.audio-status;
+                VerticalLayout {
+                    alignment: center;
+                    LevelMeter { level: SettingsData.level; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    SettingsButton {
+                        text: SettingsData.mic-test == "recording" ? @tr("Arrêter")
+                            : SettingsData.mic-test == "recorded" ? @tr("Écouter")
+                            : SettingsData.mic-test == "playing" ? @tr("Arrêter")
+                            : @tr("Tester");
+                        clicked => { SettingsData.action("mic_test", ""); }
+                    }
                 }
             }
         }
@@ -115,11 +135,14 @@ export component DictationSection inherits SettingsPage {
     }
     SettingsSection {
         title: @tr("Sortie");
-        SettingsToggleRow {
-            label: @tr("Collage automatique");
-            description: @tr("Demande l’autorisation Accessibilité de macOS.");
-            checked <=> SettingsData.auto-paste;
-            toggled(on) => { SettingsData.set-flag("auto_paste", on); }
+        TourTarget {
+            tips: "dictate.output";
+            SettingsToggleRow {
+                label: @tr("Collage automatique");
+                description: @tr("Demande l’autorisation Accessibilité de macOS.");
+                checked <=> SettingsData.auto-paste;
+                toggled(on) => { SettingsData.set-flag("auto_paste", on); }
+            }
         }
         SettingsToggleRow {
             label: @tr("Copie automatique");
@@ -144,16 +167,19 @@ export component TextSection inherits SettingsPage {
     ScribeCleanupSections { }
     SettingsSection {
         title: @tr("Dictionnaire");
-        SettingsRow {
-            label: @tr("Mots et remplacements");
-            VerticalLayout {
-                alignment: center;
-                SmallButton {
-                    kind: "ghost";
-                    text: SettingsData.dictionary.length == 0 ? @tr("Aucun")
-                        : @tr("{n} entrée" | "{n} entrées" % SettingsData.dictionary.length);
-                    trailing-icon: Icons.chevron-right;
-                    clicked => { SettingsData.subpage = "dictionary"; }
+        TourTarget {
+            tips: "dictate.dictionary";
+            SettingsRow {
+                label: @tr("Mots et remplacements");
+                VerticalLayout {
+                    alignment: center;
+                    SmallButton {
+                        kind: "ghost";
+                        text: SettingsData.dictionary.length == 0 ? @tr("Aucun")
+                            : @tr("{n} entrée" | "{n} entrées" % SettingsData.dictionary.length);
+                        trailing-icon: Icons.chevron-right;
+                        clicked => { SettingsData.subpage = "dictionary"; }
+                    }
                 }
             }
         }
@@ -236,26 +262,29 @@ export component ModelsSection inherits SettingsPage {
             }
         }
     }
-    VerticalLayout {
-        spacing: 6px;
-        CaptionHead {
-            title: @tr("Catalogue Munrel");
-            trailing: @tr("Compte gratuit · empreintes SHA-256 vérifiées");
-        }
-        SettingsCard {
-            for entry in SettingsData.catalog-models : ModelLine {
-                entry: entry;
-                act(id, model) => { SettingsData.action("model_" + id, model); }
+    TourTarget {
+        tips: "dictate.models";
+        VerticalLayout {
+            spacing: 6px;
+            CaptionHead {
+                title: @tr("Catalogue Munrel");
+                trailing: @tr("Compte gratuit · empreintes SHA-256 vérifiées");
             }
-            SettingsRow {
-                label: SettingsData.models-status;
-                dimmed: true;
-                VerticalLayout {
-                    alignment: center;
-                    SettingsButton {
-                        text: SettingsData.models-refreshing ? @tr("Mise à jour…") : @tr("Actualiser");
-                        enabled: !SettingsData.models-refreshing;
-                        clicked => { SettingsData.action("catalog_refresh", ""); }
+            SettingsCard {
+                for entry in SettingsData.catalog-models : ModelLine {
+                    entry: entry;
+                    act(id, model) => { SettingsData.action("model_" + id, model); }
+                }
+                SettingsRow {
+                    label: SettingsData.models-status;
+                    dimmed: true;
+                    VerticalLayout {
+                        alignment: center;
+                        SettingsButton {
+                            text: SettingsData.models-refreshing ? @tr("Mise à jour…") : @tr("Actualiser");
+                            enabled: !SettingsData.models-refreshing;
+                            clicked => { SettingsData.action("catalog_refresh", ""); }
+                        }
                     }
                 }
             }
@@ -268,12 +297,15 @@ export component DataSection inherits SettingsPage {
 
     SettingsSection {
         title: @tr("Historique");
-        SettingsButtonRow {
-            label: @tr("Exporter l’historique");
-            description: SettingsData.data-status != "" ? SettingsData.data-status
-                : @tr("{} dictées · un fichier Markdown dans Téléchargements", SettingsData.history-count);
-            action: @tr("Exporter");
-            clicked => { SettingsData.action("history_export", ""); }
+        TourTarget {
+            tips: "dictate.export";
+            SettingsButtonRow {
+                label: @tr("Exporter l’historique");
+                description: SettingsData.data-status != "" ? SettingsData.data-status
+                    : @tr("{} dictées · un fichier Markdown dans Téléchargements", SettingsData.history-count);
+                action: @tr("Exporter");
+                clicked => { SettingsData.action("history_export", ""); }
+            }
         }
         SettingsButtonRow {
             label: @tr("Dossier des données");

@@ -22,6 +22,7 @@ use munrel_models::{CatalogRow, ModelCapability, ModelDescriptor, ModelKind, Run
 use serde::Deserialize;
 
 use crate::builtin::SILERO_VAD_ID;
+use crate::families::{POCKET_TTS_FAMILY, TTS_FAMILIES};
 use crate::roots::{ModelRoots, Platform};
 
 // ---------------------------------------------------------------------------
@@ -30,7 +31,7 @@ use crate::roots::{ModelRoots, Platform};
 
 /// Gateway families that serve speech-recognition models. Both spellings of
 /// the Cohere aliases are listed because the catalog carries both.
-const STT_FAMILIES: [&str; 20] = [
+const STT_FAMILIES: [&str; 21] = [
     "WhisperCPP",
     "SherpaONNX",
     "Parakeet",
@@ -51,6 +52,7 @@ const STT_FAMILIES: [&str; 20] = [
     "CanaryQwen",
     "Moonshine",
     "MoonshineStreaming",
+    "GigaAM",
 ];
 
 /// Families whose models decode incrementally.
@@ -61,6 +63,9 @@ const STREAMING_FAMILIES: [&str; 5] = [
     "VoxtralRealtime",
     "MoonshineStreaming",
 ];
+
+/// Attribution installed beside every Pocket language pack (CC BY 4.0).
+const POCKET_NOTICES: &str = include_str!("../../munrel-models/src/pocket-notices.md");
 
 const DIARIZATION_FAMILY: &str = "Diarization";
 const WHISPER_CPP_FAMILY: &str = "WhisperCPP";
@@ -105,6 +110,9 @@ fn classify(family: &str) -> Option<Class> {
     if VAD_FAMILIES.contains(&family) {
         return Some(Class::Vad);
     }
+    if TTS_FAMILIES.contains(&family) {
+        return Some(Class::Tts);
+    }
     match family {
         DIARIZATION_FAMILY => Some(Class::Diarization),
         "tts" => Some(Class::Tts),
@@ -125,6 +133,8 @@ struct FileSpec {
     name: String,
     #[serde(default)]
     sha256: Option<String>,
+    #[serde(default)]
+    size: Option<u64>,
 }
 
 enum ContextFiles {
@@ -296,12 +306,17 @@ pub fn from_catalog_row(
         .filter(|u| !u.is_empty())?;
     let url = normalize_download_url(url);
     let url = url.as_str();
-    let family_dir = roots.family_dir(kind);
+    // Pocket language packs (`name` = "fr") share one engine folder.
+    let family_dir = if family == POCKET_TTS_FAMILY {
+        roots.family_dir(kind).join("pocket")
+    } else {
+        roots.family_dir(kind)
+    };
     let checksum = row.sha256.as_deref().and_then(Checksum::sha256);
 
     // The four installation procedures, selected by what the row carries —
     // never by its family.
-    let (artifacts, target, steps, entry) = match class {
+    let (artifacts, target, mut steps, entry) = match class {
         // A companion is always the single file the row names (a GGUF for the
         // diarizer, an ONNX graph for the VAD), so its target is pinned here
         // rather than left to the `context` rules below.
@@ -319,6 +334,13 @@ pub fn from_catalog_row(
             None => single_file(row, url, &family_dir, checksum),
         },
     };
+
+    if family == POCKET_TTS_FAMILY {
+        steps.push(InstallStep::WriteFile {
+            path: PathRef::target("NOTICE.md"),
+            contents: POCKET_NOTICES.into(),
+        });
+    }
 
     let display_name = display_name(row);
     let mut companion_ids = Vec::new();
@@ -551,8 +573,11 @@ fn direct_url_bundle(
             if let Some(checksum) = checksum {
                 artifact = artifact.with_checksum(checksum);
             }
-            if single && row.size_bytes > 0 {
-                artifact = artifact.with_expected_size(row.size_bytes);
+            let size = spec
+                .size
+                .or_else(|| (single && row.size_bytes > 0).then_some(row.size_bytes));
+            if let Some(size) = size {
+                artifact = artifact.with_expected_size(size);
             }
             artifact
         })
@@ -729,7 +754,8 @@ fn capabilities(class: Class, family: &str, row: &CatalogRow) -> Vec<ModelCapabi
             caps.push(ModelCapability::Companion);
             caps.push(ModelCapability::Cpu);
         }
-        Class::Tts | Class::Embed | Class::Llm => {}
+        Class::Tts => caps.push(ModelCapability::Cpu),
+        Class::Embed | Class::Llm => {}
     }
     caps
 }
@@ -1188,6 +1214,39 @@ mod tests {
             descriptor.resource.target.path,
             std::path::PathBuf::from("/models/tts/piper-en.onnx")
         );
+    }
+
+    #[test]
+    fn a_voice_engine_row_installs_every_listed_file_with_its_checksum_and_size() {
+        for (family, name, folder) in [
+            ("Supertonic", "supertonic-3", "/models/tts/supertonic-3"),
+            ("PocketTTS", "fr", "/models/tts/pocket/fr"),
+        ] {
+            let mut catalog_row = row("voices", name, family, "https://example.com/repo");
+            catalog_row.context = Some(format!(
+                r#"[{{"url":"https://a/one","name":"sub/one","sha256":"{d}","size":1}},{{"url":"https://a/two","name":"two","sha256":"{d}","size":2}}]"#,
+                d = "a".repeat(64)
+            ));
+            let descriptor =
+                from_catalog_row(&catalog_row, &roots(), Platform::Linux).expect("descriptor");
+            assert_eq!(descriptor.kind, ModelKind::TtsVoice);
+            assert_eq!(
+                descriptor.resource.target.path,
+                std::path::PathBuf::from(folder)
+            );
+            let sizes: Vec<_> = descriptor
+                .resource
+                .artifacts
+                .iter()
+                .map(|a| a.expected_size)
+                .collect();
+            assert_eq!(sizes, [Some(1), Some(2)]);
+            assert!(descriptor
+                .resource
+                .artifacts
+                .iter()
+                .all(|a| a.checksum.is_some()));
+        }
     }
 
     // (e) / (f) ------------------------------------------------------------

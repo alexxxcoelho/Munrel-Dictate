@@ -60,6 +60,20 @@ pub fn update_installed(from_version: String) {
     }
 }
 
+/// A feature tip came on screen.
+pub fn tip_viewed(step: String) {
+    if let Some(backend) = get() {
+        send(&backend.settings(), Event::TipViewed { step });
+    }
+}
+
+/// « Passer » on a batch of feature tips.
+pub fn tips_skipped(steps: usize) {
+    if let Some(backend) = get() {
+        send(&backend.settings(), Event::TipsSkipped { steps });
+    }
+}
+
 /// Fire and forget: no retry, no queue, never blocks the caller.
 fn send(settings: &Settings, event: Event) {
     if !settings.telemetry_opt_in || !analytics::is_available() {

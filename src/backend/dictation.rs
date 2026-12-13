@@ -35,6 +35,8 @@ pub use crate::core::take::Phase;
 #[allow(clippy::large_enum_variant)]
 pub enum Ui {
     Phase(Phase),
+    /// After Stop: the Scribe cleanup started.
+    Cleaning,
     /// 0..1 microphone level, ~20 Hz.
     Level(f32),
     /// Live preview text.
@@ -49,6 +51,8 @@ type Sink = std::sync::Arc<dyn Fn(Ui) + Send + Sync>;
 static SINK: OnceLock<Sink> = OnceLock::new();
 static ENGINE: OnceLock<EngineSlot> = OnceLock::new();
 static MACHINE: Mutex<Machine> = Mutex::new(Machine::new());
+/// The last take whose Scribe cleanup started (0: none, takes start at 1).
+static CLEANING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Bumped when a take's sound comes back: a muting delayed behind the start
 /// click (see `Effect::BeginTake`) that wakes up after it does nothing.
 static EPISODE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -80,6 +84,22 @@ pub fn install(sink: impl Fn(Ui) + Send + Sync + 'static) {
 
 pub fn engine_slot() -> EngineSlot {
     ENGINE.get_or_init(EngineSlot::new).clone()
+}
+
+/// What a stopped take is going through, `None` when no take is being
+/// processed. While it is set nothing starts or stops. Any thread.
+pub fn processing_step() -> Option<String> {
+    let state = lock(&MACHINE).state();
+    let crate::core::take::State::Transcribing { take } = state else {
+        return None;
+    };
+    Some(
+        if CLEANING.load(std::sync::atomic::Ordering::SeqCst) == take {
+            crate::tr!("Nettoyage Scribe")
+        } else {
+            crate::tr!("Transcription…")
+        },
+    )
 }
 
 /// A take is starting, listening, transcribing or delivering. Any thread.
@@ -356,6 +376,10 @@ fn on_event(take: u64, options: &TakeOptions, event: LiveEvent) {
         LiveEvent::State(LiveState::Done) => drive(Input::EngineDone(take)),
         LiveEvent::State(LiveState::Canceled) => drive(Input::EngineCanceled(take)),
         LiveEvent::State(LiveState::Failed) => drive(Input::EngineFailed(take)),
+        LiveEvent::Cleaning if lock(&MACHINE).state().take() == Some(take) => {
+            CLEANING.store(take, std::sync::atomic::Ordering::SeqCst);
+            emit(Ui::Cleaning);
+        }
         LiveEvent::Level { mic, .. } if lock(&MACHINE).state().take() == Some(take) => {
             emit(Ui::Level(munrel_live::device_test::meter_level(mic)))
         }

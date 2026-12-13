@@ -5,7 +5,7 @@
 //! lists as Munrel's `gateway_catalog`.
 
 /// Selectable STT families.
-pub const STT_FAMILIES: [&str; 12] = [
+pub const STT_FAMILIES: [&str; 13] = [
     "WhisperCPP",
     "Parakeet",
     "parakeet-live",
@@ -19,7 +19,13 @@ pub const STT_FAMILIES: [&str; 12] = [
     "CanaryQwen",
     "Moonshine",
     "MoonshineStreaming",
+    "GigaAM",
 ];
 
 /// Companions fetched with them and never offered as choices.
 pub const COMPANION_FAMILIES: [&str; 2] = ["VAD", "Diarization"];
+
+/// Local text-to-speech engines: one family per engine.
+pub const SUPERTONIC_FAMILY: &str = "Supertonic";
+pub const POCKET_TTS_FAMILY: &str = "PocketTTS";
+pub const TTS_FAMILIES: [&str; 2] = [SUPERTONIC_FAMILY, POCKET_TTS_FAMILY];

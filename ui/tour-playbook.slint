@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// This app's feature tips, in the order they show when several are on screen at
+// once. Anchors name the ids (`TourTarget` / `TourProbe`, in this app or in
+// the shared components); src/tour.rs drives them.
+import { TourStep } from "@munrel-first-run/munrel/molecules/tour.slint";
+
+export global TourPlaybook {
+    out property <[TourStep]> steps: [
+        { id: "dictate.record", title: @tr("Commencez à dicter"), text: @tr("Cliquez ici ou appuyez sur votre raccourci, parlez, puis arrêtez : le texte arrive là où se trouve votre curseur.") },
+        { id: "dictate.model", title: @tr("Votre modèle vocal"), text: @tr("Le modèle qui transcrit, sur cet ordinateur. Changez-le ici ou téléchargez-en d’autres dans les Réglages.") },
+        { id: "dictate.clean", title: @tr("Nettoyage Scribe"), text: @tr("Scribe corrige la ponctuation, les majuscules et les erreurs courantes, sur cet ordinateur. Activez-le ou coupez-le ici.") },
+        { id: "dictate.import", title: @tr("Importer un fichier"), text: @tr("Transcrivez un enregistrement audio existant : il rejoint la liste de vos dictées.") },
+        { id: "dictate.history", title: @tr("Vos dictées"), text: @tr("Cliquez sur une dictée pour la relire. ⌘ ou Ctrl-clic et Maj-clic en sélectionnent plusieurs, Suppr les efface.") },
+        { id: "dictate.week", title: @tr("Votre semaine"), text: @tr("Ce que vous avez dicté cette semaine, calculé sur cet ordinateur.") },
+        { id: "shell.capture.record.click-word", title: @tr("Corrigez un mot sur place"), text: @tr("Cliquez sur un mot pour le corriger : ici, partout dans la dictée, ou pour les prochaines fois.") },
+        { id: "dictate.hotkey", title: @tr("Votre raccourci"), text: @tr("Cliquez pour choisir d’autres touches. Le raccourci fonctionne dans toutes les applications.") },
+        { id: "settings.transcription.scribe", title: @tr("Des transcriptions plus propres"), text: @tr("Scribe améliore localement la ponctuation, les majuscules et les erreurs de reconnaissance courantes.") },
+        { id: "dictate.dictionary", title: @tr("Votre dictionnaire"), text: @tr("Ajoutez les noms et les mots que la transcription manque, avec leur remplacement.") },
+        { id: "shell.capture.record.versions", title: @tr("Passez d’une version à l’autre"), text: @tr("L’original reste toujours disponible : revenez-y ou comparez les versions produites ensuite.") },
+        { id: "shell.capture.record.apply", title: @tr("Transformez cet enregistrement"), text: @tr("Appliquez un preset ou un workflow : le résultat devient une nouvelle version, l’original est conservé.") },
+        { id: "dictate.hold", title: @tr("Maintenir pour parler"), text: @tr("Gardez le raccourci enfoncé pendant que vous parlez, et relâchez pour transcrire.") },
+        { id: "dictate.mic-test", title: @tr("Vérifiez votre micro"), text: @tr("Regardez le niveau bouger, puis enregistrez un essai et réécoutez-le.") },
+        { id: "dictate.output", title: @tr("Où va le texte"), text: @tr("Le collage automatique écrit à l’endroit de votre curseur ; la copie automatique le garde dans le presse-papier.") },
+        { id: "dictate.models", title: @tr("D’autres modèles vocaux"), text: @tr("Téléchargez un modèle selon votre langue et la puissance de cet ordinateur.") },
+        { id: "dictate.export", title: @tr("Emportez vos dictées"), text: @tr("Exportez tout l’historique dans un fichier Markdown.") },
+    ];
+}

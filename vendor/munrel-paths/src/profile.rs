@@ -111,7 +111,8 @@ impl Layout {
                     "snippets-archive"
                     | "workflow_store.json"
                     | "constants.json"
-                    | "scheduled_tasks.json" => self.user_root().join("automate").join(name),
+                    | "scheduled_tasks.json"
+                    | "workflow_approvals.json" => self.user_root().join("automate").join(name),
                     "assistant-rules.json" => self.user_root().join("agents/approvals.json"),
                     "lan_sync"
                     | "teams_sync.json"

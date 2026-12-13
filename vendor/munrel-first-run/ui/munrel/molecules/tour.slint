@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Feature tips (coach-marks): the anchors placed on the screen's targets and
+// the step on display. The host (src/tour.rs) bumps `TourAnchors.probe`, the
+// anchors that are mounted answer with their rectangle, and the unseen steps
+// among them are shown. Each app brings its own list of steps (TourPlaybook).
+// Adding a tip: one playbook entry, one anchor naming its id. Never rename a
+// shipped id (it is what the seen-set remembers).
+
+export global TourAnchors {
+    in-out property <int> probe;
+    // `tips`: the step ids anchored there, separated by spaces.
+    callback report(string /* tips */, length, length, length, length);
+}
+
+// Wraps a row or a section inside a layout: transparent to it, and reports its
+// rectangle. Put `vertical-stretch` on it when the wrapped element had one.
+export component TourTarget inherits Rectangle {
+    in property <string> tips;
+    property <int> probe: TourAnchors.probe;
+    changed probe => {
+        if (root.tips == "") {
+            return;
+        }
+        TourAnchors.report(root.tips, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+    }
+    VerticalLayout { @children }
+}
+
+// The same, as the last child of a component whose root is a plain Rectangle:
+// fills it, draws nothing and takes no input.
+export component TourProbe inherits Rectangle {
+    in property <string> tips;
+    property <int> probe: TourAnchors.probe;
+    changed probe => {
+        if (root.tips == "") {
+            return;
+        }
+        TourAnchors.report(root.tips, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+    }
+}
+
+// The step on screen, filled by the host; the overlay reads it.
+export global Tour {
+    in-out property <bool> open;
+    in-out property <string> title;
+    in-out property <string> text;
+    in-out property <int> index;
+    in-out property <int> count: 1;
+    in-out property <length> target-x;
+    in-out property <length> target-y;
+    in-out property <length> target-width;
+    in-out property <length> target-height;
+    callback next();
+    callback back();
+    callback skip();
+}
+
+export struct TourStep {
+    id: string,
+    title: string,
+    text: string,
+}

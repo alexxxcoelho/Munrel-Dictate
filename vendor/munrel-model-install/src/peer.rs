@@ -71,6 +71,17 @@ pub async fn publish_stt_catalog(service: &ModelService, rows: &[CatalogRow]) ->
     service.adopt_all_present().await
 }
 
+/// Publishes the voice-engine rows (`TTS_FAMILIES`) into the service and
+/// adopts the engines already on disk.
+pub async fn publish_tts_catalog(service: &ModelService, rows: &[CatalogRow]) -> usize {
+    let roots = service.roots().clone();
+    service.replace_catalog(
+        ModelKind::TtsVoice,
+        from_catalog_rows(rows, &roots, Platform::current()),
+    );
+    service.adopt_all_present().await
+}
+
 // ---------------------------------------------------------------------------
 // Former primary: always empty, kept for source compatibility
 // ---------------------------------------------------------------------------

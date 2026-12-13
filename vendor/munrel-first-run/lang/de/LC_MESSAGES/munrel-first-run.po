@@ -187,8 +187,8 @@ msgstr "Sprachausgabe aktivieren"
 msgid "Lire à voix haute les résultats de workflow éligibles avec une voix locale."
 msgstr "Geeignete Workflow-Ergebnisse mit einer lokalen Stimme vorlesen."
 
-msgid "Choisissez un pack de langue Kyutai Pocket TTS pour utiliser ses voix hors ligne."
-msgstr "Wählen Sie ein Sprachpaket von Kyutai Pocket TTS, um seine Stimmen offline zu nutzen."
+msgid "Téléchargez une voix locale dans Réglages › Lecture pour lire hors ligne."
+msgstr "Laden Sie unter Einstellungen › Wiedergabe eine lokale Stimme herunter, um offline vorzulesen."
 
 msgid "La synthèse vocale est générée sur cet appareil."
 msgstr "Die Sprachsynthese wird auf diesem Gerät erzeugt."
@@ -1765,3 +1765,15 @@ msgstr "Neu transkribieren"
 
 msgid "Close"
 msgstr "Schließen"
+
+#: ui/munrel/organisms/tour-overlay.slint
+msgid "Tutorial"
+msgstr "Tutorial"
+
+#: ui/munrel/organisms/tour-overlay.slint
+msgid "Compris !"
+msgstr "Verstanden!"
+
+#: ui/munrel/organisms/tour-overlay.slint
+msgid "Suivant"
+msgstr "Weiter"

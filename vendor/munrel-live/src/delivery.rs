@@ -292,6 +292,12 @@ pub fn note_frontmost() {
     paste::note_frontmost();
 }
 
+/// After a click on a surface that activated this app: activate the last other
+/// app again (no-op when this process is not frontmost). Blocking, ≤ 0.5 s.
+pub fn return_focus() {
+    paste::hand_back_focus();
+}
+
 /// Display name of the app a paste goes to: the last other frontmost app
 /// seen by [`note_frontmost`] (macOS: its localized name; Windows: its
 /// executable's name). `None` when unknown.

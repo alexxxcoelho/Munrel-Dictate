@@ -560,6 +560,33 @@ pub const TRANSCRIBE_CPP_GRANITE5_CTC: TranscoderDescriptor = TranscoderDescript
     silence_gate_required: false,
 };
 
+/// GigaAM Multilingual v2 (e2e RNN-T) in transcribe.cpp's GGUF container.
+///
+/// A transducer: it emits blanks on silence, so no silence gate. The engine
+/// windows long audio itself (`plan_windows`, `max_audio_ms = 0`), so no chunk
+/// limit either. It returns token rows and no word rows, hence batch only.
+pub const TRANSCRIBE_CPP_GIGAAM: TranscoderDescriptor = TranscoderDescriptor {
+    id: "transcribe.cpp.gigaam-multilingual-v2",
+    display_name: "GigaAM Multilingual v2 (GGUF)",
+    source: ModelSource::HuggingFace {
+        repository: "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+        artifact: Some("gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf"),
+        revision: "main",
+    },
+    format: ModelFormat::Gguf,
+    runtime: RuntimeKind::TranscribeCpp,
+    sample_rate_hz: SAMPLE_RATE_HZ,
+    execution: ExecutionProfile::BatchOnly,
+    capabilities: ModelCapabilities {
+        multilingual: true,
+        word_timestamps: false,
+        token_confidence: false,
+        end_of_utterance: false,
+    },
+    max_decode_samples: None,
+    silence_gate_required: false,
+};
+
 /// Voxtral Mini 4B Realtime in transcribe.cpp's GGUF container.
 ///
 /// A streaming audio-LLM: text is committed through delay tokens the family
@@ -632,7 +659,7 @@ pub const TRANSCRIBE_CPP_MOONSHINE_STREAMING: TranscoderDescriptor = TranscoderD
     silence_gate_required: false,
 };
 
-const BUILT_INS: [TranscoderDescriptor; 16] = [
+const BUILT_INS: [TranscoderDescriptor; 17] = [
     WHISPER_LARGE_V3_TURBO,
     TRANSCRIBE_CPP_WHISPER_LARGE_V3_TURBO,
     PARAKEET_TDT_0_6B_V3,
@@ -644,6 +671,7 @@ const BUILT_INS: [TranscoderDescriptor; 16] = [
     TRANSCRIBE_CPP_QWEN3_ASR,
     TRANSCRIBE_CPP_CANARY_QWEN,
     TRANSCRIBE_CPP_GRANITE5_CTC,
+    TRANSCRIBE_CPP_GIGAAM,
     TRANSCRIBE_CPP_PARAKEET_TDT,
     TRANSCRIBE_CPP_NEMOTRON_STREAMING,
     TRANSCRIBE_CPP_VOXTRAL_REALTIME,
@@ -770,6 +798,7 @@ mod silence_gate_contract {
             TRANSCRIBE_CPP_PARAKEET_TDT,
             TRANSCRIBE_CPP_NEMOTRON_STREAMING,
             TRANSCRIBE_CPP_GRANITE5_CTC,
+            TRANSCRIBE_CPP_GIGAAM,
         ] {
             assert!(
                 !descriptor.silence_gate_required,

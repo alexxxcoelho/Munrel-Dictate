@@ -94,6 +94,7 @@ pub fn open(section: &str) -> Result<(), slint::PlatformError> {
         munrel_first_run::window_chrome!(window, crate::WindowChrome);
         munrel_first_run::hotkey::track_right_alt(window.window());
         install(&window);
+        crate::tour::wire_settings(&window);
         WINDOW.with(|slot| *slot.borrow_mut() = Some(window));
         crate::first_run::install();
         munrel_first_run::host::add_audio_view(Box::new(AudioView));
@@ -137,6 +138,7 @@ pub fn refresh() {
     with_data(|g| {
         // Général
         g.set_launch_at_login(s.launch_at_login);
+        g.set_show_tips(!s.tips_off);
         g.set_ui_languages(strings(vec!["Français".into(), "English".into()]));
         g.set_ui_language(ui_language_index(&crate::i18n::resolve(&s.ui_language)) as i32);
         g.set_sounds(s.sound_effects);
@@ -225,6 +227,7 @@ fn install(window: &SettingsWindow) {
 fn set_flag(key: &str, on: bool) {
     match key {
         "launch_at_login" => app::save(|s| s.launch_at_login = on),
+        "tips" => app::save(|s| s.tips_off = !on),
         "sound_effects" => app::save(|s| s.sound_effects = on),
         "normalize_level" => app::save(|s| s.normalize_level = on),
         "mute_other_apps" => app::save(|s| s.mute_other_apps = on),
@@ -428,6 +431,7 @@ fn build_label() -> String {
 
 fn action(id: &str, arg: &str) {
     match id {
+        "tips_reset" => app::save(|s| s.tips_seen.clear()),
         // The rail's link, and À propos › Mises à jour (shared ids with Munrel).
         "check_updates" | "app.check_for_update" => app::check_updates(),
         "app.install_update" => backend::updates::install(),

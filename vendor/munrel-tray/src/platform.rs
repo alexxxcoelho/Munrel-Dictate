@@ -234,6 +234,45 @@ pub fn activate_app() {
     }
 }
 
+/// The watch of [`watch_outside_clicks`]; dropping it stops it.
+pub struct OutsideClicks {
+    #[cfg(target_os = "macos")]
+    monitor: objc2::rc::Retained<objc2::runtime::AnyObject>,
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for OutsideClicks {
+    fn drop(&mut self) {
+        // SAFETY: `monitor` is what `addGlobalMonitor…` returned, removed once.
+        #[allow(unused_unsafe)]
+        unsafe {
+            objc2_app_kit::NSEvent::removeMonitor(&self.monitor);
+        }
+    }
+}
+
+/// Calls `on_click` (main thread) on every mouse button pressed outside this
+/// app's windows: what closes a popover. Losing the focus is not enough, a
+/// popover opened from the menu bar does not always get it. macOS only; `None`
+/// elsewhere. Mouse events need no accessibility permission.
+pub fn watch_outside_clicks(on_click: impl Fn() + 'static) -> Option<OutsideClicks> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSEvent, NSEventMask};
+
+        let handler = block2::RcBlock::new(move |_event: std::ptr::NonNull<NSEvent>| on_click());
+        let mask =
+            NSEventMask::LeftMouseDown | NSEventMask::RightMouseDown | NSEventMask::OtherMouseDown;
+        NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, &handler)
+            .map(|monitor| OutsideClicks { monitor })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = on_click;
+        None
+    }
+}
+
 /// Show or hide the app's Dock icon (and its ⌘Tab entry). macOS only, main
 /// thread only; elsewhere a no-op (a hidden window already has no taskbar
 /// button on Windows). Showing it also brings the app to the front, so the

@@ -315,6 +315,14 @@ impl Flickable {
         self.data.inner.borrow_mut().scroll_to(self, self_rc, position, scroll_behavior)
     }
 
+    /// MUNREL PATCH (scroll while selecting): moves the content by `delta` at once.
+    /// False when it is already at that end.
+    pub(crate) fn scroll_by(self: Pin<&Self>, self_rc: &ItemRc, delta: LogicalVector) -> bool {
+        let current = LogicalPoint::from_lengths(self.content_x(), self.content_y());
+        let target = self.scroll_to_point(self_rc, -(current + delta), ScrollBehavior::Instant);
+        target != current.to_vector()
+    }
+
     fn content(self: Pin<&Self>, dimension: Dimension) -> Pin<&Property<LogicalLength>> {
         match dimension {
             Dimension::X => Self::FIELD_OFFSETS.content_x(),

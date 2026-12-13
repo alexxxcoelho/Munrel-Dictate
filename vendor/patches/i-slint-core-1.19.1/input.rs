@@ -1497,9 +1497,140 @@ pub struct MouseInputState {
     /// Retained after replay until a committed dispatch replaces the input state.
     delayed_previous_target: Option<ItemWeak>,
     pub(crate) cursor: MouseCursorInner,
+    /// MUNREL PATCH (scroll while selecting): set while a selection is held at the edge
+    /// of the view it is in.
+    edge_scroll: Option<EdgeScroll>,
+}
+
+/// MUNREL PATCH (scroll while selecting): the timer that scrolls, with the pointer's
+/// position (window coordinates) and the distance of each step.
+struct EdgeScroll {
+    _timer: crate::timers::Timer,
+    at: Rc<Cell<(LogicalPoint, Coord)>>,
+}
+
+/// MUNREL PATCH (scroll while selecting): how close to the edge of the view the pointer
+/// starts to scroll it, and the time between two steps.
+const EDGE_SCROLL_ZONE: Coord = 8 as Coord;
+const EDGE_SCROLL_INTERVAL: Duration = Duration::from_millis(16);
+
+/// MUNREL PATCH (scroll while selecting): text being selected with the mouse.
+fn selects_text(item: &ItemRc) -> bool {
+    item.downcast::<crate::items::TextInput>().is_some()
+        || item.downcast::<crate::items::StyledTextItem>().is_some()
+}
+
+/// MUNREL PATCH (scroll while selecting): the first `Flickable` below `item`.
+fn flickable_below(item: &ItemRc) -> Option<ItemRc> {
+    let mut child = item.first_child();
+    while let Some(c) = child {
+        if c.downcast::<crate::items::Flickable>().is_some() {
+            return Some(c);
+        }
+        if let Some(found) = flickable_below(&c) {
+            return Some(found);
+        }
+        child = c.next_sibling();
+    }
+    None
+}
+
+/// MUNREL PATCH (scroll while selecting): the grabber gets every mouse event, so the wheel
+/// never reached the `Flickable` a selection is made in. It now scrolls that `Flickable`; the
+/// returned move makes the selection follow. `None`: not a wheel during a selection.
+fn scroll_while_selecting(event: &MouseEvent, state: &MouseInputState) -> Option<MouseEvent> {
+    let MouseEvent::Wheel { position, delta_x, delta_y, .. } = event else { return None };
+    let grabber = state.top_item()?;
+    // A `SwipeGestureHandler` around the `Flickable` (a selection over several texts).
+    let swipes = grabber.downcast::<crate::items::SwipeGestureHandler>().is_some();
+    if !swipes && !selects_text(&grabber) {
+        return None;
+    }
+    // One axis at a time: a table must not keep a vertical scroll because it slants.
+    let delta = if delta_y.abs() >= delta_x.abs() {
+        LogicalVector::new(0 as Coord, *delta_y)
+    } else {
+        LogicalVector::new(*delta_x, 0 as Coord)
+    };
+    let below = if swipes { flickable_below(&grabber) } else { None };
+    let around = state.item_stack.iter().rev().filter_map(|(item, _)| item.upgrade());
+    for item in below.into_iter().chain(around) {
+        if let Some(flickable) = item.downcast::<crate::items::Flickable>()
+            && flickable.as_pin_ref().scroll_by(&item, delta)
+        {
+            break;
+        }
+    }
+    Some(MouseEvent::Moved {
+        position: *position,
+        touch_finger_id: 0,
+        event_time: None,
+        history: Default::default(),
+    })
 }
 
 impl MouseInputState {
+    /// MUNREL PATCH (scroll while selecting): starts, adjusts or stops the scroll of a
+    /// selection held at the top or bottom edge of its view, or past it.
+    fn update_edge_scroll(&mut self, event: &MouseEvent, window_adapter: &Rc<dyn WindowAdapter>) {
+        let MouseEvent::Moved { position, .. } = event else { return };
+        let step = self.edge_scroll_step(*position - self.offset.to_vector());
+        if step == 0 as Coord {
+            self.edge_scroll = None;
+            return;
+        }
+        if let Some(edge) = &self.edge_scroll {
+            edge.at.set((*position, step));
+            return;
+        }
+        let at = Rc::new(Cell::new((*position, step)));
+        let timer = WindowInner::from_pub(window_adapter.window()).context().new_timer();
+        let window = Rc::downgrade(window_adapter);
+        timer.start(crate::timers::TimerMode::Repeated, EDGE_SCROLL_INTERVAL, {
+            let at = at.clone();
+            move || {
+                let Some(window) = window.upgrade() else { return };
+                let (position, step) = at.get();
+                let _ = WindowInner::from_pub(window.window()).process_mouse_input(
+                    MouseEvent::Wheel {
+                        position,
+                        delta_x: 0 as Coord,
+                        delta_y: step,
+                        phase: TouchPhase::Moved,
+                    },
+                );
+            }
+        });
+        self.edge_scroll = Some(EdgeScroll { _timer: timer, at });
+    }
+
+    /// The wheel delta for the pointer at `position`: 0 away from the edges, larger the
+    /// further past one.
+    fn edge_scroll_step(&self, position: LogicalPoint) -> Coord {
+        if !self.top_item().is_some_and(|item| selects_text(&item)) {
+            return 0 as Coord;
+        }
+        for item in self.item_stack.iter().rev().filter_map(|(item, _)| item.upgrade()) {
+            let Some(flickable) = item.downcast::<crate::items::Flickable>() else { continue };
+            let geometry = item.geometry();
+            if flickable.as_pin_ref().content_height().get() <= geometry.height() {
+                continue;
+            }
+            let top = item.map_to_window(geometry.origin).y + EDGE_SCROLL_ZONE;
+            let bottom = top + geometry.height() - EDGE_SCROLL_ZONE - EDGE_SCROLL_ZONE;
+            let past = if position.y < top {
+                top - position.y
+            } else if position.y > bottom {
+                bottom - position.y
+            } else {
+                return 0 as Coord;
+            };
+            let step = (past.abs() / 3 as Coord).max(1 as Coord).min(24 as Coord);
+            return if past > 0 as Coord { step } else { -step };
+        }
+        0 as Coord
+    }
+
     /// Return the item in the top of the stack
     fn top_item(&self) -> Option<ItemRc> {
         self.item_stack.last().and_then(|x| x.0.upgrade())
@@ -1605,8 +1736,13 @@ pub(crate) fn handle_mouse_grab(
     mouse_input_state: &mut MouseInputState,
 ) -> MouseGrabResult {
     if !mouse_input_state.grabbed || mouse_input_state.item_stack.is_empty() {
+        mouse_input_state.edge_scroll = None; // MUNREL PATCH (scroll while selecting)
         return MouseGrabResult { event: Some(mouse_event.clone()), accepted: false };
     };
+
+    // MUNREL PATCH (scroll while selecting)
+    let scrolled = scroll_while_selecting(mouse_event, mouse_input_state);
+    let mouse_event = scrolled.as_ref().unwrap_or(mouse_event);
 
     let mut event = mouse_event.clone();
     let mut intercept = false;
@@ -1671,7 +1807,11 @@ pub(crate) fn handle_mouse_grab(
         &mut mouse_input_state.cursor,
     );
     match input_result {
-        InputEventResult::GrabMouse => MouseGrabResult { event: None, accepted: true },
+        InputEventResult::GrabMouse => {
+            // MUNREL PATCH (scroll while selecting)
+            mouse_input_state.update_edge_scroll(mouse_event, window_adapter);
+            MouseGrabResult { event: None, accepted: true }
+        }
         InputEventResult::StartDrag => {
             mouse_input_state.grabbed = false;
             let drag_area_item = grabber.downcast::<crate::items::DragArea>().unwrap();
@@ -1693,6 +1833,7 @@ pub(crate) fn handle_mouse_grab(
         }
         InputEventResult::EventAccepted | InputEventResult::EventIgnored => {
             mouse_input_state.grabbed = false;
+            mouse_input_state.edge_scroll = None; // MUNREL PATCH (scroll while selecting)
             // Return a move event so that the new position can be registered properly
             MouseGrabResult {
                 event: Some(mouse_event.position().map_or(MouseEvent::Exit, |position| {

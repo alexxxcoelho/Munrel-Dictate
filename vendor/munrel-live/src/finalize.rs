@@ -12,7 +12,7 @@ use munrel_stt_v2::TimedWord;
 
 use crate::delivery::{deliver, DeliveryOptions, DeliveryOutcome};
 use crate::record::{CaptureKind, HistoryTarget, Record, TrackAudio};
-use crate::scribe::{ScribeCleanup, ScribeProvider};
+use crate::scribe::{ProcessingStep, ScribeCleanup, ScribeProvider};
 use crate::speakers::SpeakerAttribution;
 use crate::text::{filter_rendering, TextFilter};
 use crate::timing::PhaseClock;
@@ -22,6 +22,21 @@ use crate::LiveEvent;
 /// What a `diarize` request reports when the host plugged no attribution in.
 pub(crate) const NO_SPEAKER_ATTRIBUTION: &str =
     "Diarization skipped: this build has no speaker attribution";
+
+/// The preset / workflow a host runs on a dictation before it is delivered.
+/// Asked at finalize (blocking, on the decode thread), so a choice changed
+/// while the take was running applies. `None` = nothing to run.
+pub type TransformProvider = Arc<dyn Fn(&str) -> Option<Transformed> + Send + Sync>;
+
+/// What a [`TransformProvider`] ran. A run that failed returns `None`: the
+/// host says why itself and the take keeps its text (a preset that fails is
+/// not a failed transcription, so no `LiveEvent::Error`).
+pub struct Transformed {
+    pub mode_id: String,
+    pub mode_name: String,
+    /// The text to deliver.
+    pub output: String,
+}
 
 /// The post-processing switches shared by live takes and file imports.
 #[derive(Clone, Default)]
@@ -37,6 +52,8 @@ pub struct PostProcess {
     /// Resolved at finalize when `scribe` is `None`: the host picks (and
     /// loads, if cold) the model for the take's language.
     pub scribe_provider: Option<ScribeProvider>,
+    /// Dictations only, after Scribe and before paste / copy.
+    pub transform: Option<TransformProvider>,
     pub history: Option<HistoryTarget>,
     /// Every take goes to the history, whatever the account's retention
     /// rules say (« Ne pas enregistrer » never applies): Munrel Dictate keeps
@@ -139,6 +156,16 @@ pub(crate) fn finalize(
             "[Timing] Scribe skipped: the take is too short to be worth a pass"
         );
     }
+    let wanted = post.scribe.is_some() || post.scribe_provider.is_some();
+    // A live take only: an import reports its own progress.
+    if wanted
+        && decoded.kind != CaptureKind::Import
+        && !diarized
+        && !too_short
+        && !text.trim().is_empty()
+    {
+        emit(LiveEvent::Cleaning);
+    }
     let scribe = match (&post.scribe, &post.scribe_provider) {
         _ if diarized || text.trim().is_empty() || too_short => None,
         (Some(scribe), _) => Some(scribe.clone()),
@@ -165,6 +192,25 @@ pub(crate) fn finalize(
         }
     }
     mark("scribe");
+
+    if decoded.kind == CaptureKind::Dictation && !diarized && !text.trim().is_empty() {
+        let started = std::time::Instant::now();
+        let done = post.transform.as_ref().and_then(|run| run(&text));
+        if let Some(done) = done.filter(|done| !done.output.trim().is_empty()) {
+            steps.push(ProcessingStep {
+                mode_id: done.mode_id,
+                mode_name: done.mode_name,
+                output_text: done.output.clone(),
+                model_id: None,
+                applied_at: chrono::Utc::now().to_rfc3339(),
+                terms: Vec::new(),
+                duration_ms: Some(started.elapsed().as_millis() as u64),
+            });
+            let previous = std::mem::replace(&mut text, done.output);
+            raw_text.get_or_insert(previous);
+        }
+        mark("transform");
+    }
 
     let duration_ms =
         (decoded.audio.len() as u64 * 1000) / crate::capture::OUTPUT_SAMPLE_RATE as u64;

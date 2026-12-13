@@ -45,7 +45,9 @@ impl ModelFamily {
             | "cohere_v2" | "cohere-v2" | "Cohere2" | "cohere2" => Self::Cohere,
             // Catalogue spellings of the attention-decoder families.
             "Granite" | "granite" | "Voxtral" | "voxtral" | "Qwen3ASR" | "qwen3-asr"
-            | "CanaryQwen" | "canary-qwen" | "Moonshine" | "moonshine" => Self::TranscribeCpp,
+            | "CanaryQwen" | "canary-qwen" | "Moonshine" | "moonshine" | "GigaAM" | "gigaam" => {
+                Self::TranscribeCpp
+            }
             _ => Self::Unknown,
         }
     }
@@ -98,7 +100,14 @@ mod tests {
     /// the generic transcribe.cpp loader.
     #[test]
     fn seeded_transcribe_cpp_families_parse() {
-        for family in ["Granite", "Voxtral", "Qwen3ASR", "CanaryQwen", "Moonshine"] {
+        for family in [
+            "Granite",
+            "Voxtral",
+            "Qwen3ASR",
+            "CanaryQwen",
+            "Moonshine",
+            "GigaAM",
+        ] {
             assert_eq!(
                 ModelFamily::from_family_str(family),
                 ModelFamily::TranscribeCpp,

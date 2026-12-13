@@ -13,3 +13,7 @@ Kyutai produced the embeddings from the recordings below. The same speakers have
 | [Kyutai Unmute, developpeuse-3](https://huggingface.co/kyutai/tts-voices/blob/1fc7395b7e012e2bbebfca14b942a4ef62ccc899/unmute-prod-website/developpeuse-3.wav) | Estelle | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [Mozilla Common Voice contributors](https://commonvoice.mozilla.org/en/terms), recordings common_voice_it_36520747 and common_voice_es_19762977, enhanced by Kyutai | Giovanni, Lola | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | [CML-TTS](https://www.openslr.org/146/), Frederico S. Oliveira, Edresson Casanova, Arnaldo Candido Junior, Anderson S. Soares and Arlindo R. Galvão Filho, Dutch recording 11290_9412_000030_0001 | Daan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+
+## Munrel voices
+
+Léa, Chloé, Camille, Marc, Théo, Antoine, Grace, Zoe, Scarlett, Ruby, Liam, Noah and Oliver are Pocket embeddings computed by Munrel from synthetic voices designed from a text description with [VoxCPM2](https://github.com/OpenBMB/VoxCPM) (Apache 2.0). No recording of a real person was used.

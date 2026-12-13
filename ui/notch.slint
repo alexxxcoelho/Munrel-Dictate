@@ -119,7 +119,7 @@ export component NotchWindow inherits Window {
         chevron-dictations: true;
         chevron-enabled: root.recent.length > 0;
         stack-open: root.stack-visible;
-        processing-text: root.phase == "cleaning" ? @tr("Scribe") : @tr("Transcription");
+        processing-text: root.phase == "cleaning" ? @tr("Nettoyage Scribe") : @tr("Transcription");
         ready-text: @tr("Collé");
         result-text: root.pasted-title;
         notice-icon: root.phase == "no-voice" ? Icons.alert : Icons.close;

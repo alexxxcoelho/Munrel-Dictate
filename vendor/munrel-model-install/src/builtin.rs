@@ -7,7 +7,6 @@ use munrel_install::{
 };
 use munrel_models::{ModelCapability, ModelDescriptor, ModelKind, RuntimeDescriptor};
 
-pub use crate::pocket::pocket_language_packs;
 use crate::roots::ModelRoots;
 
 // --- Silero VAD -------------------------------------------------------------
@@ -22,6 +21,19 @@ const SILERO_VAD_URL: &str =
 const SILERO_VAD_SHA256: &str = "2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f";
 /// Guard against truncated downloads: the real file is ~2.3 MB.
 pub const SILERO_VAD_MIN_BYTES: u64 = 2_000_000;
+
+// --- Smart Turn end-of-turn detector -----------------------------------------
+
+/// Stable id of the model that tells whether a speaker has finished their turn
+/// (Pipecat Smart Turn v3.2, BSD-2-Clause).
+pub const SMART_TURN_ID: &str = "smart-turn-v3";
+pub const SMART_TURN_FILE_NAME: &str = "smart-turn-v3.2-cpu.onnx";
+const SMART_TURN_URL: &str = "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx";
+const SMART_TURN_SHA256: &str = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f";
+/// Exact published size.
+const SMART_TURN_BYTES: u64 = 8_679_182;
+/// Guard against truncated downloads.
+pub const SMART_TURN_MIN_BYTES: u64 = 8_000_000;
 
 // --- Sortformer diarizer ----------------------------------------------------
 
@@ -108,6 +120,53 @@ pub fn silero_vad(roots: &ModelRoots) -> ModelDescriptor {
         },
         runtime: RuntimeDescriptor::new("silero-vad"),
         size_bytes: None,
+        companion_ids: Vec::new(),
+    }
+}
+
+/// The end-of-turn detector of hands-free conversation.
+pub fn smart_turn(roots: &ModelRoots) -> ModelDescriptor {
+    let target = roots.family_dir(ModelKind::Stt).join(SMART_TURN_FILE_NAME);
+    let checksum = Checksum::sha256(SMART_TURN_SHA256);
+    let mut artifact = ArtifactDescriptor::new("model", SMART_TURN_URL, SMART_TURN_FILE_NAME)
+        .with_expected_size(SMART_TURN_BYTES);
+    if let Some(checksum) = checksum.clone() {
+        artifact = artifact.with_checksum(checksum);
+    }
+
+    ModelDescriptor {
+        id: SMART_TURN_ID.to_string(),
+        display_name: "Smart Turn".to_string(),
+        kind: ModelKind::Stt,
+        provider: None,
+        family: Some("SmartTurn".to_string()),
+        capabilities: vec![ModelCapability::Companion, ModelCapability::Cpu],
+        resource: ResourceDescriptor {
+            resource_id: SMART_TURN_ID.to_string(),
+            display_name: "Smart Turn".to_string(),
+            artifacts: vec![artifact],
+            target: InstallTarget::file(target),
+            strategy: InstallationStrategy::Plan {
+                plan: InstallPlan::new(vec![
+                    InstallStep::Move {
+                        from: PathRef::artifact("model"),
+                        to: PathRef::target_root(),
+                    },
+                    InstallStep::VerifyFile {
+                        path: PathRef::target_root(),
+                        min_size: Some(SMART_TURN_MIN_BYTES),
+                        checksum,
+                    },
+                ]),
+            },
+            metadata: serde_json::json!({
+                "kind": ModelKind::Stt,
+                "family": "SmartTurn",
+                "modelId": SMART_TURN_ID,
+            }),
+        },
+        runtime: RuntimeDescriptor::new("smart-turn"),
+        size_bytes: Some(SMART_TURN_BYTES),
         companion_ids: Vec::new(),
     }
 }
@@ -281,14 +340,13 @@ pub fn whisper_tiny_langid(roots: &ModelRoots) -> ModelDescriptor {
 /// The built-ins every app should register before serving model states, so
 /// companions resolve and adoption can see them.
 pub fn defaults(roots: &ModelRoots) -> Vec<ModelDescriptor> {
-    let mut descriptors = vec![
+    vec![
         silero_vad(roots),
+        smart_turn(roots),
         sortformer_diarizer(roots),
         voxlingua_langid(roots),
         whisper_tiny_langid(roots),
-    ];
-    descriptors.extend(pocket_language_packs(roots));
-    descriptors
+    ]
 }
 
 #[cfg(test)]

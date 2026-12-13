@@ -112,9 +112,6 @@ export component HeroPrimaryButton inherits ItemSurface {
     border-radius: root.compact ? 6px : 10px;
     horizontal-stretch: root.compact ? 1 : 0;
     background: root.hovered ? Theme.accent-hover : Theme.accent;
-    drop-shadow-blur: 14px;
-    drop-shadow-offset-y: 4px;
-    drop-shadow-color: Theme.accent.with-alpha(0.35);
     opacity: root.enabled ? 1 : 0.5;
     accessible-role: AccessibleRole.button;
     accessible-label: root.text;
@@ -445,8 +442,6 @@ export component HeroHotkey inherits ItemSurface {
     background: HeroInk.control;
     border-width: 1px;
     border-color: root.capturing ? Theme.accent : Theme.border;
-    drop-shadow-blur: root.capturing ? 6px : 0px;
-    drop-shadow-color: Theme.accent-soft;
     accessible-role: AccessibleRole.button;
     accessible-label: @tr("Raccourci de dictée");
     clicked => {

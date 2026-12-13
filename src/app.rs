@@ -31,8 +31,6 @@ thread_local! {
     /// The menu bar / notification area icon (lives as long as the app).
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
     static DOCK: RefCell<DockPolicy> = RefCell::new(DockPolicy::new());
-    /// The main window was hidden by this app when the take started.
-    static HIDDEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Used by the About page and tests: the app version string.
@@ -85,7 +83,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     munrel_tray::set_dock_icon(include_bytes!("../assets/munrel-dictate.icns"));
     first_run::install();
     notch::install()?;
-    notch::on_start(|| start_take(true));
+    notch::on_start(start_take);
     notch::on_open(|id, _raw| {
         main_window::open_tab(false);
         main_window::show_record(&id);
@@ -161,21 +159,9 @@ pub(crate) fn note_window_shown(id: &'static str) {
     }
 }
 
-/// As [`note_window_shown`] for a window put back behind the other apps (the
-/// main window at the end of a take): its Dock icon returns, the app is not
-/// brought to the front.
-pub(crate) fn note_window_restored(id: &'static str) {
-    if DOCK.with(|dock| dock.borrow_mut().shown(id)) == Some(true) {
-        munrel_tray::set_dock_visible_in_background(true);
-    }
-}
-
 /// A window was closed: the Dock icon goes with the last one; the app stays
 /// in the menu bar.
 pub(crate) fn note_window_hidden(id: &'static str) {
-    if id == "main" {
-        HIDDEN.with(|hidden| hidden.set(false));
-    }
     if DOCK.with(|dock| dock.borrow_mut().hidden(id)) == Some(false) {
         munrel_tray::set_dock_visible(false);
     }
@@ -370,10 +356,10 @@ fn start_shortcuts() {
                 if dictation::busy() {
                     dictation::stop();
                 } else {
-                    start_take(false);
+                    start_take();
                 }
             }),
-            shortcuts::Action::RecordStart => backend::ui(|| start_take(false)),
+            shortcuts::Action::RecordStart => backend::ui(start_take),
             shortcuts::Action::RecordStop => backend::ui(dictation::stop),
             shortcuts::Action::RecordCancel => backend::ui(dictation::cancel),
             shortcuts::Action::Pause => backend::ui(dictation::toggle_pause),
@@ -385,19 +371,13 @@ fn start_shortcuts() {
 
 /// A take, from a button, the popover, the notch or the shortcut. Without an
 /// account nothing records: the account step opens instead.
-pub(crate) fn start_take(from_button: bool) {
+pub(crate) fn start_take() {
     if first_run::needs_account(signed_in()) {
         first_run::open_account();
         return;
     }
-    let settings = settings();
-    let frontmost = munrel_live::delivery::this_app_frontmost();
-    // Hidden only when the user asked for it (the window comes back by
-    // itself at the end of the take).
-    if settings.hide_while_dictating && (from_button || frontmost) && main_window::is_visible() {
-        main_window::hide();
-        HIDDEN.with(|hidden| hidden.set(true));
-    }
+    // The main window stays where it is: the paste hands the focus back to the
+    // previous app by itself.
     popover::hide();
     if dictation::start() {
         shortcuts::arm_pause(true);
@@ -423,14 +403,9 @@ fn on_take_event(event: dictation::Ui) {
             if !busy {
                 settings_window::set_level(0.0);
                 shortcuts::arm_pause(false);
-                // Back behind the app the text went to: never in front of it,
-                // never with the focus (the paste lands there, and the user
-                // keeps typing there).
-                if HIDDEN.with(|hidden| hidden.replace(false)) {
-                    main_window::restore_in_background();
-                }
             }
         }
+        dictation::Ui::Cleaning => main_window::refresh_status(),
         dictation::Ui::Level(value) => settings_window::set_level(*value),
         dictation::Ui::Partial(_) => {}
         dictation::Ui::Warning(message) => {

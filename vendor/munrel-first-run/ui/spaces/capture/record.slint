@@ -25,6 +25,7 @@ import { TranscriptText, CaptureText } from "transcript-text.slint";
 import { CorrectionCard, SelectionBar } from "correction.slint";
 import { SkeletonLines } from "live.slint";
 import { KeepLockButton } from "keep-lock.slint";
+import { TourTarget, TourProbe } from "../../munrel/molecules/tour.slint";
 
 // « Message vocal envoyé à l’assistant · Ouvrir la conversation » above a chat voice message.
 export component AskLink inherits HorizontalLayout {
@@ -49,9 +50,12 @@ export component MetaLine inherits HorizontalLayout {
     spacing: Theme.space-s;
     height: 24px;
 
-    TypePill {
-        type: root.type;
-        picked(kind) => { root.type-picked(kind); }
+    TourTarget {
+        tips: "shell.capture.record.type";
+        TypePill {
+            type: root.type;
+            picked(kind) => { root.type-picked(kind); }
+        }
     }
     for fact[i] in root.facts : Small {
         text: (i == 0 ? "" : "· ") + fact;
@@ -152,6 +156,7 @@ export component RecordBar inherits Rectangle {
                 back => { root.back(); }
                 open: root.menu == "versions";
                 open-menu(l, b, r) => { root.open-menu("versions", l, b, r); }
+                TourProbe { tips: "shell.capture.record.versions"; }
             }
         }
         if !root.ask : Rectangle { horizontal-stretch: 1; }
@@ -161,6 +166,7 @@ export component RecordBar inherits Rectangle {
             ApplyPicker {
                 items: root.run-options;
                 picked(id) => { root.apply(id); }
+                TourProbe { tips: "shell.capture.record.apply"; }
             }
         }
         if root.ask : Rectangle { horizontal-stretch: 1; }
@@ -935,6 +941,8 @@ export component RecordDetail inherits Rectangle {
                             clicked => { root.act("copy-plain"); }
                         }
                     }
+                    // What the host adds after the record's text (nothing by default).
+                    @children
                 }
             }
                 }

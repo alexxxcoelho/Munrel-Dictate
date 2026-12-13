@@ -7,6 +7,7 @@
 // so the page can raise the selection bar.
 // Rule: the block never changes its own text; it reports, the page applies.
 import { Theme } from "../../munrel/tokens/theme.slint";
+import { TourProbe } from "../../munrel/molecules/tour.slint";
 
 // Text helpers the Rust host implements (byte offsets, as TextInput reports them).
 // A word is a run of non-whitespace characters (« composants, » keeps its comma).
@@ -315,4 +316,5 @@ export component TranscriptText inherits Rectangle {
             input.clear-selection();
         }
     }
+    TourProbe { tips: "shell.capture.record.click-word"; }
 }

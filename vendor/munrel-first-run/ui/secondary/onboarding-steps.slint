@@ -414,7 +414,7 @@ export component OnboardingSteps inherits Rectangle {
                 Switch { large: true; checked <=> root.tts-enabled; toggled(on) => { OnboardingConfig.set("echo.tts_automatic_feedback_enabled", on ? "true" : "false"); } }
             }
             if root.tts-enabled : HeroSmall {
-                text: @tr("Choisissez un pack de langue Kyutai Pocket TTS pour utiliser ses voix hors ligne.");
+                text: @tr("Téléchargez une voix locale dans Réglages › Lecture pour lire hors ligne.");
             }
             HeroInfoBox {
                 HeroSmall {

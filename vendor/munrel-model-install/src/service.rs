@@ -1016,8 +1016,22 @@ mod tests {
     #[test]
     fn a_partial_pocket_bundle_is_not_installed() {
         let temp = tempfile::tempdir().expect("tempdir");
-        let descriptor =
-            crate::builtin::pocket_language_packs(&crate::ModelRoots::new(temp.path())).remove(0);
+        let mut row = crate::tests_support::row(
+            "pocket-lang:fr",
+            "fr",
+            "PocketTTS",
+            "https://example.com/repo",
+        );
+        row.context = Some(
+            r#"[{"url":"https://a/model.safetensors","name":"model.safetensors"},{"url":"https://a/v","name":"voices/v.safetensors"}]"#
+                .into(),
+        );
+        let descriptor = crate::descriptor::from_catalog_row(
+            &row,
+            &crate::ModelRoots::new(temp.path()),
+            crate::Platform::Linux,
+        )
+        .expect("descriptor");
         let dir = descriptor.resource.target.path.clone();
         let resource = InstalledResource {
             target: descriptor.resource.target.clone(),

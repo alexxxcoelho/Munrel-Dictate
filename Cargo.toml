@@ -9,7 +9,7 @@
 
 [package]
 name = "munrel-dictate-app"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 rust-version = "1.88"
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
@@ -162,6 +162,7 @@ rdev = { path = "vendor/patches/rdev" }
 transcribe-cpp-sys = { path = "vendor/patches/transcribe-cpp-sys-0.6.0" }
 i-slint-compiler = { path = "vendor/patches/i-slint-compiler-1.19.1" }
 i-slint-core = { path = "vendor/patches/i-slint-core-1.19.1" }
+i-slint-common = { path = "vendor/patches/i-slint-common-1.19.1" }
 accesskit_macos = { path = "vendor/patches/accesskit_macos-0.27.2" }
 
 [profile.dev]

@@ -1343,6 +1343,9 @@ fn wire_settings(window: &MobileWindow) {
 fn handle_dictation_event(event: dictation::Ui) {
     match event {
         dictation::Ui::Phase(phase) => set_phase(&phase),
+        dictation::Ui::Cleaning => {
+            with_state(|st| st.window.set_phase_label("Nettoyage Scribe".into()));
+        }
         dictation::Ui::Level(level) => {
             with_state(|st| {
                 let clamped = level.clamp(0.0, 1.0);

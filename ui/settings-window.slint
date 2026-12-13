@@ -11,6 +11,8 @@ import { NavItem } from "@munrel-first-run/munrel/tokens/nav-item.slint";
 import { Small } from "@munrel-first-run/munrel/atoms/text.slint";
 import { SettingsLook } from "@munrel-first-run/settings/settings-kit.slint";
 import { SettingsRail, SettingsHeader } from "@munrel-first-run/settings/settings-frame.slint";
+import { TutorialDialog } from "@munrel-first-run/munrel/organisms/tour-overlay.slint";
+import { Tour } from "@munrel-first-run/munrel/molecules/tour.slint";
 import { PickerLayerHost } from "@munrel-first-run/munrel/organisms/picker-layer-host.slint";
 import { SettingsData } from "settings/settings-data.slint";
 import { WindowChrome } from "@munrel-first-run/munrel/molecules/window-chrome.slint";
@@ -135,5 +137,13 @@ export component SettingsWindow inherits Window {
         y: 0px;
         width: root.width;
         height: root.height;
+    }
+    // The feature tip on screen (src/tour.rs), over everything.
+    if Tour.open : TutorialDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        done => { Tour.open = false; }
     }
 }

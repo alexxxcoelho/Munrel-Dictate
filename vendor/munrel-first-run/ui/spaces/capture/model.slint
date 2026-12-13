@@ -111,6 +111,9 @@ export global LiveCapture {
     in-out property <string> kind;
     // "loading" | "recording" | "paused" | "transcribing"
     in-out property <string> phase;
+    // What a stopped take is going through ("" = not stopped): no control
+    // acts on it then.
+    in-out property <string> step;
     in-out property <bool> paused;
     in-out property <int> elapsed;
     // The latest words (status bar line, bubble).

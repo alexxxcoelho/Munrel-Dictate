@@ -5,13 +5,14 @@
 // kinds: paragraph | h1 | h2 | h3 | bullet | numbered | todo | quote | code
 import { Theme } from "theme.slint";
 // "Munrel Editor": Inter whose natural line is 1.7 em (line gap added) and whose
-// Bold / Italic keep Regular's advances (the host's inline marks). Body blocks
+// Bold / Italic / Bold Italic keep Regular's advances (the host's inline marks). Body blocks
 // draw with it in both layers (TextInput and the StyledText under it), so a
 // block with bold text has the same line spacing as any other, and bold runs
 // take exactly the room the input's caret expects.
 import "../../../assets/fonts/MunrelEditor-Regular.ttf";
 import "../../../assets/fonts/MunrelEditor-Bold.ttf";
 import "../../../assets/fonts/MunrelEditor-Italic.ttf";
+import "../../../assets/fonts/MunrelEditor-BoldItalic.ttf";
 
 export global EditorType {
     // Page column: 788px max, 112px left (48 + 64 block gutter), 48px right, 56px top.

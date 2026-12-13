@@ -6,6 +6,7 @@
 //   under them (children). File import is the capture space's own
 //   (spaces/capture.slint: « Importer un fichier » and its progress).
 // Rule: holds no data; every text and figure comes from the host.
+import { TourTarget } from "../munrel/molecules/tour.slint";
 import { Theme } from "../munrel/tokens/theme.slint";
 import { BaseText, Typeface, Body } from "../munrel/atoms/text.slint";
 
@@ -42,20 +43,25 @@ export component WeekDashboard inherits VerticalLayout {
     // « Lundi 30 novembre – dimanche 6 décembre · tout est sur ce Mac »
     in property <string> subtitle;
     in property <[WeekFigure]> figures;
+    // The feature tip of the figures ("" = none).
+    in property <string> figures-tips;
 
     alignment: start;
     spacing: Theme.space-s;
     PageTitle { text: root.title; }
     Body { text: root.subtitle; color: Theme.text-tertiary; wrap: word-wrap; }
-    HorizontalLayout {
-        padding-top: Theme.space-xl;
-        padding-bottom: Theme.space-xl;
-        spacing: Theme.space-xxl + Theme.space-l;
-        alignment: start;
-        for figure in root.figures : VerticalLayout {
-            spacing: Theme.space-xxs;
-            FigureValue { text: figure.value; }
-            Body { text: figure.label; color: Theme.text-tertiary; }
+    TourTarget {
+        tips: root.figures-tips;
+        HorizontalLayout {
+            padding-top: Theme.space-xl;
+            padding-bottom: Theme.space-xl;
+            spacing: Theme.space-xxl + Theme.space-l;
+            alignment: start;
+            for figure in root.figures : VerticalLayout {
+                spacing: Theme.space-xxs;
+                FigureValue { text: figure.value; }
+                Body { text: figure.label; color: Theme.text-tertiary; }
+            }
         }
     }
     @children
