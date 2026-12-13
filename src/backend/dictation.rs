@@ -50,6 +50,10 @@ type Sink = std::sync::Arc<dyn Fn(Ui) + Send + Sync>;
 
 static SINK: OnceLock<Sink> = OnceLock::new();
 static ENGINE: OnceLock<EngineSlot> = OnceLock::new();
+/// The main window has the keyboard focus: a take that ends there is not
+/// pasted, since pasting would raise the previous app over the window.
+pub(crate) static MAIN_FOCUSED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static MACHINE: Mutex<Machine> = Mutex::new(Machine::new());
 /// The last take whose Scribe cleanup started (0: none, takes start at 1).
 static CLEANING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -420,9 +424,11 @@ impl Ports for LivePorts<'_> {
     fn deliver(&self, text: &str, copy: bool, paste: bool) -> DeliveryOutcome {
         // "Copy" off and « Restaurer le presse-papiers » on: the paste puts the
         // previous clipboard back afterwards; off, the text stays there.
+        // In the main window: the text stays on the clipboard instead.
+        let here = paste && MAIN_FOCUSED.load(std::sync::atomic::Ordering::Relaxed);
         let options = DeliveryOptions {
-            auto_copy: copy,
-            auto_paste: paste,
+            auto_copy: copy || here,
+            auto_paste: paste && !here,
             return_focus: true,
         };
         let mut outcome = if self.backend.settings().restore_clipboard {

@@ -116,6 +116,7 @@ pub fn open() {
 }
 
 pub fn hide() {
+    crate::backend::dictation::MAIN_FOCUSED.store(false, std::sync::atomic::Ordering::Relaxed);
     with_window(|w| {
         let _ = w.hide();
     });
@@ -593,9 +594,20 @@ pub fn refresh_week() {
 
 fn wire(w: &MainWindow) {
     w.window().on_close_requested(|| {
+        crate::backend::dictation::MAIN_FOCUSED.store(false, std::sync::atomic::Ordering::Relaxed);
         crate::app::note_window_hidden("main");
         slint::CloseRequestResponse::HideWindow
     });
+    {
+        use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+        w.window().on_winit_window_event(|_, event| {
+            if let WindowEvent::Focused(focused) = event {
+                crate::backend::dictation::MAIN_FOCUSED
+                    .store(*focused, std::sync::atomic::Ordering::Relaxed);
+            }
+            EventResult::Propagate
+        });
+    }
     w.on_open_doc(|doc| {
         if show_more(&doc) {
             let shown = SHOWN.with(|s| s.borrow().clone());
