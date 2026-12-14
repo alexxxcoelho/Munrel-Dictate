@@ -30,8 +30,8 @@ pub mod modes;
 
 pub use bindings::{
     validate, Bindings, HotkeyLedger, ModeShortcut, ShortcutError, Slot, APP_STORE_DEFAULT_RECORD,
-    DEFAULT_ANNOTATION, DEFAULT_ASK, DEFAULT_DICTATION_LAST, DEFAULT_DICTATION_NEW,
-    DEFAULT_MODE_MENU, DEFAULT_PAUSE, DEFAULT_RECORD, PAUSE_KEY,
+    DEFAULT_ANNOTATION, DEFAULT_ASK, DEFAULT_CONVERSE, DEFAULT_DICTATION_LAST,
+    DEFAULT_DICTATION_NEW, DEFAULT_MODE_MENU, DEFAULT_PAUSE, DEFAULT_RECORD, PAUSE_KEY,
 };
 #[cfg(all(feature = "hook", not(any(target_os = "ios", target_os = "android"))))]
 pub use engine::{accessibility_trusted, Action, DictationTarget, ShortcutEngine};

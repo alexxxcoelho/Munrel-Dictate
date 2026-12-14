@@ -66,6 +66,26 @@ WIN="Munrel-Dictate-${VERSION}-setup.exe"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
+# Extract release notes for $VERSION from CHANGELOG.md if present.
+NOTES_FILE="${WORK}/release-notes.md"
+if [ -f "CHANGELOG.md" ]; then
+    awk -v ver="$VERSION" '
+        /^##[[:space:]]+/ {
+            if (in_sec) exit
+            line = $0
+            sub(/^##[[:space:]]+\[?/, "", line)
+            sub(/\].*$/, "", line)
+            sub(/[[:space:]].*$/, "", line)
+            if (line == ver) { in_sec = 1; next }
+        }
+        in_sec { print }
+    ' CHANGELOG.md | sed -e '/./,$!d' > "$NOTES_FILE"
+fi
+RELEASE_NOTES="Munrel Dictate ${VERSION}"
+if [ -s "$NOTES_FILE" ]; then
+    RELEASE_NOTES="$(cat "$NOTES_FILE")"
+fi
+
 state="$(gh release view "$TAG" -R "$REPO" --json isDraft \
     --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null || echo none)"
 log "release ${TAG}: ${state}"
@@ -77,13 +97,22 @@ fi
 # --- 1. The release -----------------------------------------------------------
 case "$state" in
     none)
-        gh release create "$TAG" -R "$REPO" --draft --target "$TARGET" \
-            --title "Munrel Dictate ${VERSION}" --generate-notes >/dev/null
+        if [ -s "$NOTES_FILE" ]; then
+            gh release create "$TAG" -R "$REPO" --draft --target "$TARGET" \
+                --title "Munrel Dictate ${VERSION}" --notes-file "$NOTES_FILE" >/dev/null
+        else
+            gh release create "$TAG" -R "$REPO" --draft --target "$TARGET" \
+                --title "Munrel Dictate ${VERSION}" --generate-notes >/dev/null
+        fi
         state=draft
         log "created ${TAG} (draft, at ${TARGET:0:12})"
         ;;
     draft)
-        gh release edit "$TAG" -R "$REPO" --target "$TARGET" >/dev/null
+        if [ -s "$NOTES_FILE" ]; then
+            gh release edit "$TAG" -R "$REPO" --target "$TARGET" --notes-file "$NOTES_FILE" >/dev/null
+        else
+            gh release edit "$TAG" -R "$REPO" --target "$TARGET" >/dev/null
+        fi
         ;;
 esac
 
@@ -125,7 +154,7 @@ entry() {
     if [ "$has_macos" = 1 ]; then entry darwin-aarch64 "$MAC_UPDATE"; fi
     if [ "$has_windows" = 1 ]; then entry windows-x86_64 "$WIN"; fi
 } | jq -s --arg version "$VERSION" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-        --arg notes "Munrel Dictate ${VERSION}" \
+        --arg notes "$RELEASE_NOTES" \
         '{version: $version, pub_date: $date, notes: $notes, platforms: add}' > "${WORK}/latest.json"
 rm -f "$key" "${WORK}"/*.sig
 cat "${WORK}/latest.json"

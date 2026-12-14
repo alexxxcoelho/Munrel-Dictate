@@ -60,6 +60,8 @@ pub enum Action {
     Annotation,
     /// Open the region capture (screenshot + spoken comment).
     Snip,
+    /// Start or end a spoken conversation.
+    Converse,
     /// Dictation push-to-talk pressed.
     DictationStart(DictationTarget),
     /// Dictation push-to-talk released (or cancelled by a chord on top).
@@ -347,6 +349,7 @@ impl ShortcutEngine {
             Slot::Ask => self.arm_press(binding, Action::Ask, true)?,
             Slot::Annotation => self.arm_press(binding, Action::Annotation, true)?,
             Slot::Snip => self.arm_press(binding, Action::Snip, true)?,
+            Slot::Converse => self.arm_press(binding, Action::Converse, true)?,
             Slot::Pause => self.arm_press(binding, Action::Pause, true)?,
             Slot::Mode(id) => {
                 let one_shot = state

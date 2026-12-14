@@ -15,7 +15,6 @@ import { Hairline } from "../atoms/hairline.slint";
 import { Pressable } from "../atoms/pressable.slint";
 import { FocusHalo } from "../atoms/focus-halo.slint";
 import { TextEntry } from "../atoms/text-entry.slint";
-import { SmallButton } from "../atoms/small-button.slint";
 
 // One characteristic of an option, drawn in the footer as 5 bars.
 export struct PickerMetric {
@@ -93,7 +92,8 @@ export global PickerLook {
     out property <length> row-gap: 10px;
     out property <length> icon-size: 16px;
     out property <length> search-height: 40px;
-    out property <length> tabs-height: 40px;
+    // Matches a list row (row-height + 2 * list-pad = 36 + 12).
+    out property <length> tabs-height: 48px;
     // Group header: 11px/500 caption, 8px above, 4px below.
     out property <length> header-height: 25px;
     // ROLL: 0.42 s / 0.1, 14 ms between letters, old letters leave in 120 ms.
@@ -158,6 +158,7 @@ export global PickerLayerState {
     in-out property <length> panel-width: 288px;
     // Tabs over the list ([] = none): a click bumps tab-serial, the owner swaps the rows.
     in-out property <[string]> tabs;
+    in-out property <[string]> tab-icons;
     in-out property <int> tab-index;
     in-out property <int> tab-serial;
     // The pick: picked-serial grows by one on each pick.
@@ -355,6 +356,9 @@ export component PickerPanel inherits Rectangle {
     // Tabs over the list. A tab shows other rows: the host replaces `items` and bumps
     // `revision`.
     in property <[string]> tabs;
+    // One Icons path per tab ([] = names only). With icons, only the selected tab
+    // keeps its name, so many tabs still fit the panel.
+    in property <[string]> tab-icons;
     in property <int> tab-index;
     callback tab-picked(int);
     callback picked(int);
@@ -381,6 +385,17 @@ export component PickerPanel inherits Rectangle {
         root.badges, root.groups, root.remote ? (root.revision < 0 ? " " : "") : root.query,
         PickerLook.row-height / 1px, PickerLook.header-height / 1px, PickerLook.list-pad / 1px);
     property <length> tabs-top: root.tabs.length > 0 ? PickerLook.tabs-height : 0px;
+    property <int> tab-hovered: -1;
+    property <int> tab-active: root.tab-hovered >= 0 && root.tab-hovered < root.tabs.length
+        ? root.tab-hovered : root.tab-index;
+    property <bool> has-tab-icons: root.tab-icons.length > 0;
+    property <length> tab-inner-w: max(0px, root.width - 2 * PickerLook.list-pad);
+    property <length> tab-icon-w: PickerLook.row-height;
+    property <length> tab-sel-max-w: max(root.tab-icon-w,
+        root.tab-inner-w - max(0, root.tabs.length - 1) * root.tab-icon-w);
+    property <length> tab-sel-w: min(root.tab-sel-max-w,
+        2 * PickerLook.row-pad + PickerLook.icon-size + Theme.gap-inline + tab-measure.preferred-width);
+    property <length> tab-slot-w: root.tabs.length > 0 ? root.tab-inner-w / root.tabs.length : 0px;
     property <length> list-top: root.tabs-top + (root.searchable ? PickerLook.search-height : 0px);
     property <length> list-height: root.any-match ? min(PickerLook.list-max-height, root.lay.height) : 0px;
     property <bool> any-match: root.lay.order.length > 0;
@@ -410,6 +425,21 @@ export component PickerPanel inherits Rectangle {
     }
     pure function y-of(i: int) -> length {
         return i < 0 || i >= root.lay.option-y.length ? 0px : max(0px, root.lay.option-y[i]);
+    }
+    pure function tab-x(i: int) -> length {
+        if (!root.has-tab-icons) {
+            return PickerLook.list-pad + i * root.tab-slot-w;
+        }
+        if (root.tab-index >= 0 && i > root.tab-index) {
+            return PickerLook.list-pad + (i - 1) * root.tab-icon-w + root.tab-sel-w;
+        }
+        return PickerLook.list-pad + i * root.tab-icon-w;
+    }
+    pure function tab-w(i: int) -> length {
+        if (!root.has-tab-icons) {
+            return root.tab-slot-w;
+        }
+        return i == root.tab-index ? root.tab-sel-w : root.tab-icon-w;
     }
     // Keeps the active row in view (6px margin).
     function reveal(y: length) {
@@ -530,19 +560,92 @@ export component PickerPanel inherits Rectangle {
         col := VerticalLayout {
             if root.tabs.length > 0 : Rectangle {
                 height: PickerLook.tabs-height;
-                HorizontalLayout {
-                    padding-left: PickerLook.list-pad;
-                    padding-right: PickerLook.list-pad;
-                    spacing: Theme.space-xs;
-                    alignment: start;
-                    for tab[i] in root.tabs : VerticalLayout {
-                        alignment: center;
-                        SmallButton {
-                            kind: "ghost";
-                            text: tab;
-                            selected: i == root.tab-index;
-                            clicked => { root.tab-picked(i); }
+                accessible-role: AccessibleRole.tab-list;
+                // Sliding highlight: same plate, radius, height and TRACK curve as the rows.
+                Rectangle {
+                    x: root.tab-x(max(0, root.tab-active));
+                    y: PickerLook.list-pad;
+                    width: root.tab-w(max(0, root.tab-active));
+                    height: PickerLook.row-height;
+                    border-radius: PickerLook.row-radius;
+                    background: PickerLook.highlight;
+                    opacity: !root.closing && root.tab-active >= 0 ? 1 : 0;
+                    animate x { duration: PickerLook.track-duration; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+                    animate width { duration: PickerLook.track-duration; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+                    animate opacity { duration: 150ms; }
+                }
+                for entry[i] in root.tabs : tab-item := Rectangle {
+                    property <string> mark: i < root.tab-icons.length ? root.tab-icons[i] : "";
+                    property <bool> sel: i == root.tab-index;
+                    property <bool> lit: i == root.tab-active;
+                    x: root.tab-x(i);
+                    y: PickerLook.list-pad;
+                    width: root.tab-w(i);
+                    height: PickerLook.row-height;
+                    clip: true;
+                    animate x { duration: PickerLook.track-duration; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+                    animate width { duration: PickerLook.track-duration; easing: cubic-bezier(0.25, 1, 0.5, 1); }
+                    accessible-role: AccessibleRole.tab;
+                    accessible-label: entry;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: self.sel;
+                    accessible-action-default => { root.tab-picked(i); }
+
+                    TouchArea {
+                        enabled: !root.closing;
+                        mouse-cursor: MouseCursor.pointer;
+                        moved => { root.tab-hovered = i; }
+                        changed has-hover => {
+                            if (!self.has-hover && root.tab-hovered == i) {
+                                root.tab-hovered = -1;
+                            }
                         }
+                        clicked => {
+                            root.tab-hovered = -1;
+                            root.tab-picked(i);
+                        }
+                    }
+                    if tab-item.mark != "" : Icon {
+                        x: PickerLook.row-pad;
+                        y: 0px;
+                        width: PickerLook.icon-size;
+                        height: PickerLook.row-height;
+                        d: tab-item.mark;
+                        size: PickerLook.icon-size;
+                        color: Icons.harness-tint(tab-item.mark).alpha > 0 ? Icons.harness-tint(tab-item.mark)
+                            : (tab-item.lit || tab-item.sel ? Theme.text-primary : Theme.text-tertiary);
+                        opacity: tab-item.lit || tab-item.sel ? 1 : 0.72;
+                        animate color { duration: 150ms; }
+                        animate opacity { duration: 150ms; }
+                    }
+                    if tab-item.mark != "" : RowLabel {
+                        x: PickerLook.row-pad + PickerLook.icon-size + Theme.gap-inline;
+                        y: 0px;
+                        width: max(0px, root.tab-sel-max-w - 2 * PickerLook.row-pad - PickerLook.icon-size - Theme.gap-inline);
+                        height: PickerLook.row-height;
+                        text: entry;
+                        font-size: PickerLook.font;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        color: tab-item.lit || tab-item.sel ? Theme.text-primary : Theme.text-tertiary;
+                        opacity: tab-item.sel ? 1 : 0;
+                        animate color { duration: 150ms; }
+                        animate opacity { duration: 150ms; }
+                    }
+                    if tab-item.mark == "" : RowLabel {
+                        x: PickerLook.row-pad;
+                        y: 0px;
+                        width: max(0px, tab-item.width - 2 * PickerLook.row-pad);
+                        height: PickerLook.row-height;
+                        text: entry;
+                        font-size: PickerLook.font;
+                        font-weight: 500;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        color: tab-item.lit || tab-item.sel ? Theme.text-primary : Theme.text-tertiary;
+                        animate color { duration: 150ms; }
                     }
                 }
                 Hairline { edge: "bottom"; }
@@ -667,6 +770,13 @@ export component PickerPanel inherits Rectangle {
                 }
             }
         }
+        // Hidden label measuring the selected tab's text width for the sliding pill.
+        tab-measure := RowLabel {
+            visible: false;
+            text: root.tab-index >= 0 && root.tab-index < root.tabs.length ? root.tabs[root.tab-index] : "";
+            font-size: PickerLook.font;
+            font-weight: 500;
+        }
         // The search input lives outside the `if` so init can focus it; it sits in the
         // search row's slot.
         search := TextEntry {
@@ -717,6 +827,7 @@ export component PickerAnchor inherits Rectangle {
     callback more();
     // Tabs over the list (see PickerPanel.tabs).
     in property <[string]> tabs;
+    in property <[string]> tab-icons;
     in property <int> tab-index;
     callback tab-picked(int);
     // Open (not folding back).
@@ -815,6 +926,7 @@ export component PickerAnchor inherits Rectangle {
         PickerLayerState.revision = root.revision;
         PickerLayerState.query = "";
         PickerLayerState.tabs = root.tabs;
+        PickerLayerState.tab-icons = root.tab-icons;
         PickerLayerState.tab-index = root.tab-index;
         PickerLayerState.phase = 1;
     }
@@ -847,6 +959,7 @@ export component PickerAnchor inherits Rectangle {
                 loading: root.loading;
                 revision: root.revision;
                 tabs: root.tabs;
+                tab-icons: root.tab-icons;
                 tab-index: root.tab-index;
                 tab-picked(i) => { root.tab-picked(i); }
                 picked(i) => {

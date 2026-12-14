@@ -81,6 +81,7 @@ fn bindings(settings: &crate::core::settings::Settings) -> Bindings {
         snip: String::new(),
         dictation_last: String::new(),
         dictation_new: String::new(),
+        converse: String::new(),
         pause: settings.pause_hotkey.clone(),
         modes: Vec::new(),
     }

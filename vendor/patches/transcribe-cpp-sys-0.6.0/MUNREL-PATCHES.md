@@ -30,5 +30,11 @@ One Whisper language identification addition:
    without decoding text. Installed during the header load phase so
    `metadata_only` loads report the role as well.
 
-To re-vendor: extract the new crate here, re-apply the four hunks (grep for
+One Windows runtime fix:
+
+5. `bindings/rust/sys/build.rs` — pin the Windows x86_64 CPU floor to AVX2
+   (`GGML_NATIVE=OFF`, AVX-512 off), so the binary never follows the build
+   machine's CPU (crash `0xc000001d` on CPUs without AVX-512).
+
+To re-vendor: extract the new crate here, re-apply the five hunks (grep for
 "Munrel patch" / `CMAKE_MAKE_PROGRAM` / `install_langid_labels_and_roles`).

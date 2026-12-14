@@ -44,6 +44,8 @@ export global Icons {
     out property <string> upload: "M12 3v12M17 8l-5 -5l-5 5M21 15v4a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-4"; // lucide upload
     out property <string> download: "M12 15V3M21 15v4a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-4M7 10l5 5l5 -5"; // lucide download
     out property <string> refresh: "M3 12a9 9 0 0 1 9 -9a9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1 -9 9a9.75 9.75 0 0 1 -6.74 -2.74L3 16M8 16H3v5"; // lucide refresh-cw
+    out property <string> signal: "M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"; // lucide signal
+    out property <string> gauge: "M12 14l4 -4M3.34 19a10 10 0 1 1 17.32 0"; // lucide gauge
     out property <string> rotate-ccw: "M3 12a9 9 0 1 0 9 -9a9.75 9.75 0 0 0 -6.74 2.74L3 8M3 3v5h5"; // lucide rotate-ccw
     out property <string> undo: "M9 14L4 9l5 -5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1 -5.5 5.5H11"; // lucide undo-2
     out property <string> redo: "M15 14l5 -5l-5 -5M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"; // lucide redo-2
@@ -185,6 +187,7 @@ export global Icons {
     out property <string> harness-claude: "M12.00 9.40L12.00 3.00M13.30 9.75L15.80 5.42M14.25 10.70L19.79 7.50M14.60 12.00L19.60 12.00M14.25 13.30L19.79 16.50M13.30 14.25L15.80 18.58M12.00 14.60L12.00 21.00M10.70 14.25L8.20 18.58M9.75 13.30L4.21 16.50M9.40 12.00L4.40 12.00M9.75 10.70L4.21 7.50M10.70 9.75L8.20 5.42M10.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z";
     out property <string> harness-codex: "M9.40 13.50L9.40 7.00A4.30 4.30 0 0 1 17.99 6.75M9.40 10.50L15.03 7.25A4.30 4.30 0 0 1 19.54 14.56M12.00 9.00L17.63 12.25A4.30 4.30 0 0 1 13.55 19.81M14.60 10.50L14.60 17.00A4.30 4.30 0 0 1 6.01 17.25M14.60 13.50L8.97 16.75A4.30 4.30 0 0 1 4.46 9.44M12.00 15.00L6.37 11.75A4.30 4.30 0 0 1 10.45 4.19";
     out property <string> harness-antigravity: "M4.5 20L10.3 5.2C10.9 3.7 13.1 3.7 13.7 5.2L19.5 20M7.4 15.2C9.8 13.4 14.2 13.4 16.6 15.2";
+    out property <string> harness-cursor: "M12 3l8 4.5v9L12 21l-8 -4.5v-9zM4 7.5l8 4.5l8 -4.5M12 12v9";
     out property <string> harness-pi: "M9 4v16M4 7c0 -1.7 1.3 -3 3 -3h13M18 20c-1.7 0 -3 -1.3 -3 -3V4";
     // The Munrel mark (gfx/icon-yellow.svg) fitted to the 24 grid. A solid shape: see `is-solid`.
     out property <string> harness-munrel: "M12.02 11.14L20.22 4.84L20.17 21.41L15.08 17.46L15.08 14.08L17.67 16.15L17.69 9.82L13.15 13.28L13.17 22.50L10.70 22.50L10.75 13.28L6.36 9.90L6.36 16.02L8.87 14.16L8.92 17.46L3.78 21.44L3.78 4.82L12.02 11.14ZM12.00 1.50L8.68 4.82L11.55 7.53L12.00 9.20L12.45 7.48L15.19 4.59L12.00 1.50Z";
@@ -198,6 +201,7 @@ export global Icons {
         if (id == "claude_code") { return root.harness-claude; }
         if (id == "codex") { return root.harness-codex; }
         if (id == "antigravity") { return root.harness-antigravity; }
+        if (id == "cursor") { return root.harness-cursor; }
         if (id == "pi") { return root.harness-pi; }
         if (id == "munrel") { return root.harness-munrel; }
         return root.code;
@@ -207,6 +211,7 @@ export global Icons {
         if (d == root.harness-claude) { return #D97757; }
         if (d == root.harness-codex) { return #E8E8E8; }
         if (d == root.harness-antigravity) { return #5E97F6; }
+        if (d == root.harness-cursor) { return #9CA3AF; }
         if (d == root.harness-pi) { return #A78BFA; }
         if (d == root.harness-munrel) { return #F5C945; }
         return transparent;

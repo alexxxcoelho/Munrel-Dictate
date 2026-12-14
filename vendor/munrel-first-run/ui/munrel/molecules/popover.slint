@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// PopoverAnchor: MenuAnchor's sibling for free content. An invisible anchor
+// laid over a trigger (a plain child of it: it fills it); show() opens a
+// Floating card of `popover-width` under the trigger, or above it with
+// `above: true` (status bar), its edge on the trigger's start (or end with
+// `align-end`). The card follows its content's height; a click outside
+// closes it. Rule: the content is library components, passed as children.
+import { Theme } from "../tokens/theme.slint";
+import { Floating } from "../atoms/surface.slint";
+
+export component PopoverAnchor inherits Rectangle {
+    in property <length> popover-width: 320px;
+    in property <bool> above;
+    in property <bool> align-end;
+    in property <length> gap: Theme.space-xs;
+    out property <bool> is-open: popup.is-open;
+    // Fired by show(): the host refreshes what the card shows.
+    callback opened();
+
+    public function show() {
+        root.opened();
+        popup.show();
+    }
+    public function close() {
+        popup.close();
+    }
+
+    popup := PopupWindow {
+        x: root.align-end ? root.width - root.popover-width : 0px;
+        y: root.above ? -(shell.height + root.gap) : root.height + root.gap;
+        width: root.popover-width;
+
+        shell := Floating {
+            width: root.popover-width;
+            height: content.preferred-height;
+            border-radius: Theme.radius-control;
+            background: Theme.bg-elevated;
+            border-color: Theme.border;
+
+            // Absorbs clicks so nothing under the card takes them.
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: Theme.space-xs;
+                @children
+            }
+        }
+    }
+}

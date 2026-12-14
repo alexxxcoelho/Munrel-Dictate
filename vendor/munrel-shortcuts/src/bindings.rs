@@ -24,6 +24,8 @@ pub enum Slot {
     DictationLast,
     /// `echo.assistant_dictation_new_hotkey` — push-to-talk into a new one.
     DictationNew,
+    /// `echo.converse_hotkey` — start/end a spoken conversation from the notch.
+    Converse,
     /// A per-mode shortcut, stored on the mode — switch to that mode.
     Mode(String),
     /// `echo.pause_hotkey` — pause / resume the take in progress. Live only
@@ -36,7 +38,7 @@ pub enum Slot {
 
 impl Slot {
     /// The fixed slots, in the order Settings lists them.
-    pub const FIXED: [Slot; 7] = [
+    pub const FIXED: [Slot; 8] = [
         Slot::Record,
         Slot::ModeMenu,
         Slot::Ask,
@@ -44,6 +46,7 @@ impl Slot {
         Slot::Snip,
         Slot::DictationLast,
         Slot::DictationNew,
+        Slot::Converse,
     ];
 
     /// Full settings key (`namespace.key`) holding this slot's chord; `None`
@@ -57,6 +60,7 @@ impl Slot {
             Slot::Snip => "echo.snip_hotkey",
             Slot::DictationLast => "echo.assistant_dictation_last_hotkey",
             Slot::DictationNew => "echo.assistant_dictation_new_hotkey",
+            Slot::Converse => "echo.converse_hotkey",
             Slot::Pause => PAUSE_KEY,
             Slot::Mode(_) => return None,
         })
@@ -73,6 +77,7 @@ impl Slot {
             "snip_hotkey" => Slot::Snip,
             "assistant_dictation_last_hotkey" => Slot::DictationLast,
             "assistant_dictation_new_hotkey" => Slot::DictationNew,
+            "converse_hotkey" => Slot::Converse,
             _ => return None,
         })
     }
@@ -87,6 +92,7 @@ impl Slot {
             Slot::Snip => "screen capture shortcut".into(),
             Slot::DictationLast => "'last conversation' dictation shortcut".into(),
             Slot::DictationNew => "'new conversation' dictation shortcut".into(),
+            Slot::Converse => "voice conversation shortcut".into(),
             Slot::Pause => "pause shortcut".into(),
             Slot::Mode(id) => format!("shortcut of mode '{id}'"),
         }
@@ -112,6 +118,7 @@ pub const DEFAULT_ANNOTATION: &str = "";
 pub const DEFAULT_SNIP: &str = "";
 pub const DEFAULT_DICTATION_LAST: &str = "RightCtrl+RightOption";
 pub const DEFAULT_DICTATION_NEW: &str = "RightCtrl+Shift";
+pub const DEFAULT_CONVERSE: &str = "Ctrl+Shift+P";
 /// App Store (Carbon, no event tap): no right-hand solo, no push-to-talk.
 pub const APP_STORE_DEFAULT_RECORD: &str = "Ctrl+Shift+Space";
 
@@ -127,6 +134,8 @@ pub struct Bindings {
     pub snip: String,
     pub dictation_last: String,
     pub dictation_new: String,
+    /// [`Slot::Converse`].
+    pub converse: String,
     /// [`Slot::Pause`]: in the ledger always, live only during a take.
     pub pause: String,
     /// `(mode_id, chord, one_shot)` per user mode with a shortcut.
@@ -153,6 +162,7 @@ impl Default for Bindings {
             snip: DEFAULT_SNIP.into(),
             dictation_last: DEFAULT_DICTATION_LAST.into(),
             dictation_new: DEFAULT_DICTATION_NEW.into(),
+            converse: DEFAULT_CONVERSE.into(),
             pause: DEFAULT_PAUSE.into(),
             modes: Vec::new(),
         }
@@ -199,6 +209,7 @@ impl Bindings {
             Slot::Snip => &self.snip,
             Slot::DictationLast => &self.dictation_last,
             Slot::DictationNew => &self.dictation_new,
+            Slot::Converse => &self.converse,
             Slot::Pause => &self.pause,
             Slot::Mode(id) => self
                 .modes
@@ -221,6 +232,7 @@ impl Bindings {
             Slot::Snip => self.snip = chord,
             Slot::DictationLast => self.dictation_last = chord,
             Slot::DictationNew => self.dictation_new = chord,
+            Slot::Converse => self.converse = chord,
             Slot::Pause => self.pause = chord,
             Slot::Mode(id) => {
                 if chord.is_empty() {

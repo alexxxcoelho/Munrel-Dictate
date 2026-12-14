@@ -18,6 +18,8 @@ export component SmallButton inherits ItemSurface {
     in property <string> text;
     in property <string> icon;
     in property <string> trailing-icon;
+    // Brand colour of the leading icon (transparent = the text's colour).
+    in property <color> icon-color: transparent;
     // "none" | "left" | "right"
     in property <string> join: "none";
     // `enabled`, `selected`, `hovered`, `clicked()` come from ItemSurface.
@@ -57,7 +59,7 @@ export component SmallButton inherits ItemSurface {
         inset: root.link ? 0px : Theme.space-s;
         spacing: Theme.space-s;
         alignment: center;
-        if root.icon != "" : Icon { d: root.icon; size: 14px; color: root.fg; }
+        if root.icon != "" : Icon { d: root.icon; size: 14px; color: root.icon-color.alpha > 0 ? root.icon-color : root.fg; }
         if root.text != "" && !root.link : Label { text: root.text; color: root.fg; font-weight: root.kind == "primary" ? 600 : 500; vertical-alignment: center; }
         if root.text != "" && root.link : Caption { text: root.text; color: root.fg; vertical-alignment: center; }
         if root.trailing-icon != "" : Icon { d: root.trailing-icon; size: 13px; color: root.fg; }

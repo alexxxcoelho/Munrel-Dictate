@@ -314,6 +314,8 @@ export component CreditsGaugeC inherits HorizontalLayout {
     // 0..100
     in property <float> percent;
     in property <string> tone: "accent";
+    // Shown instead of « 72 % » ("" = the percentage).
+    in property <string> caption;
 
     width: 260px;
     spacing: Theme.space-m;
@@ -325,7 +327,8 @@ export component CreditsGaugeC inherits HorizontalLayout {
     }
     Small {
         horizontal-stretch: 0;
-        text: root.percent > 0 && root.percent < 1 ? "< 1 %" : Math.floor(root.percent) + " %";
+        text: root.caption != "" ? root.caption
+            : root.percent > 0 && root.percent < 1 ? "< 1 %" : Math.floor(root.percent) + " %";
         color: Theme.text-secondary;
     }
 }

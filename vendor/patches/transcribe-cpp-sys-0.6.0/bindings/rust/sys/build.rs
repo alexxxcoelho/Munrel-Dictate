@@ -217,6 +217,27 @@ fn main() {
             }
         }
     }
+    // Munrel patch: Windows x86_64 CPU floor. With GGML_NATIVE (ggml's default)
+    // MSVC runs the SIMD probes on the BUILD machine, so a CI runner with
+    // AVX-512 ships a binary that dies with 0xc000001d (illegal instruction) on
+    // CPUs without it. Pin AVX2 (Haswell and later). A dynamic-backends build
+    // picks ISA at runtime.
+    if target_os == "windows" && target_arch == "x86_64" && !dynamic_backends {
+        cfg.define("GGML_NATIVE", "OFF");
+        for opt in [
+            "GGML_SSE42",
+            "GGML_AVX",
+            "GGML_AVX2",
+            "GGML_BMI2",
+            "GGML_FMA",
+            "GGML_F16C",
+        ] {
+            cfg.define(opt, "ON");
+        }
+        for opt in ["GGML_AVX_VNNI", "GGML_AVX512"] {
+            cfg.define(opt, "OFF");
+        }
+    }
     if feature("VULKAN") {
         cfg.define("TRANSCRIBE_VULKAN", "ON");
     }
