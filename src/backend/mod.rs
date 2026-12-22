@@ -13,14 +13,18 @@
 //!   (account, catalogue), `updates.rs` (on request, or at launch once the
 //!   user turned the automatic check on) and `telemetry.rs` (after opt-in).
 
+pub mod ai;
 pub mod cloud;
 pub mod dictation;
 pub mod history;
+pub mod marketplace;
 pub mod models;
 pub mod pipeline;
+pub mod providers;
 pub mod scribe;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod shortcuts;
+pub mod take_window;
 pub mod telemetry;
 pub mod updates;
 pub mod upsell;

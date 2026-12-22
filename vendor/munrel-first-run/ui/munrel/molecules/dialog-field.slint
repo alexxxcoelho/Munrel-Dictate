@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// DialogField: the kit Input of a modal — 13/500 label, 4px gap, a 32px
+// bg-tertiary box (radius-small, border token, text-tertiary border on focus, no halo).
+import { Theme } from "../tokens/theme.slint";
+import { FieldBox, FieldContent } from "../atoms/field-box.slint";
+import { FieldColumn } from "../atoms/field-column.slint";
+import { TextEntry } from "../atoms/text-entry.slint";
+
+export component DialogField inherits FieldColumn {
+    in property <string> placeholder;
+    in property <length> field-height: 32px;
+    in-out property <string> text;
+    out property <bool> has-focus: entry.has-focus;
+    callback accepted(string);
+    callback edited(string);
+
+    public function focus-input() {
+        entry.focus-input();
+    }
+
+    label-size: Theme.font-label;
+
+    FieldBox {
+        height: root.field-height;
+        background: Theme.bg-tertiary;
+        border-radius: Theme.radius-small;
+        border-color: entry.has-focus ? Theme.text-tertiary : Theme.border;
+        FieldContent {
+            entry := TextEntry {
+                text <=> root.text;
+                placeholder: root.placeholder;
+                label: root.label != "" ? root.label : root.placeholder;
+                accepted(t) => { root.accepted(t); }
+                edited(t) => { root.edited(t); }
+            }
+        }
+    }
+}

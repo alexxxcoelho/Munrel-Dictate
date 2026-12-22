@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Segmented control: a row of mutually exclusive options, each an ItemSurface.
+import { Theme } from "../tokens/theme.slint";
+import { Label } from "text.slint";
+import { RowLayout } from "layout.slint";
+import { ItemSurface } from "item-surface.slint";
+
+export component Segmented inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <[string]> options;
+    in-out property <int> current-index;
+    in property <length> label-size: Theme.font-small;
+    in property <color> track: Theme.bg-control;
+    in property <color> selected-fill: Theme.bg-active;
+    in property <bool> accent-selected: false;
+    callback changed-index(int);
+
+    height: Theme.control-height;
+    border-radius: Theme.radius-control;
+    background: root.track;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding: Theme.space-xxs;
+        spacing: Theme.space-xxs;
+        for option[i] in root.options : ItemSurface {
+            border-radius: Theme.radius-small;
+            selected: i == root.current-index;
+            selected-background: root.selected-fill;
+            border-width: root.accent-selected && i == root.current-index ? 1px : 0px;
+            border-color: Theme.accent;
+            accessible-role: AccessibleRole.button;
+            accessible-label: option;
+            accessible-checked: i == root.current-index;
+            accessible-item-selectable: true;
+            accessible-item-selected: i == root.current-index;
+            clicked => {
+                root.current-index = i;
+                root.changed-index(i);
+            }
+            RowLayout {
+                inset: Theme.space-m;
+                Label {
+                    text: option;
+                    color: i == root.current-index ? Theme.text-primary : Theme.text-secondary;
+                    font-size: root.label-size;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

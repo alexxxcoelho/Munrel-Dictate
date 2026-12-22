@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Avatar atom: accent-soft circle showing initials, or an icon path when initials are empty.
+import { Theme } from "../tokens/theme.slint";
+import { Icon } from "icon.slint";
+import { Caption } from "text.slint";
+
+export component Avatar inherits Rectangle {
+    horizontal-stretch: 0;
+    in property <string> initials;
+    in property <string> icon;
+    in property <length> size: 24px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: Theme.accent-soft;
+    if root.initials != "" : Caption {
+        text: root.initials;
+        color: Theme.accent;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.initials == "" && root.icon != "" : Icon {
+        d: root.icon;
+        color: Theme.accent;
+        size: root.size * 0.55;
+    }
+}

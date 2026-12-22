@@ -96,6 +96,22 @@ compares its output with what you said and keeps the recognised text whenever
 something was lost or added. Both versions stay in the history. Details in
 `docs/ARCHITECTURE.md`.
 
+## Optional AI presets & Speak-to-Edit
+
+Online AI presets are **off by default** (`Nettoyage local (Scribe)` stays the
+default, 100% offline). When you explicitly enable a formatting preset (`E-mail`,
+`Message`, `Résumé`, `Traduction`, or a custom instruction) or Speak-to-Edit:
+
+- you choose the connection: a local OpenAI-compatible HTTP server (Ollama, LM
+  Studio, llama-server), a personal API key (OpenAI-compatible, Anthropic, or
+  OpenRouter), Z.ai, ChatGPT OAuth PKCE, or your Munrel account (Wallet or
+  included Munrel AI);
+- **only transcript text (or selected text for Speak-to-Edit) is ever sent —
+  never voice audio**;
+- if the chosen provider fails (offline, timeout, 401/402, empty balance, or
+  rate limit), Munrel Dictate keeps the locally cleaned Scribe text with a
+  non-destructive notice and never silently switches to another provider.
+
 ## About Munrel
 
 Munrel Dictate is a small showcase: one piece of **Munrel**, our complete
@@ -121,13 +137,17 @@ start at [munrel.com](https://munrel.com).
 
 ## Privacy in one paragraph
 
-Audio, transcripts, history and models never leave your device. Four things can
-reach the network: your account (signing in, then one session check at each
-launch), downloading a catalogue model, checking for updates (on request, or
-daily if you turn that on), and telemetry if you turn it on yourself. Telemetry is **off by default**; when you turn it
-on it sends event names and timings — never audio, never text, never a
-transcript. The full statement, including retention and your GDPR/nLPD rights,
-is `docs/PRIVACY.md`.
+By default, audio, transcripts, history and models never leave your device.
+Optional AI presets and Speak-to-Edit are **off by default**; when you turn
+one on, **only text** is sent to the AI provider you selected — never voice
+audio — with automatic fallback to local Scribe text on error. The other things
+that can reach the network are: your account (signing in, one session check at
+each launch, and refreshing account summary on demand/return), downloading a
+catalogue model, checking for updates (on request, or daily if you turn that
+on), and telemetry if you turn it on yourself. Telemetry is **off by default**;
+when you turn it on it sends event names and timings — never audio, never text,
+never a transcript. The full statement, including retention and your GDPR/nLPD
+rights, is `docs/PRIVACY.md`.
 
 ## Licence
 

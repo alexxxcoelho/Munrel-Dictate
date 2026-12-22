@@ -433,6 +433,35 @@ impl SecretTokenStore {
         self.backend.warning()
     }
 
+    /// Read a named non-session secret (such as a user-provided AI API key or
+    /// PKCE token) from the same OS secret store / private-file fallback.
+    pub async fn get_secret(&self, account: &str) -> Result<Option<String>, StoreError> {
+        let backend = self.backend.clone();
+        let key = account.to_owned();
+        let bytes = blocking(move || backend.get(&key)).await?;
+        match bytes {
+            None => Ok(None),
+            Some(bytes) => String::from_utf8(bytes)
+                .map(Some)
+                .map_err(|_| StoreError::new("stored secret is not valid UTF-8")),
+        }
+    }
+
+    /// Store a named non-session secret in the OS secret store / fallback.
+    pub async fn set_secret(&self, account: &str, value: &str) -> Result<(), StoreError> {
+        let backend = self.backend.clone();
+        let key = account.to_owned();
+        let bytes = value.as_bytes().to_vec();
+        blocking(move || backend.set(&key, &bytes)).await
+    }
+
+    /// Delete a named non-session secret from the OS secret store / fallback.
+    pub async fn delete_secret(&self, account: &str) -> Result<(), StoreError> {
+        let backend = self.backend.clone();
+        let key = account.to_owned();
+        blocking(move || backend.delete(&key)).await
+    }
+
     async fn read(&self) -> Result<StoredSession, StoreError> {
         let cached = lock(&self.cache).clone();
         if let Some(cached) = cached {

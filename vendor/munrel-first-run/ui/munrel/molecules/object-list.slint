@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Object list family:
+//   ObjectListHead: 14px 14px 8px; 17/500 display title, trailing @children at the right.
+//   ObjectGroupCaption: 11px uppercase, 0.88px tracking, tertiary.
+//   ObjectRow: 9px 10px plate, 6px corners: optional lead glyph (44px) or status
+//     icon, 13px title over 12px meta, mono trailing, « ··· » menu on hover.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { MenuAction } from "../tokens/menu-action.slint";
+import { Icon } from "../atoms/icon.slint";
+import { Body, RowLabel, Small, Caption, Mono, ListTitle } from "../atoms/text.slint";
+import { ItemSurface } from "../atoms/item-surface.slint";
+import { ContextMenu } from "context-menu.slint";
+
+export component ObjectListHead inherits HorizontalLayout {
+    in property <string> title;
+
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 14px;
+    padding-bottom: Theme.space-s;
+    spacing: Theme.space-s;
+    height: 51px;
+
+    ListTitle {
+        text: root.title;
+        horizontal-stretch: 1;
+        accessible-role: AccessibleRole.text;
+    }
+    HorizontalLayout {
+        horizontal-stretch: 0;
+        alignment: end;
+        spacing: Theme.space-xs;
+        @children
+    }
+}
+
+export component ObjectGroupCaption inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> first: true;
+
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: root.first ? 6px : 14px;
+    padding-bottom: Theme.space-xs;
+
+    Caption {
+        text: root.text.to-uppercase();
+        font-weight: 400;
+        letter-spacing: 0.88px;
+        vertical-alignment: center;
+        height: 17px;
+    }
+}
+
+export component ObjectRow inherits ItemSurface {
+    in property <string> title;
+    in property <string> meta;
+    in property <string> lead;
+    in property <string> status-icon;
+    in property <color> status-color: Theme.success;
+    in property <string> trailing;
+    in property <[MenuAction]> menu;
+    in property <string> menu-label: @tr("Plus d’actions");
+    callback menu-action(string /* id */);
+
+    property <length> menu-x;
+    property <length> menu-y;
+    property <bool> hot: ta.has-hover && root.enabled;
+
+    height: root.meta != "" ? 57px : 38px;
+    border-radius: Theme.radius-control;
+    background: root.selected ? Theme.bg-tertiary : root.hot ? Theme.bg-hover : transparent;
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.title;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+        pointer-event(e) => {
+            if (root.menu.length > 0 && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu-x = self.mouse-x;
+                root.menu-y = self.mouse-y;
+                popup.show();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+        spacing: Theme.space-m;
+
+        if root.lead != "" : Body {
+            width: 44px;
+            text: root.lead;
+            font-size: 11.5px;
+            color: Theme.text-disabled;
+            vertical-alignment: center;
+        }
+        if root.status-icon != "" : Icon {
+            width: 12px;
+            d: root.status-icon;
+            size: 12px;
+            color: root.status-color;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            RowLabel {
+                height: 20px;
+                text: root.title;
+                color: Theme.text-primary;
+            }
+            if root.meta != "" : Small {
+                height: 19px;
+                text: root.meta;
+                overflow: elide;
+            }
+        }
+        if root.trailing != "" : Mono {
+            text: root.trailing;
+            color: Theme.text-disabled;
+            vertical-alignment: center;
+        }
+        if root.menu.length > 0 : Rectangle {
+            width: 20px;
+            more := ItemSurface {
+                y: (parent.height - self.height) / 2;
+                width: 20px;
+                height: 20px;
+                border-radius: Theme.radius-small;
+                opacity: root.hot || self.hovered || root.focused || root.selected || popup.is-open ? 1 : 0;
+                background: self.hovered ? Theme.bg-tertiary : transparent;
+                accessible-role: AccessibleRole.button;
+                accessible-label: root.menu-label;
+                clicked => {
+                    root.menu-x = parent.x + self.x;
+                    root.menu-y = self.y + self.height + Theme.space-xs;
+                    popup.show();
+                }
+                Icon { d: Icons.more; size: 13px; color: more.hovered ? Theme.text-primary : Theme.text-tertiary; }
+            }
+        }
+    }
+
+    popup := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        ContextMenu {
+            width: 160px;
+            actions: root.menu;
+            activated(id) => {
+                popup.close();
+                root.menu-action(id);
+            }
+        }
+    }
+}

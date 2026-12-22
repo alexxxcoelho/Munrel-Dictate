@@ -35,6 +35,7 @@ pub enum Sub {
     Microphone,
     Model,
     Language,
+    Preset,
 }
 
 /// What the row list is built from.
@@ -49,6 +50,9 @@ pub struct PopoverState {
     /// The speech models ready to use (id "bundled" = the one in the app).
     pub models: Vec<Choice>,
     pub model_current: usize,
+    /// The AI presets (local cleanup first, then built-ins and installed presets).
+    pub presets: Vec<Choice>,
+    pub preset_current: usize,
     /// « Nettoyage Scribe »: on, and whether Scribe can run at all.
     pub scribe_on: bool,
     pub scribe_ready: bool,
@@ -131,6 +135,19 @@ pub fn rows(state: &PopoverState) -> Vec<Row> {
         }));
         out
     };
+    let sub_preset = |back: String, choices: &[Choice], current: usize| {
+        let mut out = vec![
+            Row::new("back", RowKind::Back, back),
+            Row::separator("sep-back"),
+            Row::new("preset-quick", RowKind::Entry, tr!("Saisie rapide…")),
+            Row::separator("sep-preset-quick"),
+        ];
+        out.extend(choices.iter().enumerate().map(|(i, c)| Row {
+            checked: i == current,
+            ..Row::new(&format!("preset:{i}"), RowKind::Choice, c.label.clone())
+        }));
+        out
+    };
     match state.open {
         Some(Sub::Microphone) => sub(tr!("Micro"), &state.mics, state.mic_current, "mic"),
         Some(Sub::Model) => sub(tr!("Modèle"), &state.models, state.model_current, "model"),
@@ -140,6 +157,7 @@ pub fn rows(state: &PopoverState) -> Vec<Row> {
             state.language_current,
             "language",
         ),
+        Some(Sub::Preset) => sub_preset(tr!("Preset"), &state.presets, state.preset_current),
         // The dictation's settings together, then the app's actions.
         None => vec![
             Row {
@@ -160,6 +178,15 @@ pub fn rows(state: &PopoverState) -> Vec<Row> {
                 enabled: state.scribe_ready,
                 ..Row::new("scribe", RowKind::Toggle, tr!("Nettoyage Scribe"))
             },
+            Row {
+                value: current_label(&state.presets, state.preset_current),
+                ..Row::new("preset", RowKind::Submenu, tr!("Preset"))
+            },
+            Row::new(
+                "preset-quick",
+                RowKind::Entry,
+                tr!("Saisie rapide (Preset)…"),
+            ),
             Row::separator("sep-1"),
             Row::new("history", RowKind::Entry, tr!("Historique")),
             // A file import needs the engine a take holds.
@@ -182,6 +209,8 @@ pub enum Pick {
     Mic(usize),
     Model(usize),
     Language(usize),
+    Preset(usize),
+    PresetQuick,
     Scribe,
     History,
     Import,
@@ -200,10 +229,15 @@ impl Pick {
         if let Some(i) = id.strip_prefix("model:") {
             return i.parse().ok().map(Pick::Model);
         }
+        if let Some(i) = id.strip_prefix("preset:") {
+            return i.parse().ok().map(Pick::Preset);
+        }
         Some(match id {
             "micro" => Pick::OpenSub(Sub::Microphone),
             "language" => Pick::OpenSub(Sub::Language),
             "models" => Pick::OpenSub(Sub::Model),
+            "preset" => Pick::OpenSub(Sub::Preset),
+            "preset-quick" => Pick::PresetQuick,
             "scribe" => Pick::Scribe,
             "back" => Pick::Back,
             "history" => Pick::History,
@@ -285,6 +319,22 @@ pub fn model_choices(rows: &[crate::backend::models::ModelRow]) -> (Vec<Choice>,
         })
         .collect();
     let current = usable.iter().position(|r| r.active).unwrap_or(0);
+    (choices, current)
+}
+
+/// The AI presets available for dictation, with `active_id` current.
+pub fn preset_choices(
+    presets: &[munrel_live::presets::Preset],
+    active_id: &str,
+) -> (Vec<Choice>, usize) {
+    let choices: Vec<Choice> = presets
+        .iter()
+        .map(|p| Choice {
+            id: p.id.clone(),
+            label: p.title.clone(),
+        })
+        .collect();
+    let current = choices.iter().position(|c| c.id == active_id).unwrap_or(0);
     (choices, current)
 }
 
@@ -516,6 +566,27 @@ fn picked(id: &str) {
             set_open(None);
             refresh();
         }
+        Pick::Preset(i) => {
+            let id = STATE.with(|s| s.borrow().presets.get(i).map(|c| c.id.clone()));
+            if let Some(chosen) = id {
+                let settings = crate::app::settings();
+                let preset = backend::ai::preset_by_id(&settings, &chosen);
+                let preset_id = preset.id.clone();
+                let preset_kind = preset.kind.as_str().to_owned();
+                let source = backend::ai::active_source().as_str().to_owned();
+                crate::app::save(move |s| s.ai_transform = preset_id);
+                backend::telemetry::ai_preset_selected(preset_kind, source);
+                crate::notch::refresh_preset();
+                crate::settings_window::refresh_ai_settings();
+                crate::main_window::refresh_all();
+            }
+            set_open(None);
+            refresh();
+        }
+        Pick::PresetQuick => {
+            hide();
+            crate::preset_quick_ask::open(None);
+        }
         Pick::History => {
             hide();
             crate::app::open_history();
@@ -591,7 +662,7 @@ pub fn on_event(event: &dictation::Ui) {
             });
             push_rows();
         }
-        dictation::Ui::Cleaning => {
+        dictation::Ui::Transcribed | dictation::Ui::Cleaning | dictation::Ui::Applying => {
             if let Some(step) = dictation::processing_step() {
                 with_window(|w| w.set_state_text(step.into()));
             }
@@ -615,6 +686,10 @@ pub fn refresh() {
         .unwrap_or_default();
     let (languages, language_current) = language_choices(&codes, &settings.language);
     let (models, model_current) = model_choices(&crate::backend::models::rows());
+    let (presets, preset_current) = preset_choices(
+        &backend::ai::all_presets(&settings),
+        &backend::ai::active_preset(&settings).id,
+    );
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.busy = busy;
@@ -622,6 +697,8 @@ pub fn refresh() {
         s.language_current = language_current;
         s.models = models;
         s.model_current = model_current;
+        s.presets = presets;
+        s.preset_current = preset_current;
         s.scribe_on = settings.scribe_enabled && scribe_ready;
         s.scribe_ready = scribe_ready;
     });
@@ -709,6 +786,8 @@ mod tests {
                 choice("cohere", "Cohere Transcribe"),
             ],
             model_current: 1,
+            presets: vec![choice("local", "Local"), choice("summarize", "Summarize")],
+            preset_current: 1,
             scribe_on: true,
             scribe_ready: true,
             open: None,
@@ -725,8 +804,18 @@ mod tests {
         assert_eq!(
             ids(&rows),
             [
-                "micro", "models", "language", "scribe", "sep-1", "history", "import", "settings",
-                "sep-2", "quit"
+                "micro",
+                "models",
+                "language",
+                "scribe",
+                "preset",
+                "preset-quick",
+                "sep-1",
+                "history",
+                "import",
+                "settings",
+                "sep-2",
+                "quit"
             ]
         );
         assert_eq!(rows[0].kind, RowKind::Submenu);
@@ -735,6 +824,8 @@ mod tests {
         assert_eq!(rows[2].value, "Détection auto");
         assert_eq!(rows[3].kind, RowKind::Toggle);
         assert!(rows[3].checked);
+        assert_eq!(rows[4].kind, RowKind::Submenu);
+        assert_eq!(rows[4].value, "Summarize");
         assert!(rows.iter().all(|r| r.enabled));
         // No row carries a key: labels only.
         assert!(rows.iter().all(|r| !r.label.contains('⌘')));
@@ -768,6 +859,23 @@ mod tests {
         });
         assert_eq!(ids(&rows), ["back", "sep-back", "language:0", "language:1"]);
         assert!(rows[2].checked);
+        let rows = super::rows(&PopoverState {
+            open: Some(Sub::Preset),
+            ..state()
+        });
+        assert_eq!(
+            ids(&rows),
+            [
+                "back",
+                "sep-back",
+                "preset-quick",
+                "sep-preset-quick",
+                "preset:0",
+                "preset:1"
+            ]
+        );
+        assert!(!rows[4].checked);
+        assert!(rows[5].checked);
     }
 
     #[test]
@@ -778,6 +886,9 @@ mod tests {
         assert_eq!(Pick::parse("language:0"), Some(Pick::Language(0)));
         assert_eq!(Pick::parse("models"), Some(Pick::OpenSub(Sub::Model)));
         assert_eq!(Pick::parse("model:1"), Some(Pick::Model(1)));
+        assert_eq!(Pick::parse("preset"), Some(Pick::OpenSub(Sub::Preset)));
+        assert_eq!(Pick::parse("preset:1"), Some(Pick::Preset(1)));
+        assert_eq!(Pick::parse("preset-quick"), Some(Pick::PresetQuick));
         assert_eq!(Pick::parse("scribe"), Some(Pick::Scribe));
         assert_eq!(Pick::parse("open"), None);
         assert_eq!(Pick::parse("quit"), Some(Pick::Quit));

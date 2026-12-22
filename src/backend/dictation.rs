@@ -35,8 +35,12 @@ pub use crate::core::take::Phase;
 #[allow(clippy::large_enum_variant)]
 pub enum Ui {
     Phase(Phase),
+    /// After Stop: the transcription ended (Scribe and the preset follow).
+    Transcribed,
     /// After Stop: the Scribe cleanup started.
     Cleaning,
+    /// After Stop: the AI preset or workflow started.
+    Applying,
     /// 0..1 microphone level, ~20 Hz.
     Level(f32),
     /// Live preview text.
@@ -57,6 +61,9 @@ pub(crate) static MAIN_FOCUSED: std::sync::atomic::AtomicBool =
 static MACHINE: Mutex<Machine> = Mutex::new(Machine::new());
 /// The last take whose Scribe cleanup started (0: none, takes start at 1).
 static CLEANING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The last take whose transcription ended, and the last whose preset started.
+static TRANSCRIBED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static APPLYING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 /// Bumped when a take's sound comes back: a muting delayed behind the start
 /// click (see `Effect::BeginTake`) that wakes up after it does nothing.
 static EPISODE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -97,13 +104,19 @@ pub fn processing_step() -> Option<String> {
     let crate::core::take::State::Transcribing { take } = state else {
         return None;
     };
-    Some(
-        if CLEANING.load(std::sync::atomic::Ordering::SeqCst) == take {
-            crate::tr!("Nettoyage Scribe")
-        } else {
-            crate::tr!("Transcription…")
-        },
-    )
+    let at = |flag: &std::sync::atomic::AtomicU64| {
+        flag.load(std::sync::atomic::Ordering::SeqCst) == take
+    };
+    // The latest stage wins: transcribed, then Scribe, then the preset.
+    Some(if at(&APPLYING) {
+        crate::tr!("Application du preset IA")
+    } else if at(&CLEANING) {
+        crate::tr!("Nettoyage Scribe")
+    } else if at(&TRANSCRIBED) {
+        crate::tr!("Fin de la transcription")
+    } else {
+        crate::tr!("Transcription…")
+    })
 }
 
 /// A take is starting, listening, transcribing or delivering. Any thread.
@@ -237,7 +250,7 @@ pub fn start() -> bool {
         emit(Ui::Phase(Phase::Error("Démarrage incomplet.".into())));
         return false;
     };
-    if busy() {
+    if busy() || field_dictation_busy() {
         return false;
     }
     // On mobile, release Scribe before starting speech recognition so the two
@@ -248,6 +261,8 @@ pub fn start() -> bool {
     // The paste target is the app in front now, before any window of ours
     // appears or the take changes anything.
     munrel_live::delivery::note_frontmost();
+    super::take_window::capture(settings.transcription_context_enabled);
+    live_decision_started();
     let scribe = settings.scribe_enabled && backend.scribe_ready();
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     if scribe {
@@ -261,6 +276,7 @@ pub fn start() -> bool {
         target_app: munrel_live::delivery::target_app_name(),
         input_device: settings.input_device.clone(),
         normalize_level: settings.normalize_level,
+        selected_text: super::ai::take_selection_for_edit(&settings),
     });
     drive(Input::Start);
     busy()
@@ -273,6 +289,7 @@ pub fn stop() {
 
 /// Discard the take in flight (Escape, Annuler, menu, quit).
 pub fn cancel() {
+    let _ = live_decision_ended();
     drive(Input::Cancel);
 }
 
@@ -352,8 +369,19 @@ fn open(take: u64, options: TakeOptions) {
     let scribe_fallback = super::get()
         .map(|b| scribe::fallback_language(&b.settings()))
         .unwrap_or_else(|| options.language.clone());
+    let settings_snapshot = super::get().map(|b| b.settings()).unwrap_or_default();
+    let handle = super::get().map(|b| b.handle());
+    let transform = handle.and_then(|rt_handle| {
+        super::ai::transform_provider(
+            rt_handle,
+            settings_snapshot,
+            options.selected_text.clone(),
+            |notice| emit(Ui::Warning(notice)),
+        )
+    });
     config.post = PostProcess {
         scribe_provider: options.scribe.then(|| scribe::provider(scribe_fallback)),
+        transform,
         history: history::target(),
         // Dictate keeps every take: the account's « Ne pas enregistrer »
         // rules (Munrel's) never drop one, however short.
@@ -378,11 +406,25 @@ fn on_event(take: u64, options: &TakeOptions, event: LiveEvent) {
         LiveEvent::State(LiveState::Paused) => drive(Input::EnginePaused(take)),
         LiveEvent::State(LiveState::Transcribing) => drive(Input::EngineTranscribing(take)),
         LiveEvent::State(LiveState::Done) => drive(Input::EngineDone(take)),
-        LiveEvent::State(LiveState::Canceled) => drive(Input::EngineCanceled(take)),
-        LiveEvent::State(LiveState::Failed) => drive(Input::EngineFailed(take)),
+        LiveEvent::State(LiveState::Canceled) => {
+            let _ = live_decision_ended();
+            drive(Input::EngineCanceled(take));
+        }
+        LiveEvent::State(LiveState::Failed) => {
+            let _ = live_decision_ended();
+            drive(Input::EngineFailed(take));
+        }
+        LiveEvent::Transcribed if lock(&MACHINE).state().take() == Some(take) => {
+            TRANSCRIBED.store(take, std::sync::atomic::Ordering::SeqCst);
+            emit(Ui::Transcribed);
+        }
         LiveEvent::Cleaning if lock(&MACHINE).state().take() == Some(take) => {
             CLEANING.store(take, std::sync::atomic::Ordering::SeqCst);
             emit(Ui::Cleaning);
+        }
+        LiveEvent::Applying if lock(&MACHINE).state().take() == Some(take) => {
+            APPLYING.store(take, std::sync::atomic::Ordering::SeqCst);
+            emit(Ui::Applying);
         }
         LiveEvent::Level { mic, .. } if lock(&MACHINE).state().take() == Some(take) => {
             emit(Ui::Level(munrel_live::device_test::meter_level(mic)))
@@ -391,9 +433,11 @@ fn on_event(take: u64, options: &TakeOptions, event: LiveEvent) {
             committed,
             provisional,
         } if lock(&MACHINE).state().take() == Some(take) => {
-            emit(Ui::Partial(
-                format!("{committed}{provisional}").trim().to_owned(),
-            ));
+            let partial = format!("{committed}{provisional}").trim().to_owned();
+            if !partial.is_empty() {
+                live_heard(&partial);
+            }
+            emit(Ui::Partial(partial));
         }
         LiveEvent::Final(record) => {
             lock(&FINALS).push((take, options.clone(), record));
@@ -408,6 +452,243 @@ fn on_event(take: u64, options: &TakeOptions, event: LiveEvent) {
         LiveEvent::Error(message) => {
             if let Some(message) = messages::engine(&message) {
                 emit(Ui::Warning(message));
+            }
+        }
+        _ => {}
+    }
+}
+
+// ---------------------------------------------------------------- field dictation
+
+/// Events sent to an inline text field (such as Quick-Ask) driving its own microphone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FieldDictationEvent {
+    Listening,
+    Transcribing,
+    Text(String),
+    Error(String),
+    Ended,
+}
+
+type FieldSink = std::sync::Arc<dyn Fn(FieldDictationEvent) + Send + Sync>;
+
+static FIELD_VOICE: Mutex<Option<(u64, LiveSession)>> = Mutex::new(None);
+static FIELD_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static FIELD_ACTIVE: Mutex<Option<(u64, bool, FieldSink)>> = Mutex::new(None);
+
+/// Whether an inline field dictation is currently listening or transcribing.
+pub fn field_dictation_busy() -> bool {
+    lock(&FIELD_ACTIVE).is_some()
+}
+
+/// Toggles microphone dictation into an inline field without creating a history
+/// record or pasting externally.
+pub fn toggle_field_dictation(sink: impl Fn(FieldDictationEvent) + Send + Sync + 'static) {
+    let active = {
+        let mut guard = lock(&FIELD_ACTIVE);
+        match guard.as_mut() {
+            Some((serial, flag, _)) => {
+                if *flag {
+                    *flag = false;
+                    Some((*serial, true))
+                } else {
+                    return;
+                }
+            }
+            None => None,
+        }
+    };
+    if let Some((serial, true)) = active {
+        stop_field_dictation(serial);
+        return;
+    }
+    if busy() {
+        sink(FieldDictationEvent::Error(crate::tr!(
+            "Une dictée est déjà en cours."
+        )));
+        sink(FieldDictationEvent::Ended);
+        return;
+    }
+    let Some(backend) = super::get() else {
+        sink(FieldDictationEvent::Error(crate::tr!(
+            "Démarrage incomplet."
+        )));
+        sink(FieldDictationEvent::Ended);
+        return;
+    };
+    let spec = match models::engine_spec() {
+        Ok(spec) => spec,
+        Err(message) => {
+            sink(FieldDictationEvent::Error(message));
+            sink(FieldDictationEvent::Ended);
+            return;
+        }
+    };
+    let serial = FIELD_SERIAL.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let sink: FieldSink = std::sync::Arc::new(sink);
+    *lock(&FIELD_ACTIVE) = Some((serial, true, sink.clone()));
+    if sound_effects() {
+        munrel_live::cues::play(munrel_live::cues::Cue::Start);
+    }
+    sink(FieldDictationEvent::Listening);
+
+    let settings = backend.settings();
+    backend.spawn_blocking(move || {
+        let mut config = LiveConfig::new(engine_slot(), Some(spec));
+        config.language = settings.language.clone();
+        config.device_id = settings.input_device.clone();
+        config.observe_language = true;
+        config.langid_model = models::langid_model_path();
+        config.silence_trim_secs = settings.silence_trim_secs;
+        config.last_spoken_language = settings.last_spoken_language.clone();
+        config.fallback_language = Some(crate::i18n::resolve(&settings.ui_language).to_owned());
+        config.normalization = if settings.normalize_level {
+            "speech"
+        } else {
+            "off"
+        }
+        .into();
+        config.vad_backend = "auto".into();
+        config.silero_vad = models::bundled_vad();
+        let scribe = settings.scribe_enabled && backend.scribe_ready();
+        let scribe_fallback = scribe::fallback_language(&settings);
+        config.post = PostProcess {
+            scribe_provider: scribe.then(|| scribe::provider(scribe_fallback)),
+            transform: None,
+            history: None,
+            keep_every_take: true,
+            text_filter: history::dictionary(),
+            ..PostProcess::default()
+        };
+        let started = LiveSession::start(CaptureKind::Dictation, config, move |event| {
+            on_field_event(serial, event);
+        });
+        match started {
+            Ok(session) => {
+                if let Some((_, old)) = lock(&FIELD_VOICE).replace((serial, session)) {
+                    old.cancel();
+                }
+                let should_stop = lock(&FIELD_ACTIVE)
+                    .as_ref()
+                    .is_some_and(|(s, listening, _)| *s == serial && !*listening);
+                if lock(&FIELD_ACTIVE)
+                    .as_ref()
+                    .is_none_or(|(s, ..)| *s != serial)
+                {
+                    if let Some((_, session)) = lock(&FIELD_VOICE).take() {
+                        session.cancel();
+                        session.join();
+                    }
+                } else if should_stop {
+                    if let Some((s, session)) = lock(&FIELD_VOICE).as_ref()
+                        && *s == serial
+                    {
+                        session.stop();
+                    }
+                }
+            }
+            Err(error) => {
+                let msg = messages::open(&error.to_string());
+                if let Some((_, _, sink)) = lock(&FIELD_ACTIVE).take() {
+                    sink(FieldDictationEvent::Error(msg));
+                    sink(FieldDictationEvent::Ended);
+                }
+            }
+        }
+    });
+}
+
+fn stop_field_dictation(serial: u64) {
+    if sound_effects() {
+        munrel_live::cues::play(munrel_live::cues::Cue::Stop);
+    }
+    if let Some((s, _, sink)) = lock(&FIELD_ACTIVE).as_ref()
+        && *s == serial
+    {
+        sink(FieldDictationEvent::Transcribing);
+    }
+    if let Some(backend) = super::get() {
+        backend.spawn_blocking(move || {
+            if let Some((s, session)) = lock(&FIELD_VOICE).as_ref()
+                && *s == serial
+            {
+                session.stop();
+            }
+        });
+    }
+}
+
+/// Cancels any active field dictation without emitting text.
+pub fn cancel_field_dictation() {
+    let taken = lock(&FIELD_ACTIVE).take();
+    if let Some((serial, _, sink)) = taken {
+        sink(FieldDictationEvent::Ended);
+        if let Some(backend) = super::get() {
+            backend.spawn_blocking(move || {
+                let session = {
+                    let mut voice = lock(&FIELD_VOICE);
+                    if voice.as_ref().is_some_and(|(s, _)| *s == serial) {
+                        voice.take().map(|(_, s)| s)
+                    } else {
+                        None
+                    }
+                };
+                if let Some(session) = session {
+                    session.cancel();
+                    session.join();
+                }
+            });
+        }
+    }
+}
+
+fn on_field_event(serial: u64, event: LiveEvent) {
+    let sink = lock(&FIELD_ACTIVE)
+        .as_ref()
+        .filter(|(s, ..)| *s == serial)
+        .map(|(_, _, sink)| sink.clone());
+    let Some(sink) = sink else { return };
+    match event {
+        LiveEvent::Final(record) => {
+            let text = record.text.trim().to_owned();
+            if !text.is_empty() {
+                if sound_effects() {
+                    munrel_live::cues::play(munrel_live::cues::Cue::Complete);
+                }
+                sink(FieldDictationEvent::Text(text));
+            }
+        }
+        LiveEvent::Error(message) => {
+            if let Some(msg) = messages::engine(&message) {
+                sink(FieldDictationEvent::Error(msg));
+            }
+        }
+        LiveEvent::State(LiveState::Done | LiveState::Canceled | LiveState::Failed) => {
+            let ended = {
+                let mut active = lock(&FIELD_ACTIVE);
+                if active.as_ref().is_some_and(|(s, ..)| *s == serial) {
+                    active.take()
+                } else {
+                    None
+                }
+            };
+            if let Some((_, _, sink)) = ended {
+                sink(FieldDictationEvent::Ended);
+            }
+            if let Some(backend) = super::get() {
+                backend.spawn_blocking(move || {
+                    let session = {
+                        let mut voice = lock(&FIELD_VOICE);
+                        if voice.as_ref().is_some_and(|(s, _)| *s == serial) {
+                            voice.take().map(|(_, s)| s)
+                        } else {
+                            None
+                        }
+                    };
+                    if let Some(session) = session {
+                        session.join();
+                    }
+                });
             }
         }
         _ => {}
@@ -485,8 +766,625 @@ fn finish(take: u64, options: TakeOptions, record: Record) {
         munrel_live::cues::play(munrel_live::cues::Cue::Complete);
     }
     tracing::info!(usage = finished.usage_count, "dictation finished");
+    let live_applied = live_decision_ended().is_some();
+    let suggestion_id = finished.history_id.clone();
+    let suggestion_text = finished.text.clone();
     emit(Ui::Finished(finished));
     drive(Input::Delivered(take));
+    if live_applied {
+        let route_label = decision_route_label(&munrel_providers::load_decision_route(
+            super::providers::host(),
+        ));
+        super::ai::record_decision_log(
+            "skip",
+            &route_label,
+            true,
+            0,
+            Some("live_preset_applied=true"),
+        );
+    } else {
+        spawn_preset_suggestion(backend, suggestion_id, suggestion_text);
+    }
+}
+
+// ------------------------------------------------------------ live decision
+
+const LIVE_FIRST_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+const LIVE_MIN_WORDS: usize = 6;
+const LIVE_FIRST_ASK_WORDS: usize = 20;
+const LIVE_MORE_WORDS: usize = 25;
+const LIVE_MORE_AFTER: std::time::Duration = std::time::Duration::from_secs(15);
+const LIVE_MAX_ASKS: u8 = 8;
+
+#[derive(Default)]
+struct LiveDecision {
+    serial: u64,
+    running: bool,
+    accepted_preset: Option<String>,
+    started_at: Option<std::time::Instant>,
+    asked_words: usize,
+    asked_at: Option<std::time::Instant>,
+    offered: Option<String>,
+    asks: u8,
+    asking: bool,
+    proposed: bool,
+}
+
+static LIVE_DECISION: Mutex<LiveDecision> = Mutex::new(LiveDecision {
+    serial: 0,
+    running: false,
+    accepted_preset: None,
+    started_at: None,
+    asked_words: 0,
+    asked_at: None,
+    offered: None,
+    asks: 0,
+    asking: false,
+    proposed: false,
+});
+
+fn live_decision_started() {
+    let mut ld = lock(&LIVE_DECISION);
+    *ld = LiveDecision {
+        serial: ld.serial.wrapping_add(1),
+        running: true,
+        started_at: Some(std::time::Instant::now()),
+        ..Default::default()
+    };
+}
+
+fn live_decision_ended() -> Option<String> {
+    let mut ld = lock(&LIVE_DECISION);
+    let accepted = ld.accepted_preset.take();
+    *ld = LiveDecision {
+        serial: ld.serial.wrapping_add(1),
+        running: false,
+        ..Default::default()
+    };
+    drop(ld);
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    super::ui(crate::suggestion_popup::hide_live_preset);
+    accepted
+}
+
+/// Accepts a live preset proposal for the currently running take.
+/// Returns `false` if the take has already ended.
+pub fn accept_live_preset(preset_id: String) -> bool {
+    let mut ld = lock(&LIVE_DECISION);
+    if ld.running {
+        ld.accepted_preset = Some(preset_id);
+        true
+    } else {
+        false
+    }
+}
+
+/// The preset id accepted during the running take, if any.
+pub fn accepted_live_preset() -> Option<String> {
+    lock(&LIVE_DECISION).accepted_preset.clone()
+}
+
+fn decision_route_label(route: &munrel_providers::DecisionRoute) -> String {
+    match route {
+        munrel_providers::DecisionRoute::Off => "off".to_owned(),
+        munrel_providers::DecisionRoute::Managed { model } => {
+            if model.trim().is_empty() {
+                "managed:default".to_owned()
+            } else {
+                format!("managed:{model}")
+            }
+        }
+        munrel_providers::DecisionRoute::Custom { model, .. } => format!("custom:{model}"),
+    }
+}
+
+fn decision_candidates() -> (
+    Vec<munrel_decision::dictation::PresetCandidate>,
+    Vec<(String, String, String, String)>,
+) {
+    let entries = munrel_first_run::presets::listed();
+    let candidates = entries
+        .iter()
+        .map(|p| munrel_decision::dictation::PresetCandidate {
+            id: p.id.clone(),
+            label: p.name.clone(),
+            transformation: if p.description.trim().is_empty() {
+                p.prompt.clone()
+            } else {
+                p.description.clone()
+            },
+            good_when: p.good_when.clone(),
+            bad_when: p.bad_when.clone(),
+            suggest_apps: p.suggest_apps.clone(),
+            suggest_domains: p.suggest_domains.clone(),
+            exclude_apps: p.exclude_apps.clone(),
+            exclude_domains: p.exclude_domains.clone(),
+        })
+        .collect();
+    let meta = entries
+        .into_iter()
+        .map(|p| {
+            let desc = if p.description.trim().is_empty() {
+                p.prompt
+            } else {
+                p.description
+            };
+            (p.id, p.name, "custom".to_owned(), desc)
+        })
+        .collect();
+    (candidates, meta)
+}
+
+fn build_decision_ctx(
+    text: String,
+    win: Option<super::take_window::WindowSnapshot>,
+) -> munrel_decision::dictation::DictationContext {
+    let (front_app, window_title, browser_url, window_content) = match win {
+        Some(w) => (
+            Some(w.app).filter(|s| !s.trim().is_empty()),
+            Some(w.title).filter(|s| !s.trim().is_empty()),
+            w.browser_url.filter(|s| !s.trim().is_empty()),
+            Some(w.text).filter(|s| !s.trim().is_empty()),
+        ),
+        None => (None, None, None, None),
+    };
+    munrel_decision::dictation::DictationContext {
+        text,
+        front_app,
+        window_title,
+        browser_url,
+        window_content,
+        meeting: false,
+    }
+}
+
+/// Evaluates partial dictation text while recording, matching Desktop's
+/// `take_preset::heard` thresholds.
+fn live_heard(text: &str) {
+    let words = text.split_whitespace().count();
+    let (serial, ask_num) = {
+        let mut ld = lock(&LIVE_DECISION);
+        if !ld.running || ld.accepted_preset.is_some() || ld.asking || ld.asks >= LIVE_MAX_ASKS {
+            return;
+        }
+        let waited = |since: Option<std::time::Instant>, long: std::time::Duration| {
+            since.is_some_and(|s| s.elapsed() >= long)
+        };
+        let due = if ld.asks == 0 {
+            words >= LIVE_FIRST_ASK_WORDS
+                || (words >= LIVE_MIN_WORDS && waited(ld.started_at, LIVE_FIRST_AFTER))
+        } else {
+            words >= ld.asked_words + LIVE_MORE_WORDS
+                || (words > ld.asked_words && waited(ld.asked_at, LIVE_MORE_AFTER))
+        };
+        if !due {
+            return;
+        }
+        ld.asking = true;
+        ld.asks += 1;
+        ld.asked_words = words;
+        ld.asked_at = Some(std::time::Instant::now());
+        (ld.serial, ld.asks)
+    };
+    let Some(backend) = super::get() else {
+        let mut ld = lock(&LIVE_DECISION);
+        if ld.serial == serial {
+            ld.asking = false;
+        }
+        return;
+    };
+    let settings = backend.settings();
+    let route = munrel_providers::load_decision_route(super::providers::host());
+    let route_label = decision_route_label(&route);
+    let active = super::ai::active_preset(&settings);
+    if active.uses_ai() {
+        let detail = format!("ask={ask_num} active_preset={} uses_ai=true", active.id);
+        super::ai::record_decision_log("live_skip", &route_label, true, 0, Some(&detail));
+        let mut ld = lock(&LIVE_DECISION);
+        if ld.serial == serial {
+            ld.asking = false;
+        }
+        return;
+    }
+    if !route.is_enabled() {
+        let detail = format!("ask={ask_num} route=off");
+        super::ai::record_decision_log("live_skip", &route_label, true, 0, Some(&detail));
+        let mut ld = lock(&LIVE_DECISION);
+        if ld.serial == serial {
+            ld.asking = false;
+        }
+        return;
+    }
+    let (candidates, meta) = decision_candidates();
+    if candidates.is_empty() {
+        let detail = format!("ask={ask_num} candidates=0");
+        super::ai::record_decision_log("live_skip", &route_label, true, 0, Some(&detail));
+        let mut ld = lock(&LIVE_DECISION);
+        if ld.serial == serial {
+            ld.asking = false;
+        }
+        return;
+    }
+    let text = text.to_owned();
+    let win = super::take_window::snapshot();
+    backend.spawn(async move {
+        let started = std::time::Instant::now();
+        let provider = match super::providers::active_decision_provider(30).await {
+            Ok(Some(provider)) => provider,
+            Ok(None) => {
+                let detail = format!("ask={ask_num} provider=none");
+                super::ai::record_decision_log(
+                    "live_skip",
+                    &route_label,
+                    true,
+                    started.elapsed().as_millis() as u64,
+                    Some(&detail),
+                );
+                let mut ld = lock(&LIVE_DECISION);
+                if ld.serial == serial {
+                    ld.asking = false;
+                }
+                return;
+            }
+            Err(err) => {
+                let detail = format!("ask={ask_num} provider_init_failed: {err}");
+                super::ai::record_decision_log(
+                    "live_error",
+                    &route_label,
+                    false,
+                    started.elapsed().as_millis() as u64,
+                    Some(&detail),
+                );
+                let mut ld = lock(&LIVE_DECISION);
+                if ld.serial == serial {
+                    ld.asking = false;
+                }
+                return;
+            }
+        };
+        let ctx = build_decision_ctx(text, win);
+        let start_detail = format!(
+            "ask={} words={} candidates={} app={} has_title={} has_url={} window_chars={}",
+            ask_num,
+            words,
+            candidates.len(),
+            ctx.front_app.as_deref().unwrap_or("-"),
+            ctx.window_title.is_some(),
+            ctx.browser_url.is_some(),
+            ctx.window_content
+                .as_deref()
+                .map_or(0, |s| s.chars().count()),
+        );
+        super::ai::record_decision_log("live_start", &route_label, true, 0, Some(&start_detail));
+        let policy = munrel_decision::dictation::SuggestionPolicy::V1;
+        let proposal = munrel_decision::dictation::suggest_for_dictation(
+            &*provider,
+            &ctx,
+            &candidates,
+            &policy,
+        )
+        .await;
+        let took_ms = started.elapsed().as_millis() as u64;
+        let top_ranking = proposal
+            .ranking
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(",");
+        let done_detail = format!(
+            "ask={} outcome={} propose={} preset={} ranking=[{}]",
+            ask_num,
+            proposal.outcome,
+            proposal.propose,
+            proposal.preset_id.as_deref().unwrap_or("-"),
+            top_ranking,
+        );
+        super::ai::record_decision_log(
+            "live_done",
+            &route_label,
+            proposal.outcome != "failed",
+            took_ms,
+            Some(&done_detail),
+        );
+
+        let show = {
+            let mut ld = lock(&LIVE_DECISION);
+            if ld.serial != serial {
+                None
+            } else {
+                ld.asking = false;
+                if proposal.propose && ld.accepted_preset.is_none() {
+                    let chosen_options: Vec<(String, String, String, String)> = proposal
+                        .choices
+                        .iter()
+                        .filter_map(|opt| meta.iter().find(|(id, _, _, _)| id == &opt.id).cloned())
+                        .collect();
+                    let key = chosen_options
+                        .iter()
+                        .map(|(id, _, _, _)| id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    if !chosen_options.is_empty() && ld.offered.as_deref() != Some(key.as_str()) {
+                        ld.offered = Some(key);
+                        ld.proposed = true;
+                        Some(chosen_options)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(options) = show {
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            super::ui(move || {
+                crate::suggestion_popup::show_live_choices(options);
+            });
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            {
+                let _ = options;
+            }
+        }
+    });
+}
+
+/// Manual decision-model call (e.g. « Appliquer › Suggérer… » in history).
+pub async fn suggest_for_text(text: String) -> Result<Option<(String, String, String)>, String> {
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let route = munrel_providers::load_decision_route(super::providers::host());
+    let route_label = decision_route_label(&route);
+    if !route.is_enabled() {
+        super::ai::record_decision_log("manual_skip", &route_label, true, 0, Some("route=off"));
+        return Err(crate::tr!(
+            "Aucun modèle de décision configuré (Réglages › Modèles)."
+        ));
+    }
+    let (candidates, meta) = decision_candidates();
+    if candidates.is_empty() {
+        super::ai::record_decision_log("manual_skip", &route_label, true, 0, Some("candidates=0"));
+        return Ok(None);
+    }
+    let started = std::time::Instant::now();
+    let provider = match super::providers::active_decision_provider(30).await {
+        Ok(Some(provider)) => provider,
+        Ok(None) => {
+            super::ai::record_decision_log(
+                "manual_skip",
+                &route_label,
+                true,
+                started.elapsed().as_millis() as u64,
+                Some("provider=none"),
+            );
+            return Err(crate::tr!(
+                "Aucun modèle de décision configuré (Réglages › Modèles)."
+            ));
+        }
+        Err(err) => {
+            let detail = format!("provider_init_failed: {err}");
+            super::ai::record_decision_log(
+                "manual_error",
+                &route_label,
+                false,
+                started.elapsed().as_millis() as u64,
+                Some(&detail),
+            );
+            return Err(err);
+        }
+    };
+    let start_detail = format!("candidates={}", candidates.len());
+    super::ai::record_decision_log("manual_start", &route_label, true, 0, Some(&start_detail));
+    let ctx = munrel_decision::dictation::DictationContext {
+        text,
+        ..Default::default()
+    };
+    let policy = munrel_decision::dictation::SuggestionPolicy::V1;
+    let proposal =
+        munrel_decision::dictation::suggest_for_dictation(&*provider, &ctx, &candidates, &policy)
+            .await;
+    let took_ms = started.elapsed().as_millis() as u64;
+    let top_ranking = proposal
+        .ranking
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(",");
+    let done_detail = format!(
+        "outcome={} propose={} preset={} ranking=[{}]",
+        proposal.outcome,
+        proposal.propose,
+        proposal.preset_id.as_deref().unwrap_or("-"),
+        top_ranking,
+    );
+    super::ai::record_decision_log(
+        "manual_done",
+        &route_label,
+        proposal.outcome != "failed",
+        took_ms,
+        Some(&done_detail),
+    );
+    if proposal.outcome == "failed" {
+        return Err(crate::tr!("Le modèle de décision n’a pas répondu."));
+    }
+    if proposal.propose {
+        if let Some(suggested_id) = proposal.preset_id.as_deref() {
+            if let Some((id, title, _kind, transformation)) =
+                meta.into_iter().find(|(id, _, _, _)| id == suggested_id)
+            {
+                return Ok(Some((id, title, transformation)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Spawns a non-blocking decision-model call for an already-stored record
+/// (e.g. after audio import or re-transcription). Ignores the active dictation
+/// preset because import/re-transcribe did not run it.
+pub fn spawn_suggestion_for_record(history_id: String, text: String) {
+    let Some(backend) = super::get() else { return };
+    spawn_preset_suggestion_inner(backend, history_id, text, true, "import");
+}
+
+/// Asks the configured decision model whether an AI preset fits the finished
+/// dictation. Strictly non-blocking: runs after delivery and degrades silently
+/// on disabled route, errors, 402 or abstention.
+fn spawn_preset_suggestion(backend: &'static super::Backend, history_id: String, text: String) {
+    spawn_preset_suggestion_inner(backend, history_id, text, false, "");
+}
+
+fn spawn_preset_suggestion_inner(
+    backend: &'static super::Backend,
+    history_id: String,
+    text: String,
+    ignore_active_preset: bool,
+    stage_prefix: &'static str,
+) {
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        return;
+    }
+    let stage = move |name: &str| {
+        if stage_prefix.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{stage_prefix}_{name}")
+        }
+    };
+    let settings = backend.settings();
+    let route = munrel_providers::load_decision_route(super::providers::host());
+    let route_label = decision_route_label(&route);
+    if !ignore_active_preset {
+        let active = super::ai::active_preset(&settings);
+        if active.uses_ai() {
+            let detail = format!("active_preset={} uses_ai=true", active.id);
+            super::ai::record_decision_log(&stage("skip"), &route_label, true, 0, Some(&detail));
+            return;
+        }
+    }
+    if !route.is_enabled() {
+        super::ai::record_decision_log(&stage("skip"), &route_label, true, 0, Some("route=off"));
+        return;
+    }
+    let (candidates, meta) = decision_candidates();
+    if candidates.is_empty() {
+        super::ai::record_decision_log(&stage("skip"), &route_label, true, 0, Some("candidates=0"));
+        return;
+    }
+    let win = if ignore_active_preset {
+        None
+    } else {
+        super::take_window::snapshot()
+    };
+    backend.spawn(async move {
+        let started = std::time::Instant::now();
+        let provider = match super::providers::active_decision_provider(30).await {
+            Ok(Some(provider)) => provider,
+            Ok(None) => {
+                super::ai::record_decision_log(
+                    &stage("skip"),
+                    &route_label,
+                    true,
+                    started.elapsed().as_millis() as u64,
+                    Some("provider=none"),
+                );
+                return;
+            }
+            Err(err) => {
+                let detail = format!("provider_init_failed: {err}");
+                super::ai::record_decision_log(
+                    &stage("error"),
+                    &route_label,
+                    false,
+                    started.elapsed().as_millis() as u64,
+                    Some(&detail),
+                );
+                return;
+            }
+        };
+        let ctx = build_decision_ctx(text.clone(), win);
+        let start_detail = format!(
+            "candidates={} app={} has_title={} has_url={} window_chars={}",
+            candidates.len(),
+            ctx.front_app.as_deref().unwrap_or("-"),
+            ctx.window_title.is_some(),
+            ctx.browser_url.is_some(),
+            ctx.window_content
+                .as_deref()
+                .map_or(0, |s| s.chars().count()),
+        );
+        super::ai::record_decision_log(&stage("start"), &route_label, true, 0, Some(&start_detail));
+        let policy = munrel_decision::dictation::SuggestionPolicy::V1;
+        let proposal = munrel_decision::dictation::suggest_for_dictation(
+            &*provider,
+            &ctx,
+            &candidates,
+            &policy,
+        )
+        .await;
+        let took_ms = started.elapsed().as_millis() as u64;
+        let top_ranking = proposal
+            .ranking
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(",");
+        let done_detail = format!(
+            "outcome={} propose={} preset={} choices={} ranking=[{}]",
+            proposal.outcome,
+            proposal.propose,
+            proposal.preset_id.as_deref().unwrap_or("-"),
+            proposal.choices.len(),
+            top_ranking,
+        );
+        super::ai::record_decision_log(
+            &stage("done"),
+            &route_label,
+            proposal.outcome != "failed",
+            took_ms,
+            Some(&done_detail),
+        );
+        if proposal.propose {
+            let chosen_options: Vec<(String, String, String, String)> = proposal
+                .choices
+                .iter()
+                .filter_map(|opt| meta.iter().find(|(id, _, _, _)| id == &opt.id).cloned())
+                .collect();
+            if let Some((id, title, _kind, transformation)) = chosen_options.first().cloned() {
+                if !history_id.is_empty() {
+                    let stored = munrel_history::Suggestion {
+                        candidate_id: id,
+                        label: title,
+                        transformation,
+                        suggested_at: chrono::Utc::now().to_rfc3339(),
+                    };
+                    if let Some(db) = super::history::open() {
+                        if let Err(err) = db.set_suggestion(&history_id, &stored) {
+                            tracing::warn!(%err, "suggestion: not saved on history record");
+                        } else {
+                            let rec = history_id.clone();
+                            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                            super::ui(move || crate::main_window::suggestion_stored(&rec));
+                        }
+                    }
+                }
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                super::ui(move || {
+                    crate::suggestion_popup::show_post_choices(history_id, text, chosen_options);
+                });
+                #[cfg(any(target_os = "ios", target_os = "android"))]
+                {
+                    let _ = (history_id, chosen_options);
+                }
+            }
+        }
+    });
 }
 
 /// Réglages › Dictée › Avancé, applied to the engine: how long an idle model

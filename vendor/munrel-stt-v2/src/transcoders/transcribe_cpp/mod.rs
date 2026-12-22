@@ -516,7 +516,17 @@ impl TranscribeCppRuntime {
     /// pays pipeline creation and cache population inline.
     pub fn warmup(&mut self) -> Result<(), TranscribeCppError> {
         let silence = vec![0.0_f32; SAMPLE_RATE_HZ as usize];
-        self.transcribe(&silence).map(|_| ())
+        // Cohere refuses a run without a language, and the host has not set
+        // one yet at load time: borrow the default for this decode only.
+        let configured = self.config.language.clone();
+        if self.arch == ARCH_COHERE && run_language(configured.as_deref()).is_none() {
+            self.config.language = Some(crate::COHERE_DEFAULT_LANGUAGE.to_owned());
+        }
+        let warmed = self.transcribe(&silence).map(|_| ());
+        self.config.language = configured;
+        // Silence says nothing about what the user speaks.
+        self.last_language = None;
+        warmed
     }
 
     /// The language hint for the loaded family, one rule per family.

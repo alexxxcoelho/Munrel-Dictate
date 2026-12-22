@@ -26,18 +26,32 @@ pub mod main_window;
 pub mod mobile;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub mod mobile_bridge;
+/// Réglages › Modèles.
+pub mod models_tab;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod notch;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod popover;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod preset_ask;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod preset_quick_ask;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod settings_panels;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod settings_window;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
+pub mod suggestion_popup;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod tour;
 
 pub use backend::APP_VERSION as VERSION;
+
+/// Handle a `munrel-dictate://` deep-link URL routed from the OS (account
+/// return refresh or OAuth PKCE callback).
+pub fn handle_deep_link(url: &str) -> bool {
+    backend::ai::handle_deep_link(url)
+}
 
 /// Select a renderer, build the backend, then run the window.
 ///

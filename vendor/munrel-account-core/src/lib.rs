@@ -30,8 +30,10 @@
 pub mod account;
 pub mod api;
 pub mod error;
+pub mod go;
 pub mod legacy;
 pub mod oauth;
+pub mod pkce;
 pub mod secrets;
 pub mod session;
 pub mod tokens;
@@ -43,13 +45,20 @@ mod test_server;
 pub use account::Account;
 pub use api::{Attribution, AuthApi, LoginRequest, RegisterRequest};
 pub use error::{AuthError, StoreError};
+pub use go::{
+    format_credits, go_url, go_url_for_platform, has_managed_ai_access, parse_return_url,
+    recharge_allowed_on_platform, GoApp, GoDestination, ReturnAction, DEFAULT_WEB_ORIGIN,
+    DICTATE_SCHEME, RECHARGE_ALLOWED,
+};
 pub use oauth::{OAuthError, OAuthRequest, PollPolicy, PROVIDERS};
+pub use pkce::{PkceChallenge, PkceConfig, PkceError, PkceToken};
 pub use secrets::{
     Keychain, MemorySecrets, PrivateFiles, SecretBackend, SecretTokenStore, WithFallback,
 };
 pub use session::Verification;
 pub use tokens::{MemoryTokenStore, TokenStore};
 pub use types::{
-    LoginResponse, MeResponse, OAuthInitiateResponse, OAuthPollOutcome, OAuthPollResult, Profile,
-    RefreshResponse, TokenPair, User,
+    AccountSummary, AiTransformRequest, AiTransformResponse, LoginResponse, MeResponse,
+    OAuthInitiateResponse, OAuthPollOutcome, OAuthPollResult, Profile, RefreshResponse, TokenPair,
+    User,
 };

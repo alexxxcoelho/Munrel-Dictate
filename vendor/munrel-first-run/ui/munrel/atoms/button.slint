@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Button atom: the one control-height action (primary, secondary, ghost, danger),
+// with optional leading/trailing icon. Icon-only (no text) is a square.
+// Built on ItemSurface (press, hover, dimming) + FocusHalo.
+import { Theme } from "../tokens/theme.slint";
+import { Icon } from "icon.slint";
+import { Body } from "text.slint";
+import { RowLayout } from "layout.slint";
+import { FocusHalo } from "focus-halo.slint";
+import { ItemSurface } from "item-surface.slint";
+
+export component Button inherits ItemSurface {
+    // "primary" | "secondary" | "ghost" | "danger"
+    in property <string> kind: "secondary";
+    in property <string> text;
+    in property <string> icon;
+    in property <string> trailing-icon;
+    in property <bool> full-width;
+    // Label size: 14 by default; 12 for compact buttons (modal footers, tutorial bubbles).
+    in property <bool> compact: false;
+    in property <length> text-size: root.compact ? Theme.font-small : Theme.font-body;
+    // `enabled` and `clicked()` come from ItemSurface.
+
+    property <bool> icon-only: root.text == "" && root.icon != "";
+    property <color> fg: root.kind == "primary" ? Theme.accent-ink
+        : root.kind == "danger" ? Theme.error
+        : root.kind == "ghost" && !root.hovered ? Theme.text-secondary
+        : Theme.text-primary;
+
+    height: root.compact ? 32px : Theme.control-height;
+    min-width: root.icon-only ? (root.compact ? 32px : Theme.control-height) : 0px;
+    horizontal-stretch: root.full-width ? 1 : 0;
+    border-radius: Theme.radius-control;
+    border-width: root.kind == "secondary" || root.kind == "danger" ? 1px : 0px;
+    border-color: root.kind == "danger" ? Theme.error.with-alpha(0.35) : Theme.border;
+    background: root.kind == "primary" ? (root.hovered ? Theme.accent-hover : Theme.accent)
+        : root.kind == "ghost" ? (root.hovered ? Theme.bg-hover : transparent)
+        : root.kind == "danger" ? (root.hovered ? Theme.error.with-alpha(0.12) : Theme.bg-control)
+        : (root.hovered ? Theme.bg-hover : Theme.bg-control);
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    FocusHalo {
+        shown: root.focused && root.enabled;
+        spread: 2px;
+        target-width: root.width;
+        target-height: root.height;
+        target-radius: root.border-radius;
+    }
+
+    RowLayout {
+        inset: root.icon-only ? 0px : Theme.space-m;
+        spacing: Theme.space-s;
+        alignment: center;
+        if root.icon != "" : Icon {
+            d: root.icon;
+            color: root.fg;
+        }
+        if root.text != "" : Body {
+            text: root.text;
+            color: root.fg;
+            font-size: root.text-size;
+            font-weight: root.kind == "primary" ? 600 : 500;
+            vertical-alignment: center;
+        }
+        if root.trailing-icon != "" : Icon {
+            d: root.trailing-icon;
+            color: root.fg;
+        }
+    }
+}

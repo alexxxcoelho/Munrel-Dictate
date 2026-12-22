@@ -42,6 +42,17 @@ where
     request
 }
 
+/// The throwaway request a freshly loaded model is warmed up with: a take's
+/// control line and one word.
+pub(crate) fn warm_up_request(language: &str) -> ScribeRequest {
+    let word = if language.eq_ignore_ascii_case("en") {
+        "hello"
+    } else {
+        "bonjour"
+    };
+    dictation_request(word, language, Vec::<String>::new())
+}
+
 /// Whether an output with these guard faults is kept: only warnings are
 /// tolerated, any serious or critical fault gives the recognised text back.
 pub fn guard_accepts(faults: &[Fault]) -> bool {
@@ -65,6 +76,16 @@ mod tests {
         let english = dictation_request("hello", "en", ["Munrel"]);
         assert_eq!(english.control, DICTATION_CONTROL);
         assert_eq!(english.terms, vec!["Munrel".to_owned()]);
+    }
+
+    #[test]
+    fn the_warm_up_uses_the_control_line_of_a_take() {
+        assert!(warm_up_request("en")
+            .user_prompt()
+            .ends_with("[Lang: en]\nhello"));
+        assert!(warm_up_request("fr")
+            .user_prompt()
+            .ends_with("[Lang: fr]\nbonjour"));
     }
 
     /// Six fictional French dictations and what the small Scribe model

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Text blocks of a page or panel: Paragraph (wrapped body text), ParagraphList
+// (a run of paragraphs or bullets), TitleBlock (title + one hint line) and
+// PageSection (caption + content). Rule: a space never wraps text or pads a caption by hand.
+import { Theme } from "../tokens/theme.slint";
+import { Display, Title, Body, Hint, Caption } from "../atoms/text.slint";
+
+// Body text that wraps; `muted` for secondary descriptions.
+export component Paragraph inherits Body {
+    in property <bool> muted;
+    wrap: word-wrap;
+    color: root.muted ? Theme.text-secondary : Theme.text-primary;
+}
+
+// A run of paragraphs from a model; `bullets` prefixes each one with "• ".
+export component ParagraphList inherits VerticalLayout {
+    in property <[string]> items;
+    in property <bool> bullets;
+    in property <bool> muted;
+    alignment: start;
+    spacing: Theme.space-m;
+
+    for t in root.items : Paragraph {
+        text: root.bullets ? "• " + t : t;
+        muted: root.muted;
+    }
+}
+
+// Page or panel title with an optional hint line under it.
+export component TitleBlock inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    // true: the page H1 (38px/700) of a document.
+    in property <bool> document;
+    alignment: start;
+    spacing: Theme.space-xs;
+
+    if root.document : Display { text: root.title; wrap: word-wrap; }
+    if !root.document : Title { text: root.title; wrap: word-wrap; }
+    if root.hint != "" : Hint { text: root.hint; }
+}
+
+// Captioned block of a page (checklists, live text…). Content follows the caption.
+export component PageSection inherits VerticalLayout {
+    in property <string> title;
+    spacing: Theme.space-s;
+
+    if root.title != "" : Caption { text: root.title; }
+    @children
+}

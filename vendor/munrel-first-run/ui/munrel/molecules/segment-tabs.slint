@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// SegmentTabs: segmented tab tray (marketplace install filter, studio tabs):
+// a 34px bg-tertiary tray with a 1px border, 28px 13/500 tabs; the current one
+// sits on bg-elevated with a 1px accent outline. Rule: reports changed-index(i);
+// holds only current-index.
+import { Theme } from "../tokens/theme.slint";
+import { RowLabel } from "../atoms/text.slint";
+import { ItemSurface } from "../atoms/item-surface.slint";
+import { RowLayout } from "../atoms/layout.slint";
+
+export component SegmentTabs inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    callback changed-index(int);
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    height: 34px;
+    border-radius: Theme.radius-control;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: Theme.bg-tertiary;
+    accessible-role: AccessibleRole.tab-list;
+
+    HorizontalLayout {
+        padding: Theme.space-xxs;
+        spacing: Theme.space-xxs;
+        for option[i] in root.options : ItemSurface {
+            property <bool> current: i == root.current-index;
+            height: 28px;
+            border-radius: Theme.radius-small;
+            border-width: 1px;
+            border-color: self.current ? Theme.accent : transparent;
+            selected: self.current;
+            selected-background: Theme.bg-elevated;
+            accessible-role: AccessibleRole.tab;
+            accessible-label: option;
+            accessible-item-selectable: true;
+            accessible-item-selected: self.current;
+            clicked => {
+                root.current-index = i;
+                root.changed-index(i);
+            }
+            RowLayout {
+                inset: Theme.space-m;
+                RowLabel {
+                    text: option;
+                    font-weight: 500;
+                    color: i == root.current-index ? Theme.text-primary : Theme.text-secondary;
+                }
+            }
+        }
+    }
+}

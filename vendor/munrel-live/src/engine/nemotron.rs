@@ -206,6 +206,13 @@ mod gguf {
             ))
         }
 
+        /// Absorb the first-run cost on a second of silence, as the batch
+        /// families do: the first take then decodes on a warm model.
+        pub(in crate::engine) fn warmup(&self) -> Result<(), LiveError> {
+            let silence = vec![0.0_f32; munrel_stt_v2::SAMPLE_RATE_HZ as usize];
+            self.transcribe(&silence).map(|_| ())
+        }
+
         pub(in crate::engine) fn model_path(&self) -> &Path {
             self.runtime.model_path()
         }
@@ -312,6 +319,10 @@ impl V2NemotronEngine {
         &self,
         _audio: &[f32],
     ) -> Result<crate::types::TranscriptionResult, LiveError> {
+        unreachable!("V2NemotronEngine cannot be constructed on this platform")
+    }
+
+    pub(in crate::engine) fn warmup(&self) -> Result<(), LiveError> {
         unreachable!("V2NemotronEngine cannot be constructed on this platform")
     }
 

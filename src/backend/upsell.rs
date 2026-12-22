@@ -6,7 +6,7 @@
 
 use std::sync::Mutex;
 
-use crate::core::upsell::{self, CardInput, CardRule, Surface};
+use crate::core::upsell::{CardInput, CardRule, Surface};
 
 use super::{get, telemetry};
 
@@ -44,9 +44,13 @@ pub fn refuse_card() {
     telemetry::upsell_dismissed();
 }
 
-/// « Découvrir » / « Passer à Munrel »: the address to open in the default
-/// browser (the window opens it).
-pub fn clicked(surface: Surface) -> &'static str {
+/// « Découvrir » / « Passer à Munrel »: the whitelisted `/go/upgrade?app=dictate`
+/// destination to open in the default browser.
+pub fn clicked(surface: Surface) -> String {
     telemetry::upsell_clicked(surface);
-    upsell::UPSELL_URL
+    munrel_account_core::go::go_url(
+        &super::ai::web_origin(),
+        munrel_account_core::go::GoDestination::Upgrade,
+        munrel_account_core::go::GoApp::Dictate,
+    )
 }

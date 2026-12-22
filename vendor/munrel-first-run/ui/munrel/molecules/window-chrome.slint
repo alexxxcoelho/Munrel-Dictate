@@ -82,8 +82,11 @@ export component WindowControls inherits HorizontalLayout {
 }
 
 // The top bar's free area: pressing moves the window (the OS move loop), a
-// double click maximises a `maximizable` window. Declare it before the bar's
-// buttons so they stay on top of it. Inert under the OS chrome.
+// double click maximises a `maximizable` window — on macOS too, where the
+// native title bar only zooms on the title text and the rest of the bar used
+// to swallow the double click. Only the press-drag stays inert under the OS
+// chrome (macOS drags the window through its transparent title bar). Declare
+// it before the bar's buttons so they stay on top of it.
 export component WindowDragArea inherits TouchArea {
     in property <bool> maximizable: false;
 
@@ -93,7 +96,7 @@ export component WindowDragArea inherits TouchArea {
         }
     }
     double-clicked => {
-        if (WindowChrome.custom && root.maximizable) {
+        if (root.maximizable) {
             WindowChrome.act("maximize");
         }
     }

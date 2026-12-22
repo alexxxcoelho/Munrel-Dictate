@@ -15,6 +15,10 @@ description = "Shared windows and surfaces of the Munrel apps: sign-in, onboardi
 [features]
 # `AccountPort` over the public account core (an app that signs in with it).
 account-core = ["dep:munrel-account-core", "dep:tokio"]
+# The presets editor glue (`presets_glue!`).
+presets = ["dep:munrel-presets", "dep:slint"]
+# The providers and models pages (`ai_models`, `ai_models_glue!`).
+ai-models = ["dep:munrel-providers", "dep:slint", "dep:tokio"]
 # Accessibility is part of this build (direct distribution, not a store).
 direct-distribution = ["munrel-permissions/direct-distribution"]
 # The host glue of the onboarding (`host`): cache, writes, permissions poll,
@@ -32,9 +36,11 @@ munrel-permissions = { path = "../munrel-permissions", default-features = false 
 munrel-shortcuts = { path = "../munrel-shortcuts", default-features = false }
 munrel-account-core = { path = "../munrel-account-core", optional = true }
 tokio = { version = "1", features = ["rt"], optional = true }
+munrel-presets = { path = "../munrel-presets", optional = true }
+munrel-providers = { path = "../munrel-providers", optional = true }
 slint = { version = "=1.19.1", optional = true }
 munrel-live = { path = "../munrel-live", optional = true }
 
 [dev-dependencies]
 # The tests cover the host glue too (feature `host`).
-munrel-first-run = { path = ".", features = ["host"] }
+munrel-first-run = { path = ".", features = ["host", "presets", "ai-models"] }

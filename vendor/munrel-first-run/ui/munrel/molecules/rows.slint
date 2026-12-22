@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// List and settings rows: RowPlate / RowFrame (the shared row plates), ListRow (item),
+// SettingRow (label + control), SettingGroup (captioned stack).
+import { Theme } from "../tokens/theme.slint";
+import { Hint, Caption } from "../atoms/text.slint";
+import { Surface } from "../atoms/surface.slint";
+import { Hairline } from "../atoms/hairline.slint";
+import { RowLayout } from "../atoms/layout.slint";
+import { ItemSurface } from "../atoms/item-surface.slint";
+import { ItemLine } from "../atoms/item-line.slint";
+
+export component RowPlate inherits Rectangle {
+    in property <bool> last;
+    height: Theme.row-height;
+
+    RowLayout {
+        inset: Theme.space-l;
+        spacing: Theme.space-m;
+        @children
+    }
+    if !root.last : Hairline { }
+}
+
+export component RowFrame inherits ItemSurface {
+    in property <bool> last;
+    in property <bool> interactive: true;
+
+    height: Theme.row-height;
+    enabled: root.interactive;
+    dim-disabled: false;
+    disabled-cursor: MouseCursor.default;
+    selected-background: Theme.accent-soft;
+    accessible-role: AccessibleRole.list-item;
+    accessible-action-default => { if (root.interactive) { root.clicked(); } }
+
+    RowPlate {
+        height: root.height;
+        last: root.last;
+        @children
+    }
+}
+
+export component ListRow inherits RowFrame {
+    in property <string> icon;
+    in property <string> text;
+    in property <string> meta;
+
+    accessible-label: root.text;
+
+    ItemLine {
+        spacing: Theme.space-m;
+        icon: root.icon;
+        text: root.text;
+        text-color: Theme.text-primary;
+        text-size: Theme.font-body;
+        meta: root.meta;
+        @children
+    }
+}
+
+export component SettingRow inherits RowPlate {
+    in property <string> label;
+    in property <string> detail;
+
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.label;
+
+    ItemLine {
+        spacing: Theme.space-m;
+        text: root.label;
+        text-color: Theme.text-primary;
+        text-size: Theme.font-body;
+        text-weight: 500;
+        meta: root.detail;
+        @children
+    }
+}
+
+export component SettingGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: Theme.space-s;
+
+    if root.title != "" : HorizontalLayout {
+        padding-left: Theme.space-xxs;
+        Caption { text: root.title; horizontal-stretch: 1; }
+    }
+    Surface {
+        VerticalLayout {
+            @children
+        }
+    }
+    if root.note != "" : HorizontalLayout {
+        padding-left: Theme.space-xxs;
+        Hint { text: root.note; horizontal-stretch: 1; }
+    }
+}

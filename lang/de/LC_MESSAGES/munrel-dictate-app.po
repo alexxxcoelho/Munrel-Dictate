@@ -499,3 +499,435 @@ msgstr "Ihre Diktate mitnehmen"
 #: ui/tour-playbook.slint
 msgid "Exportez tout l’historique dans un fichier Markdown."
 msgstr "Exportieren Sie den gesamten Verlauf in eine Markdown-Datei."
+
+msgid "Documents, réunions, mémoire, workflows"
+msgstr "Dokumente, Besprechungen, Gedächtnis, Workflows"
+
+msgid "Documents, réunions, mémoire et workflows : c'est dans Munrel. La dictée reste ici, gratuite et locale."
+msgstr "Dokumente, Besprechungen, Gedächtnis und Workflows: Das ist Munrel. Diktat bleibt hier, kostenlos und lokal."
+
+msgid "Presets et IA"
+msgstr "Presets und KI"
+
+msgid "Restez en nettoyage local hors ligne par défaut, ou choisissez un preset de mise en forme. Seul le texte est envoyé au service choisi, jamais votre voix."
+msgstr "Bleiben Sie standardmäßig bei der lokalen Offline-Bereinigung oder wählen Sie ein Formatierungs-Preset. Es wird nur Text an den gewählten Dienst gesendet, niemals Ihre Stimme."
+
+msgid "Local"
+msgstr "Lokal"
+
+msgid "Gérer les presets et l’IA…"
+msgstr "Presets und KI verwalten…"
+
+msgid "Service : {}"
+msgstr "Dienst: {}"
+
+msgid "Preset : {} · {}"
+msgstr "Preset: {} · {}"
+
+msgid "Scribe local (hors ligne)"
+msgstr "Lokales Scribe (offline)"
+
+msgid "Modèle local (HTTP)"
+msgstr "Lokales Modell (HTTP)"
+
+msgid "Clé API · Anthropic"
+msgstr "API-Schlüssel · Anthropic"
+
+msgid "Clé API · OpenRouter"
+msgstr "API-Schlüssel · OpenRouter"
+
+msgid "Clé API personnelle"
+msgstr "Persönlicher API-Schlüssel"
+
+msgid "ChatGPT (OAuth)"
+msgstr "ChatGPT (OAuth)"
+
+msgid "Compte Munrel"
+msgstr "Munrel-Konto"
+
+msgid "Preset actif"
+msgstr "Aktives Preset"
+
+msgid "Service actif : {}"
+msgstr "Aktiver Dienst: {}"
+
+msgid "Langue de traduction"
+msgstr "Übersetzungssprache"
+
+msgid "Raccourci de changement rapide"
+msgstr "Schnellwechsel-Tastenkürzel"
+
+msgid "Ex. Ctrl+Shift+M (laisser vide pour désactiver)."
+msgstr "Z. B. Ctrl+Shift+M (leer lassen zum Deaktivieren)."
+
+msgid "Enregistrer"
+msgstr "Speichern"
+
+msgid "Éditer le texte sélectionné à la voix"
+msgstr "Ausgewählten Text per Sprache bearbeiten"
+
+msgid "Transforme la sélection selon votre consigne parlée (avec annulation)."
+msgstr "Bearbeitet die Auswahl nach Ihrer gesprochenen Anweisung (mit Rückgängig)."
+
+msgid "Annuler la dernière édition vocale"
+msgstr "Letzte Sprachbearbeitung rückgängig machen"
+
+msgid "Nouveau preset personnalisé"
+msgstr "Neues benutzerdefiniertes Preset"
+
+msgid "Titre du preset"
+msgstr "Preset-Titel"
+
+msgid "Compte-rendu"
+msgstr "Kurzprotokoll"
+
+msgid "Instruction"
+msgstr "Anweisung"
+
+msgid "Résume en 3 puces claires."
+msgstr "In 3 klaren Punkten zusammenfassen."
+
+msgid "Connexion IA"
+msgstr "KI-Verbindung"
+
+msgid "Fournisseur IA"
+msgstr "KI-Anbieter"
+
+msgid "Seul le texte est envoyé, jamais votre voix. Repli automatique sur Scribe local en cas d’erreur."
+msgstr "Nur Text wird gesendet, niemals Ihre Stimme. Automatischer Rückfall auf lokales Scribe bei Fehlern."
+
+msgid "Serveur local (OpenAI compatible)"
+msgstr "Lokaler Server (OpenAI-kompatibel)"
+
+msgid "Ollama, LM Studio ou llama-server sur cet ordinateur."
+msgstr "Ollama, LM Studio oder llama-server auf diesem Computer."
+
+msgid "Adresse locale"
+msgstr "Lokale Adresse"
+
+msgid "Format d’API"
+msgstr "API-Format"
+
+msgid "Point d’accès et modèle"
+msgstr "Endpunkt und Modell"
+
+msgid "Adresse API"
+msgstr "API-Adresse"
+
+msgid "Enregistrée dans le trousseau du système."
+msgstr "Im Systemschlüsselbund gespeichert."
+
+msgid "Aucune clé enregistrée."
+msgstr "Kein Schlüssel gespeichert."
+
+msgid "Effacer"
+msgstr "Löschen"
+
+msgid "Configuration Z.ai"
+msgstr "Z.ai-Konfiguration"
+
+msgid "Adresse Z.ai"
+msgstr "Z.ai-Adresse"
+
+msgid "Modèle Z.ai"
+msgstr "Z.ai-Modell"
+
+msgid "Clé API Z.ai"
+msgstr "Z.ai-API-Schlüssel"
+
+msgid "ChatGPT (OAuth PKCE)"
+msgstr "ChatGPT (OAuth PKCE)"
+
+msgid "Connecté (jeton conservé dans le trousseau)."
+msgstr "Verbunden (Token im Schlüsselbund gespeichert)."
+
+msgid "Connexion directe OAuth 2.0 PKCE."
+msgstr "Direkte OAuth-2.0-PKCE-Verbindung."
+
+msgid "Client ID OAuth"
+msgstr "OAuth-Client-ID"
+
+msgid "Connecter"
+msgstr "Verbinden"
+
+msgid "Déconnecter"
+msgstr "Trennen"
+
+msgid "Portefeuille ou IA incluse dans Workspace Pro."
+msgstr "Guthaben oder in Workspace Pro enthaltene KI."
+
+msgid "Modèle (optionnel)"
+msgstr "Modell (optional)"
+
+msgid "Par défaut"
+msgstr "Standard"
+
+msgid "Recharger"
+msgstr "Aufladen"
+
+msgid "Offre Munrel"
+msgstr "Munrel-Tarif"
+
+msgid "Facturation"
+msgstr "Abrechnung"
+
+msgid "Recharger le portefeuille"
+msgstr "Guthaben aufladen"
+
+msgid "Supprime définitivement votre compte Munrel sur toutes les applications Munrel."
+msgstr "Löscht Ihr Munrel-Konto dauerhaft in allen Munrel-Apps."
+
+msgid "Supprimer…"
+msgstr "Löschen…"
+
+msgid "Supprimer définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel ?"
+msgstr "Ihr gesamtes Munrel-Konto dauerhaft in allen Munrel-Apps löschen?"
+
+msgid "Supprimer votre compte supprime définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel. Cette action est irréversible."
+msgstr "Das Löschen Ihres Kontos entfernt Ihr gesamtes Munrel-Konto dauerhaft in allen Munrel-Apps. Diese Aktion kann nicht rückgängig gemacht werden."
+
+msgid "Raccourci de preset enregistré."
+msgstr "Preset-Tastenkürzel gespeichert."
+
+msgid "Texte précédent restauré dans le presse-papiers."
+msgstr "Vorheriger Text in der Zwischenablage wiederhergestellt."
+
+msgid "Serveur local enregistré."
+msgstr "Lokaler Server gespeichert."
+
+msgid "Point d’accès personnel enregistré."
+msgstr "Persönlicher Endpunkt gespeichert."
+
+msgid "Clé API enregistrée dans le trousseau."
+msgstr "API-Schlüssel im Schlüsselbund gespeichert."
+
+msgid "Clé API effacée."
+msgstr "API-Schlüssel gelöscht."
+
+msgid "Configuration Z.ai enregistrée."
+msgstr "Z.ai-Konfiguration gespeichert."
+
+msgid "Clé API Z.ai enregistrée dans le trousseau."
+msgstr "Z.ai-API-Schlüssel im Schlüsselbund gespeichert."
+
+msgid "Clé API Z.ai effacée."
+msgstr "Z.ai-API-Schlüssel gelöscht."
+
+msgid "Navigateur indisponible : {}"
+msgstr "Browser nicht verfügbar: {}"
+
+msgid "Connexion ChatGPT ouverte dans le navigateur…"
+msgstr "ChatGPT-Anmeldung im Browser geöffnet…"
+
+msgid "ChatGPT déconnecté."
+msgstr "ChatGPT getrennt."
+
+msgid "Modèle Munrel enregistré."
+msgstr "Munrel-Modell gespeichert."
+
+msgid "Workspace Pro"
+msgstr "Workspace Pro"
+
+msgid "Portefeuille Munrel"
+msgstr "Munrel-Guthaben"
+
+msgid "Le titre et l’instruction sont obligatoires."
+msgstr "Titel und Anweisung sind erforderlich."
+
+msgid "Renseignez l’identifiant client OAuth avant de vous connecter."
+msgstr "Geben Sie vor dem Verbinden die OAuth-Client-ID ein."
+
+msgid "Aucune connexion ChatGPT en attente."
+msgstr "Keine ausstehende ChatGPT-Anmeldung."
+
+msgid "{} crédits"
+msgstr "{} Credits"
+
+msgid "{0} {1} {2}"
+msgstr "{0}. {1} {2}"
+
+msgid "janvier"
+msgstr "Januar"
+
+msgid "février"
+msgstr "Februar"
+
+msgid "mars"
+msgstr "März"
+
+msgid "avril"
+msgstr "April"
+
+msgid "mai"
+msgstr "Mai"
+
+msgid "juin"
+msgstr "Juni"
+
+msgid "juillet"
+msgstr "Juli"
+
+msgid "août"
+msgstr "August"
+
+msgid "septembre"
+msgstr "September"
+
+msgid "octobre"
+msgstr "Oktober"
+
+msgid "novembre"
+msgstr "November"
+
+msgid "décembre"
+msgstr "Dezember"
+
+msgid "Traduction"
+msgstr "Übersetzung"
+
+msgid "Langue cible"
+msgstr "Zielsprache"
+
+msgid "Modèles"
+msgstr "Modelle"
+
+msgid "Modèle utilisé"
+msgstr "Verwendetes Modell"
+
+msgid "Modèle d’IA"
+msgstr "KI-Modell"
+
+msgid "Aucun modèle choisi"
+msgstr "Kein Modell gewählt"
+
+msgid "IA managée Munrel"
+msgstr "Von Munrel verwaltete KI"
+
+msgid "IA managée Munrel (par défaut)"
+msgstr "Von Munrel verwaltete KI (Standard)"
+
+msgid "IA managée · {}"
+msgstr "Verwaltete KI · {}"
+
+msgid "Aucun modèle utilisable : choisissez-en un dans Réglages › Modèles"
+msgstr "Kein nutzbares Modell: Wählen Sie eines unter Einstellungen › Modelle"
+
+msgid "Connecter OpenAI"
+msgstr "OpenAI verbinden"
+
+msgid "Connectez-vous avec ChatGPT dans votre navigateur, puis choisissez un modèle disponible avec votre abonnement."
+msgstr "Melden Sie sich im Browser mit ChatGPT an und wählen Sie dann ein Modell Ihres Abonnements."
+
+msgid "Connectez votre fournisseur IA"
+msgstr "KI-Anbieter verbinden"
+
+msgid "Saisissez votre clé et choisissez un modèle. La connexion est testée avant d’être utilisée."
+msgstr "Geben Sie Ihren Schlüssel ein und wählen Sie ein Modell. Die Verbindung wird vor der Nutzung geprüft."
+
+msgid "nettoyé par Scribe en {}"
+msgstr "von Scribe bereinigt in {}"
+
+msgid "{} en {}"
+msgstr "{} in {}"
+
+msgid "Fin de la transcription"
+msgstr "Transkription beendet"
+
+msgid "Application du preset IA"
+msgstr "KI-Preset wird angewendet"
+
+msgid "Nettoyage Scribe"
+msgstr "Scribe-Bereinigung"
+
+msgid "IA"
+msgstr "KI"
+
+msgid "Local · hors ligne"
+msgstr "Lokal · offline"
+
+msgid "Nettoyage local hors ligne, rien n’est envoyé"
+msgstr "Lokale Offline-Bereinigung, nichts wird gesendet"
+
+msgid "Réécrit la dictée en e-mail prêt à envoyer"
+msgstr "Formuliert das Diktat als versandfertige E-Mail um"
+
+msgid "Message court et naturel pour le chat"
+msgstr "Kurze, natürliche Nachricht für den Chat"
+
+msgid "Résume la dictée en points clairs"
+msgstr "Fasst das Diktat in klaren Punkten zusammen"
+
+msgid "Traduit la dictée en {}"
+msgstr "Übersetzt das Diktat ins {}"
+
+msgid "Dictate"
+msgstr "Dictate"
+
+msgid "Automate"
+msgstr "Automate"
+
+msgid "Marketplace"
+msgstr "Marketplace"
+
+msgid "Explorez les presets"
+msgstr "Presets entdecken"
+
+msgid "Parcourez et installez des presets IA prêts à l’emploi pour vos dictées."
+msgstr "Durchsuchen und installieren Sie einsatzbereite KI-Presets für Ihre Diktate."
+
+msgid "Catégories"
+msgstr "Kategorien"
+
+msgid "Bibliothèque"
+msgstr "Bibliothek"
+
+msgid "Installés"
+msgstr "Installiert"
+
+msgid "Presets"
+msgstr "Presets"
+
+msgid "Écriture & courrier"
+msgstr "Schreiben & Briefe"
+
+msgid "Email"
+msgstr "E-Mail"
+
+msgid "Facturation & finance"
+msgstr "Abrechnung & Finanzen"
+
+msgid "Code & développement"
+msgstr "Code & Entwicklung"
+
+msgid "Études & recherche"
+msgstr "Studium & Forschung"
+
+msgid "Administratif & juridique"
+msgstr "Verwaltung & Recht"
+
+msgid "Productivité"
+msgstr "Produktivität"
+
+msgid "Marketing & ventes"
+msgstr "Marketing & Vertrieb"
+
+msgid "Données & analyse"
+msgstr "Daten & Analyse"
+
+msgid "Produit & design"
+msgstr "Produkt & Design"
+
+msgid "Personnel"
+msgstr "Persönlich"
+
+msgid "Le contenu de cet élément n'a pas pu être lu ({})."
+msgstr "Dieses Element konnte nicht gelesen werden ({})."
+
+msgid "Cet élément n'a pas pu être installé. ({})"
+msgstr "Dieses Element konnte nicht installiert werden. ({})"
+
+msgid "Cet élément n'a pas pu être désinstallé. ({})"
+msgstr "Dieses Element konnte nicht deinstalliert werden. ({})"
+
+msgid "Preset"
+msgstr "Preset"

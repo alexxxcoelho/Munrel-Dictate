@@ -223,6 +223,12 @@ export component DictationNotch inherits Rectangle {
                 Icon { d: Icons.sparkle; size: 14px; color: Theme.warning; }
             }
             if root.phase == "cleaning" : BubbleText { text: @tr("Scribe"); }
+            // applying: ✦ the AI preset or workflow
+            if root.phase == "applying" : VerticalLayout {
+                alignment: LayoutAlignment.center;
+                Icon { d: Icons.sparkle; size: 14px; color: Theme.warning; }
+            }
+            if root.phase == "applying" : BubbleText { text: @tr("Preset IA"); }
             // no-voice: ⚠ Aucune voix détectée
             if root.phase == "no-voice" : VerticalLayout {
                 alignment: LayoutAlignment.center;

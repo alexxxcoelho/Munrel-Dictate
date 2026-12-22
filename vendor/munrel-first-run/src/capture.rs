@@ -49,20 +49,42 @@ pub fn version_meta(meta: &str, took_ms: Option<u64>) -> String {
     }
 }
 
-/// The record's timings after its meta facts: `transcribed(label)` for the
-/// Stop → text delay, `pasted(label)` for Stop → paste (each app translates).
+/// One processing step of a take, as the timings read it.
+pub struct StepTime<'a> {
+    /// The version id (`step-N` for a Scribe / preset step).
+    pub id: &'a str,
+    pub label: &'a str,
+    pub meta: &'a str,
+    pub ms: Option<u64>,
+}
+
+/// The record's timings after its meta facts, one per real stage:
+/// `transcribed(took)` is Stop → the decoder's text, `scribe(took)` the Scribe
+/// pass (only when it ran), `applied(name, took)` each preset or workflow
+/// step (only when one ran). The paste is not timed: nobody waits on it.
 pub fn timing_facts(
     transcription_ms: Option<u64>,
-    delivery_ms: Option<u64>,
+    steps: &[StepTime],
     transcribed: impl Fn(&str) -> String,
-    pasted: impl Fn(&str) -> String,
+    scribe: impl Fn(&str) -> String,
+    applied: impl Fn(&str, &str) -> String,
 ) -> Vec<String> {
     let mut out = Vec::new();
     if let Some(ms) = transcription_ms.filter(|ms| *ms > 0) {
         out.push(transcribed(&took_label(ms)));
     }
-    if let Some(ms) = delivery_ms.filter(|ms| *ms > 0) {
-        out.push(pasted(&took_label(ms)));
+    for step in steps
+        .iter()
+        .filter(|s| is_step(s.id) && !s.meta.starts_with("Re-transcription"))
+    {
+        let Some(ms) = step.ms.filter(|ms| *ms > 0) else {
+            continue;
+        };
+        out.push(if step.label == "Scribe" {
+            scribe(&took_label(ms))
+        } else {
+            applied(step.label, &took_label(ms))
+        });
     }
     out
 }
@@ -243,9 +265,19 @@ macro_rules! capture_record {
             .into(),
             timings: strings(&$crate::capture::timing_facts(
                 record.transcription_ms,
-                record.delivery_ms,
+                &record
+                    .versions
+                    .iter()
+                    .map(|v| $crate::capture::StepTime {
+                        id: &v.id,
+                        label: &v.label,
+                        meta: &v.meta,
+                        ms: v.duration_ms,
+                    })
+                    .collect::<Vec<_>>(),
                 |took| crate::tr!("transcrit en {}", took),
-                |took| crate::tr!("collé en {}", took),
+                |took| crate::tr!("nettoyé par Scribe en {}", took),
+                |name, took| crate::tr!("{} en {}", name, took),
             )),
             has_audio: record.audio.is_some(),
             paragraphs: record
@@ -325,6 +357,53 @@ mod tests {
         assert_eq!(version_meta("Preset", None), "Preset");
         let facts = timing_facts(Some(800), None, |t| format!("t {t}"), |t| format!("p {t}"));
         assert_eq!(facts, ["t 800 ms"]);
+    }
+
+    #[test]
+    fn timings_name_each_real_stage_and_never_the_paste() {
+        let step = |id, label, meta, ms| StepTime {
+            id,
+            label,
+            meta,
+            ms,
+        };
+        let steps = [
+            step("raw", "Original", "", None),
+            step("step-0", "Scribe", "Preset · 09:30", Some(800)),
+            step("step-1", "Traduction", "Preset · 09:30", Some(2_100)),
+            step(
+                "step-2",
+                "Re-transcription",
+                "Re-transcription · 09:31",
+                Some(900),
+            ),
+            step("current", "Actuel", "", None),
+        ];
+        let facts = timing_facts(
+            Some(1_200),
+            &steps,
+            |t| format!("T {t}"),
+            |t| format!("S {t}"),
+            |n, t| format!("{n} {t}"),
+        );
+        assert_eq!(facts.len(), 3, "{facts:?}");
+        assert!(
+            facts[0].starts_with("T ")
+                && facts[1].starts_with("S ")
+                && facts[2].starts_with("Traduction ")
+        );
+        // Nothing ran after the decode: only the transcription is reported.
+        assert_eq!(
+            timing_facts(
+                Some(1_200),
+                &steps[..1],
+                |t| t.into(),
+                |t| t.into(),
+                |_, t| t.into()
+            )
+            .len(),
+            1
+        );
     }
 
     #[test]

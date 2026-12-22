@@ -108,6 +108,13 @@ Section "Munrel Dictate (required)" SecMain
     WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
 
+    ; Register custom URL protocol (munrel-dictate://) for account return
+    ; links and OAuth PKCE callbacks.
+    WriteRegStr HKCU "Software\Classes\munrel-dictate" "" "URL:Munrel Dictate Protocol"
+    WriteRegStr HKCU "Software\Classes\munrel-dictate" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\munrel-dictate\DefaultIcon" "" "$INSTDIR\${EXE},0"
+    WriteRegStr HKCU "Software\Classes\munrel-dictate\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+
     ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
     IntFmt $0 "0x%08X" $0
     WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
@@ -153,6 +160,7 @@ Section "Uninstall"
     RMDir "$SMPROGRAMS\${APP_NAME}"
 
     DeleteRegKey HKCU "${UNINST_KEY}"
+    DeleteRegKey HKCU "Software\Classes\munrel-dictate"
     DeleteRegKey HKCU "Software\Munrel\Dictate"
     DeleteRegKey /ifempty HKCU "Software\Munrel"
 

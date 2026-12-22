@@ -1,0 +1,87 @@
+[package]
+name = "screenpipe-accessibility"
+version = "0.1.0"
+edition = "2021"
+authors = ["Munrel Contributors"]
+description = "Accessibility and UI event capture for screenpipe - keyboard, mouse, clipboard"
+license = "MIT"
+repository = "https://github.com/mediar-ai/screenpipe"
+
+[features]
+default = []
+
+[dependencies]
+screenpipe-core = { path = "../screenpipe-core" }
+# Core
+anyhow = "1.0"
+tracing = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Concurrency
+crossbeam-channel = "0.5"
+parking_lot = "0.13"
+
+# Regex for privacy patterns
+regex = "1.10"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# `default-features = false` is load-bearing: cidre's default feature is `full`,
+# which enables `am` (Apple Mobile Device) and its
+# `#[link(name = "MobileDevice", kind = "framework")]` extern blocks. That emits
+# an LC_LOAD_DYLIB against /System/Library/PrivateFrameworks/MobileDevice.framework
+# even though no symbol from it is ever called — and App Store review rejects the
+# binary for referencing a non-public API. Keep this list minimal and explicit.
+#
+# `ca` is not optional despite being unused here: cidre 0.30.1 declares
+# `app = ["ns"]`, but `ns/app/screen.rs` and `ns/app/animation_context.rs`
+# unconditionally reference `ca::DisplayLink` / `ca::MediaTimingFn`.
+# Without `ca` the crate fails to build (E0432: no `ca` in the root). It only
+# links the public QuartzCore framework, so it is App Store safe.
+cidre = { version = "0.30", default-features = false, features = [
+    "ax",
+    "cg",
+    "blocks",
+    "ns",
+    "app",
+    "ca",
+] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# Native Windows APIs - no rdev dependency
+windows-core = "0.101"
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_UI_Accessibility",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Graphics_Gdi",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# AT-SPI2 accessibility via D-Bus (pure Rust, no system deps for compilation)
+# zbus 6 removed the blocking API: the sync call sites drive the async API with `zbus::block_on`
+# (needs `default-rt`; the default `proxy`/`service`/`tracing` features are unused here).
+zbus = { version = "6", default-features = false, features = ["default-rt"] }
+# Input device events from /dev/input/event*
+evdev = "0.13"
+# fcntl for non-blocking I/O on evdev fds
+libc = "0.2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+libc = "0.2"

@@ -11,7 +11,7 @@ use crate::error::{AuthError, StoreError};
 use crate::oauth::{self, OAuthError, OAuthRequest};
 use crate::session::{self, Verification};
 use crate::tokens::TokenStore;
-use crate::types::Profile;
+use crate::types::{AccountSummary, AiTransformRequest, AiTransformResponse, Profile};
 
 /// The account of one app.
 #[derive(Clone)]
@@ -147,6 +147,27 @@ impl Account {
         let api = &self.api;
         session::with_access(api, &*self.store, |token| async move {
             api.set_marketing_consent(&token, consent).await
+        })
+        .await
+    }
+
+    /// `GET /api/account/summary`, refreshing the access token once on 401.
+    pub async fn fetch_account_summary(&self) -> Result<AccountSummary, AuthError> {
+        let api = &self.api;
+        session::with_access(api, &*self.store, |token| async move {
+            api.account_summary(&token).await
+        })
+        .await
+    }
+
+    /// `POST /api/ai/transform`, refreshing the access token once on 401.
+    pub async fn ai_transform(
+        &self,
+        request: &AiTransformRequest,
+    ) -> Result<AiTransformResponse, AuthError> {
+        let api = &self.api;
+        session::with_access(api, &*self.store, |token| async move {
+            api.ai_transform(&token, request).await
         })
         .await
     }
@@ -298,11 +319,40 @@ mod tests {
         let server = TestServer::start(vec![Reply::json(401, "{}")]).await;
         let store = Arc::new(MemoryTokenStore::new());
         store.seed(TokenPair::new("acc", "")).await;
-        let account = account(&server.url(), store.clone());
+        let acc = self::account(&server.url(), store.clone());
         assert!(matches!(
-            account.delete_account().await,
+            acc.delete_account().await,
             Err(AuthError::Unauthorized)
         ));
         assert!(store.load().await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn fetch_account_summary_refreshes_once_on_401() {
+        let server = TestServer::start(vec![
+            Reply::json(401, "{}"),
+            Reply::json(200, r#"{"access_token":"fresh"}"#),
+            Reply::json(
+                200,
+                r#"{"offer_id":"cloud_dev","ai_offer_id":"ai_pro","offer_name":"Munrel Dev + Munrel AI Pro","includes_managed_ai":true,"usage_percent":18.5,"balance_credits":2.25}"#,
+            ),
+        ])
+        .await;
+        let store = Arc::new(MemoryTokenStore::new());
+        store.seed(TokenPair::new("expired", "ref")).await;
+        let summary = account(&server.url(), store)
+            .fetch_account_summary()
+            .await
+            .unwrap();
+        assert_eq!(summary.offer_id, "cloud_dev");
+        assert_eq!(summary.ai_offer_id.as_deref(), Some("ai_pro"));
+        assert_eq!(summary.offer_name, "Munrel Dev + Munrel AI Pro");
+        assert!(summary.includes_managed_ai);
+        assert_eq!(summary.usage_percent, Some(18.5));
+        assert!((summary.balance_credits - 2.25).abs() < f64::EPSILON);
+        assert_eq!(
+            server.requests()[2].authorization.as_deref(),
+            Some("Bearer fresh")
+        );
     }
 }

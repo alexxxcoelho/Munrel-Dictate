@@ -25,12 +25,20 @@ use crate::backend::history as dictations;
 use crate::backend::{self, dictation, models, scribe, shortcuts};
 use crate::{
     AboutState, DictionaryEntry, ModelEntry, PickerLayout, PickerOption, PickerSlot, PickerText,
-    RollGlyph, SettingsData, SettingsWindow, tr,
+    PresetAsk, RollGlyph, SettingsData, SettingsWindow, tr,
 };
 
 /// The rail's section ids, in order.
 /// No « Modèles » tab: models live in Dictée, as in Munrel (« models » opens Dictée).
-pub const SECTIONS: [&str; 6] = ["general", "dictation", "text", "data", "account", "about"];
+pub const SECTIONS: [&str; 7] = [
+    "general",
+    "dictation",
+    "text",
+    "models",
+    "data",
+    "account",
+    "about",
+];
 
 /// Dictation language codes of Réglages › Dictée › Langue, in order.
 pub const LANGUAGES: [&str; 6] = ["auto", "fr", "en", "de", "es", "it"];
@@ -43,8 +51,7 @@ const COMMERCIAL_URL: &str =
     "https://github.com/alexxxcoelho/Munrel-Dictate/blob/main/COMMERCIAL.md";
 const MODELS_LICENCE_URL: &str =
     "https://github.com/alexxxcoelho/Munrel-Dictate/blob/main/LICENSE-MODELS.md";
-const PRIVACY_URL: &str =
-    "https://github.com/alexxxcoelho/Munrel-Dictate/blob/main/docs/PRIVACY.md";
+const PRIVACY_URL: &str = "https://munrel.com/privacy";
 
 thread_local! {
     /// The window (kept: closing it only hides it).
@@ -82,9 +89,8 @@ fn strings(items: Vec<String>) -> ModelRc<SharedString> {
 /// Opens the window on `section` (one of [`SECTIONS`]; anything else keeps
 /// the current one), creating it the first time.
 pub fn open(section: &str) -> Result<(), slint::PlatformError> {
-    // « models » and « privacy » were tabs: they live in Dictée and Compte now.
+    // « privacy » was a tab: it lives in Compte now.
     let section = match section {
-        "models" => "dictation",
         "privacy" => "account",
         other => other,
     };
@@ -106,6 +112,7 @@ pub fn open(section: &str) -> Result<(), slint::PlatformError> {
         });
     }
     refresh();
+    crate::models_tab::refresh();
     refresh_catalog_if_stale();
     let mut shown = Ok(());
     with_window(|window| {
@@ -167,11 +174,18 @@ pub fn refresh() {
         g.set_signed_in(session.is_some());
         g.set_email(session.map(|s| s.masked_email()).unwrap_or_default().into());
         g.set_marketing(s.marketing_consent_at.is_some());
+        g.set_is_ios(cfg!(target_os = "ios"));
+        g.set_account_recharge_allowed(backend::ai::recharge_allowed());
+        if let Some(summary) = backend::ai::cached_summary() {
+            apply_summary_to_global(&g, &summary);
+        }
         // À propos
         g.set_version(backend::APP_VERSION.into());
         g.set_update_status(update_status(&backend::updates::state()).into());
     });
     fill_about(&backend::updates::state());
+    refresh_ai_settings();
+    trigger_decision_models_refresh(false);
     refresh_model_choices();
     refresh_models();
     refresh_dictionary();
@@ -185,7 +199,7 @@ pub fn tick() {
     let mut visible_models = false;
     with_window(|window| {
         let g = window.global::<SettingsData>();
-        visible_models = window.window().is_visible() && g.get_section() == "models";
+        visible_models = window.window().is_visible() && g.get_section() == "dictation";
         if let Some(backend) = backend::get() {
             g.set_scribe_ready(backend.scribe_ready());
         }
@@ -209,6 +223,16 @@ fn install(window: &SettingsWindow) {
         app::note_window_hidden("settings");
         slint::CloseRequestResponse::HideWindow
     });
+    {
+        use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
+        window.window().on_winit_window_event(|_, event| {
+            if let WindowEvent::Focused(true) = event {
+                backend::ai::refresh_account_summary_if_stale();
+            }
+            EventResult::Propagate
+        });
+    }
+    install_ai_presets(window);
     let g = window.global::<SettingsData>();
     g.on_set_flag(|key, on| set_flag(&key, on));
     g.on_pick(|key, index| pick(&key, index));
@@ -220,8 +244,16 @@ fn install(window: &SettingsWindow) {
     g.on_hotkey_key(|text, down| hotkey_key(&text, down));
     // The shared panels (Réglages › Dictée…): SettingsStore and ModelsData.
     crate::settings_panels::install(window);
+    crate::models_tab::install(window);
     // The Rust-built texts follow the interface language.
     crate::i18n::on_change(refresh);
+}
+
+fn install_ai_presets(window: &SettingsWindow) {
+    window.global::<PresetAsk>().on_answer(|index| {
+        with_window(|w| crate::preset_ask::answer(w.global::<PresetAsk>(), index));
+        refresh_ai_settings();
+    });
 }
 
 fn set_flag(key: &str, on: bool) {
@@ -267,6 +299,27 @@ fn set_flag(key: &str, on: bool) {
             tracing::info!(enabled = on, "telemetry preference changed");
         }
         "marketing" => send_marketing_consent(on),
+        "speak_to_edit" => {
+            app::save(|s| s.speak_to_edit_enabled = on);
+            refresh_ai_settings();
+        }
+        "decision_enabled" => {
+            let route = if on {
+                munrel_providers::DecisionRoute::Managed {
+                    model: String::new(),
+                }
+            } else {
+                munrel_providers::DecisionRoute::Off
+            };
+            if munrel_providers::save_decision_route(backend::providers::host(), &route).is_ok() {
+                backend::telemetry::decision_route_changed(route.mode_name());
+            }
+            if matches!(route, munrel_providers::DecisionRoute::Managed { .. }) {
+                trigger_decision_models_refresh(false);
+            }
+            refresh_ai_settings();
+            crate::main_window::refresh_status();
+        }
         other => tracing::warn!(key = other, "settings: unknown switch"),
     }
 }
@@ -283,6 +336,70 @@ fn pick(key: &str, index: i32) {
         "language" => {
             let code = LANGUAGES.get(index).copied().unwrap_or("auto");
             app::save(|s| s.language = code.to_owned());
+        }
+        "decision_mode" => {
+            let route = if index == 1 {
+                let url =
+                    with_data_val(|g| g.get_decision_custom_url().to_string()).unwrap_or_default();
+                let model = with_data_val(|g| g.get_decision_custom_model().to_string())
+                    .unwrap_or_default();
+                if munrel_providers::valid_url(&url) && !model.trim().is_empty() {
+                    munrel_providers::DecisionRoute::Custom {
+                        base_url: url,
+                        model,
+                    }
+                } else {
+                    with_data(|g| g.set_decision_mode(1));
+                    return;
+                }
+            } else {
+                munrel_providers::DecisionRoute::Managed {
+                    model: String::new(),
+                }
+            };
+            if munrel_providers::save_decision_route(backend::providers::host(), &route).is_ok() {
+                backend::telemetry::decision_route_changed(route.mode_name());
+            }
+            if matches!(route, munrel_providers::DecisionRoute::Managed { .. }) {
+                trigger_decision_models_refresh(false);
+            }
+            refresh_ai_settings();
+            crate::main_window::refresh_status();
+        }
+        "decision_model" => {
+            let models = backend::providers::cached_decision_models();
+            if let Some(model) = models.get(index).cloned() {
+                if munrel_providers::save_decision_route(
+                    backend::providers::host(),
+                    &munrel_providers::DecisionRoute::Managed { model },
+                )
+                .is_ok()
+                {
+                    backend::telemetry::decision_route_changed("managed");
+                }
+                refresh_ai_settings();
+                crate::main_window::refresh_status();
+            }
+        }
+        "decision_option" => {
+            let managed = backend::providers::cached_decision_models();
+            let custom_url =
+                with_data_val(|g| g.get_decision_custom_url().to_string()).unwrap_or_default();
+            let custom_model =
+                with_data_val(|g| g.get_decision_custom_model().to_string()).unwrap_or_default();
+            if let Some(route) = munrel_providers::decision_route_for_index(
+                index,
+                &managed,
+                &custom_url,
+                &custom_model,
+            ) {
+                if munrel_providers::save_decision_route(backend::providers::host(), &route).is_ok()
+                {
+                    backend::telemetry::decision_route_changed(route.mode_name());
+                }
+                refresh_ai_settings();
+                crate::main_window::refresh_status();
+            }
         }
         "model" => {
             let choice = MODEL_CHOICES.with(|c| c.borrow().get(index).cloned());
@@ -310,6 +427,23 @@ fn pick(key: &str, index: i32) {
             let id = munrel_live::devices::clean_stored(&id);
             app::save(|s| s.input_device = Some(id).filter(|id| !id.is_empty()));
         }
+        "ai_preset" => {
+            let s = app::settings();
+            let presets = backend::ai::all_presets(&s);
+            if let Some(chosen) = presets.get(index) {
+                let id = chosen.id.clone();
+                let kind = chosen.kind.as_str().to_owned();
+                let source = backend::ai::active_source().as_str().to_owned();
+                app::save(move |st| st.ai_transform = id);
+                backend::telemetry::ai_preset_selected(kind, source);
+                crate::notch::refresh_preset();
+                refresh_ai_settings();
+                with_window(|w| {
+                    crate::preset_ask::ask(w.global::<PresetAsk>(), &app::settings().ai_transform);
+                });
+            }
+        }
+        "ai_model" => crate::models_tab::pick(index),
         other => tracing::warn!(key = other, "settings: unknown select"),
     }
 }
@@ -443,8 +577,34 @@ fn action(id: &str, arg: &str) {
         "open_source" => app::open_url(SOURCE_URL),
         "open_commercial" => app::open_url(COMMERCIAL_URL),
         "open_privacy" => app::open_url(PRIVACY_URL),
-        // Compte › « Gérer le compte »: the web account page, as in Munrel.
-        "manage_account" => app::open_url("https://munrel.com/dashboard"),
+        // Compte › « Gérer le compte » / Facturation / Portefeuille via `/go/*`.
+        "manage_account" => {
+            if let Some(url) = backend::ai::go_url(munrel_account_core::GoDestination::Account) {
+                app::open_url(&url);
+            }
+        }
+        "open_upgrade" => {
+            if let Some(url) = backend::ai::go_url(munrel_account_core::GoDestination::Upgrade) {
+                app::open_url(&url);
+            }
+        }
+        "open_billing" => {
+            if let Some(url) = backend::ai::go_url(munrel_account_core::GoDestination::Billing) {
+                app::open_url(&url);
+            }
+        }
+        "open_recharge" => {
+            if let Some(url) = backend::ai::go_url(munrel_account_core::GoDestination::Recharge) {
+                app::open_url(&url);
+            }
+        }
+        "refresh_account" => backend::ai::refresh_account_summary(),
+        "delete_account" => delete_account(),
+        "ai_preset_hotkey_save" => save_preset_hotkey(arg),
+        "ai_undo_edit" => undo_last_edit(),
+        "decision_save_custom" => save_decision_custom(),
+        "decision_test_custom" => test_decision_custom(),
+        "decision_refresh_models" => trigger_decision_models_refresh(true),
         "open_notices" => app::open_notices(),
         "onboarding" => crate::first_run::open_from_start(),
         "model_download" => install_model(arg.to_owned()),
@@ -1214,6 +1374,415 @@ fn sign_out() {
     });
 }
 
+fn delete_account() {
+    let Some(backend) = backend::get() else {
+        return;
+    };
+    let cloud = backend::cloud::Cloud::new(&backend.settings().gateway_url);
+    with_data(|g| {
+        g.set_account_busy(true);
+        g.set_account_message("".into());
+    });
+    backend.spawn(async move {
+        let result = cloud.delete_account().await;
+        backend::ui(move || {
+            with_data(|g| g.set_account_busy(false));
+            match result {
+                Ok(()) => {
+                    if let Some(backend) = backend::get() {
+                        backend.clear_session();
+                    }
+                    app::require_account();
+                }
+                Err(error) => with_data(|g| g.set_account_message(error.user_message().into())),
+            }
+        });
+    });
+}
+
+/// An RFC 3339 date in the interface language (`17 janvier 2027`), local time.
+fn long_date(iso: &str) -> Option<String> {
+    use chrono::Datelike;
+    let months = [
+        tr!("janvier"),
+        tr!("février"),
+        tr!("mars"),
+        tr!("avril"),
+        tr!("mai"),
+        tr!("juin"),
+        tr!("juillet"),
+        tr!("août"),
+        tr!("septembre"),
+        tr!("octobre"),
+        tr!("novembre"),
+        tr!("décembre"),
+    ];
+    let date = chrono::DateTime::parse_from_rfc3339(iso)
+        .ok()?
+        .with_timezone(&chrono::Local);
+    Some(tr!(
+        "{0} {1} {2}",
+        date.day(),
+        months[date.month0() as usize],
+        date.year()
+    ))
+}
+
+/// Update AccountSummary fields in the Settings window.
+pub fn set_account_summary(summary: &munrel_account_core::AccountSummary) {
+    let summary = summary.clone();
+    with_data(|g| apply_summary_to_global(&g, &summary));
+}
+
+fn apply_summary_to_global(g: &SettingsData<'_>, summary: &munrel_account_core::AccountSummary) {
+    let plan = if summary.offer_name.trim().is_empty() {
+        match summary.offer_id.as_str() {
+            "free" => "Munrel Free".to_owned(),
+            "core" => "Munrel Core".to_owned(),
+            "cloud_dev" => "Munrel Dev".to_owned(),
+            "cloud_power" => "Munrel Power".to_owned(),
+            "ai_starter" => "Munrel AI Starter".to_owned(),
+            "ai_pro" => "Munrel AI Pro".to_owned(),
+            "ai_max" => "Munrel AI Max".to_owned(),
+            _ if summary.includes_managed_ai => "Munrel AI".to_owned(),
+            _ => tr!("Portefeuille Munrel"),
+        }
+    } else {
+        summary.offer_name.clone()
+    };
+    g.set_account_plan_label(plan.into());
+    g.set_account_credits_label(backend::ai::balance_label(summary).into());
+    g.set_account_reset_label(
+        summary
+            .renews_at
+            .as_deref()
+            .and_then(long_date)
+            .unwrap_or_default()
+            .into(),
+    );
+    let usage = summary
+        .usage_percent
+        .filter(|v| v.is_finite())
+        .map(|v| format!("{:.0} %", v.clamp(0.0, 100.0)))
+        .unwrap_or_default();
+    g.set_account_usage_label(usage.into());
+    g.set_account_ai_included(summary.includes_managed_ai);
+    g.set_account_banner(summary.status_banner.clone().unwrap_or_default().into());
+    g.set_account_recharge_allowed(backend::ai::recharge_allowed());
+}
+
+fn set_ai_status(text: String) {
+    with_data(|g| g.set_ai_status(text.into()));
+}
+
+fn save_preset_hotkey(raw: &str) {
+    let trimmed = raw.trim();
+    match shortcuts::check_preset_hotkey(trimmed) {
+        Ok(()) => {
+            let chord = trimmed.to_owned();
+            app::save(move |s| s.ai_transform_hotkey = chord);
+            let reload = shortcuts::reload();
+            set_ai_status(
+                reload
+                    .err()
+                    .unwrap_or_else(|| tr!("Raccourci de preset enregistré.")),
+            );
+        }
+        Err(error) => set_ai_status(error),
+    }
+    refresh_ai_settings();
+}
+
+fn undo_last_edit() {
+    if let Some(entry) = backend::ai::pop_undo_entry() {
+        app::copy_to_clipboard(entry.previous_text);
+        set_ai_status(tr!("Texte précédent restauré dans le presse-papiers."));
+    }
+    refresh_ai_settings();
+}
+
+pub(crate) fn refresh_ai_settings() {
+    let s = app::settings();
+    let presets = backend::ai::all_presets(&s);
+    let preset_names: Vec<String> = presets.iter().map(|p| p.title.clone()).collect();
+    let preset_current = presets
+        .iter()
+        .position(|p| p.id == s.ai_transform)
+        .unwrap_or(0) as i32;
+    let service_label = backend::ai::active_service_label(&s);
+    let can_undo = backend::ai::last_undo_entry().is_some();
+
+    with_data(|g| {
+        g.set_ai_preset_names(strings(preset_names));
+        g.set_ai_preset_current(preset_current);
+        g.set_ai_service_label(service_label.into());
+        g.set_ai_preset_hotkey(s.ai_transform_hotkey.into());
+        g.set_speak_to_edit(s.speak_to_edit_enabled);
+        g.set_can_undo_edit(can_undo);
+        g.set_is_ios(cfg!(target_os = "ios"));
+        g.set_account_recharge_allowed(backend::ai::recharge_allowed());
+        let route = munrel_providers::load_decision_route(backend::providers::host());
+        let managed = backend::providers::cached_decision_models();
+        let details = backend::providers::cached_decision_details();
+        let free_word = crate::tr!("Gratuit");
+        let managed_labels = backend::providers::cached_decision_model_labels(&free_word);
+        let custom_url_cur =
+            if let munrel_providers::DecisionRoute::Custom { base_url, .. } = &route {
+                base_url.clone()
+            } else {
+                g.get_decision_custom_url().to_string()
+            };
+        let custom_model_cur = if let munrel_providers::DecisionRoute::Custom { model, .. } = &route
+        {
+            model.clone()
+        } else {
+            g.get_decision_custom_model().to_string()
+        };
+        let mut picker_items: Vec<crate::PickerOption> = Vec::new();
+        picker_items.push(crate::PickerOption {
+            id: "off".into(),
+            label: crate::tr!("Désactivé").into(),
+            description: crate::tr!("Ne pas utiliser de modèle de décision").into(),
+            ..Default::default()
+        });
+        let managed_group = crate::tr!("Munrel Managed AI");
+        if managed.is_empty() {
+            picker_items.push(crate::PickerOption {
+                id: "managed:default".into(),
+                label: crate::tr!("Modèle par défaut").into(),
+                description: crate::tr!("Choisi automatiquement par Munrel").into(),
+                group: managed_group.clone().into(),
+                ..Default::default()
+            });
+        } else {
+            for id in &managed {
+                let name = munrel_providers::decision_model_name(id, &details);
+                let meta = details.iter().find(|m| m.id == *id);
+                let is_free = meta
+                    .map(munrel_providers::is_decision_model_free)
+                    .unwrap_or_else(|| id.ends_with(":free"));
+                let credits = meta.and_then(munrel_providers::decision_model_credits_label);
+                let mut badges: Vec<SharedString> = Vec::new();
+                if is_free {
+                    badges.push(free_word.clone().into());
+                } else if let Some(c) = &credits {
+                    badges.push(c.as_str().into());
+                }
+                let description = if is_free {
+                    format!("{id} · {free_word}")
+                } else if let Some(c) = &credits {
+                    format!("{id} · {c}")
+                } else {
+                    id.clone()
+                };
+                picker_items.push(crate::PickerOption {
+                    id: id.as_str().into(),
+                    label: name.into(),
+                    description: description.into(),
+                    badges: ModelRc::new(VecModel::from(badges)),
+                    group: managed_group.clone().into(),
+                    ..Default::default()
+                });
+            }
+        }
+        if munrel_providers::valid_url(custom_url_cur.trim()) && !custom_model_cur.trim().is_empty()
+        {
+            picker_items.push(crate::PickerOption {
+                id: "custom".into(),
+                label: custom_model_cur.trim().into(),
+                description: custom_url_cur.trim().into(),
+                group: crate::tr!("Point d’accès personnalisé").into(),
+                ..Default::default()
+            });
+        }
+        let picker_index = munrel_providers::decision_active_index(
+            &route,
+            &managed,
+            &custom_url_cur,
+            &custom_model_cur,
+        ) as i32;
+        let summary_label = match &route {
+            munrel_providers::DecisionRoute::Off => crate::tr!("Désactivé"),
+            munrel_providers::DecisionRoute::Managed { model } => {
+                let name = if model.trim().is_empty() {
+                    crate::tr!("Modèle par défaut")
+                } else {
+                    munrel_providers::decision_model_name(model.trim(), &details)
+                };
+                format!("Munrel · {name}")
+            }
+            munrel_providers::DecisionRoute::Custom { model, .. } => {
+                format!("{} · {}", crate::tr!("Personnalisé"), model.trim())
+            }
+        };
+        g.set_decision_enabled(route.is_enabled());
+        g.set_decision_mode(
+            if matches!(route, munrel_providers::DecisionRoute::Custom { .. }) {
+                1
+            } else {
+                0
+            },
+        );
+        let cur_model = route.model().unwrap_or_default().to_owned();
+        let cur_idx = managed.iter().position(|id| id == &cur_model).unwrap_or(0) as i32;
+        g.set_decision_managed_models(strings(managed_labels));
+        g.set_decision_managed_current(cur_idx);
+        g.set_decision_picker_items(ModelRc::new(VecModel::from(picker_items)));
+        g.set_decision_picker_index(picker_index);
+        g.set_decision_picker_revision(g.get_decision_picker_revision() + 1);
+        g.set_decision_summary_label(summary_label.into());
+        if let munrel_providers::DecisionRoute::Custom { base_url, model } = &route {
+            if g.get_decision_custom_url().is_empty() {
+                g.set_decision_custom_url(base_url.as_str().into());
+            }
+            if g.get_decision_custom_model().is_empty() {
+                g.set_decision_custom_model(model.as_str().into());
+            }
+        }
+        g.set_decision_has_custom_key(munrel_providers::has_custom_decision_key(
+            backend::providers::host(),
+        ));
+    });
+}
+
+fn with_data_val<R>(f: impl FnOnce(&SettingsData<'_>) -> R) -> Option<R> {
+    WINDOW.with(|w| {
+        w.borrow()
+            .as_ref()
+            .map(|win| f(&win.global::<SettingsData>()))
+    })
+}
+
+static DECISION_LOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn trigger_decision_models_refresh(force: bool) {
+    if !force && !backend::providers::cached_decision_models().is_empty() {
+        return;
+    }
+    let Some(backend) = backend::get() else {
+        return;
+    };
+    if backend.session().is_none() {
+        return;
+    }
+    if DECISION_LOADING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    with_data(|g| g.set_decision_testing(true));
+    backend.spawn(async move {
+        let result = backend::providers::refresh_decision_models().await;
+        backend::ui(move || {
+            DECISION_LOADING.store(false, std::sync::atomic::Ordering::SeqCst);
+            with_data(|g| {
+                g.set_decision_testing(false);
+                if let Err(err) = result {
+                    g.set_decision_status(err.into());
+                } else if g.get_decision_status() == "" {
+                    g.set_decision_status(SharedString::new());
+                }
+            });
+            refresh_ai_settings();
+            crate::main_window::refresh_status();
+        });
+    });
+}
+
+fn save_decision_custom() {
+    let url = with_data_val(|g| g.get_decision_custom_url().to_string()).unwrap_or_default();
+    let model = with_data_val(|g| g.get_decision_custom_model().to_string()).unwrap_or_default();
+    let key = with_data_val(|g| g.get_decision_custom_key().to_string()).unwrap_or_default();
+    match munrel_providers::save_custom_decision(
+        backend::providers::host(),
+        &url,
+        &model,
+        (!key.trim().is_empty()).then_some(key.as_str()),
+    ) {
+        Ok(()) => {
+            backend::telemetry::decision_route_changed("custom");
+            with_data(|g| {
+                g.set_decision_custom_key(SharedString::new());
+                g.set_decision_status(crate::tr!("Point d’accès personnalisé enregistré.").into());
+            });
+            refresh_ai_settings();
+            crate::main_window::refresh_status();
+        }
+        Err(err) => {
+            let msg = match err.code {
+                "url_invalid" => {
+                    crate::tr!("URL invalide : elle doit commencer par http:// ou https://.")
+                }
+                "model_missing" => crate::tr!("Identifiant de modèle requis."),
+                _ => err.detail,
+            };
+            with_data(|g| g.set_decision_status(msg.into()));
+        }
+    }
+}
+
+fn test_decision_custom() {
+    let url = with_data_val(|g| g.get_decision_custom_url().to_string()).unwrap_or_default();
+    let model = with_data_val(|g| g.get_decision_custom_model().to_string()).unwrap_or_default();
+    let typed_key = with_data_val(|g| g.get_decision_custom_key().to_string()).unwrap_or_default();
+    let Some(backend) = backend::get() else {
+        return;
+    };
+    with_data(|g| {
+        g.set_decision_testing(true);
+        g.set_decision_status(crate::tr!("Test en cours…").into());
+    });
+    backend.spawn(async move {
+        let key = if !typed_key.trim().is_empty() {
+            typed_key
+        } else {
+            munrel_providers::load_custom_decision_key(backend::providers::host())
+                .unwrap_or_default()
+        };
+        let result = munrel_providers::test_decision_endpoint(&url, &model, &key).await;
+        backend::ui(move || {
+            let msg = match result {
+                Ok(()) => crate::tr!("Connexion réussie."),
+                Err(munrel_providers::DecisionTestError::InvalidUrl) => {
+                    crate::tr!("URL invalide : elle doit commencer par http:// ou https://.")
+                }
+                Err(munrel_providers::DecisionTestError::MissingModel) => {
+                    crate::tr!("Identifiant de modèle requis.")
+                }
+                Err(munrel_providers::DecisionTestError::Unauthorized) => {
+                    crate::tr!("Clé API refusée (401/403).")
+                }
+                Err(munrel_providers::DecisionTestError::PaymentRequired) => {
+                    crate::tr!("Crédits insuffisants sur ce point d’accès (402).")
+                }
+                Err(munrel_providers::DecisionTestError::Timeout) => {
+                    crate::tr!("Délai d’attente dépassé.")
+                }
+                Err(munrel_providers::DecisionTestError::Http { status, message }) => {
+                    if message.is_empty() {
+                        crate::tr!("Le serveur a répondu HTTP {}.", status)
+                    } else {
+                        crate::tr!("Erreur HTTP {} : {}", status, message)
+                    }
+                }
+                Err(munrel_providers::DecisionTestError::Network(detail)) => {
+                    crate::tr!("Erreur réseau : {}", detail)
+                }
+            };
+            with_data(|g| {
+                g.set_decision_testing(false);
+                g.set_decision_status(msg.into());
+            });
+        });
+    });
+}
+
+/// The rows of « Modèle d’IA » (src/models_tab.rs).
+pub fn set_model_choices(labels: Vec<String>, current: i32) {
+    with_data(|g| {
+        g.set_ai_model_names(strings(labels));
+        g.set_ai_model_current(current);
+    });
+}
+
 /// The separate marketing consent of the signed-in account, to the server.
 fn send_marketing_consent(consent: bool) {
     let Some(backend) = backend::get() else {
@@ -1423,5 +1992,10 @@ mod tests {
             .0,
             "error"
         );
+    }
+
+    #[test]
+    fn privacy_url_points_to_munrel_dot_com() {
+        assert_eq!(PRIVACY_URL, "https://munrel.com/privacy");
     }
 }

@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Shared account & billing surface for Munrel apps: three flat blocks
+// (Mon offre, Mes jauges du mois, Mon Wallet universel) plus status banners.
+// Pure presentation: the host app supplies display-ready properties and
+// handles callbacks. Never displays internal provider limits or ratios.
+import { Badge } from "../munrel/atoms/badge.slint";
+import {
+    SettingsLook, SettingsSection, SettingsRow, SettingsButton, SettingsStatus, SettingsToggleRow,
+} from "settings-kit.slint";
+import { SettingsAlertB } from "settings-kit-b.slint";
+import { CreditsGaugeC, StatusTextC, SpinnerLabelC } from "settings-kit-c.slint";
+
+export component AccountStatusBanner inherits SettingsAlertB {
+    in property <string> code;
+
+    property <bool> is-payment-failed: root.code == "payment_failed" || root.code == "past_due" || root.code == "unpaid";
+    property <bool> is-limit-reached: root.code == "limit_reached" || root.code == "quota_reached" || root.code == "exhausted";
+    property <bool> is-progressive: root.code == "progressive_week1" || root.code == "progressive_unlock" || root.code == "week1_progressive";
+    property <bool> is-dispute: root.code == "suspended_dispute" || root.code == "disputed" || root.code == "chargeback";
+
+    tone: root.is-payment-failed || root.is-dispute ? "error"
+        : root.is-limit-reached ? "warning"
+        : "info";
+
+    text: root.is-payment-failed
+            ? @tr("Paiement en attente : IA suspendue et synchronisation en lecture seule pendant la relance.")
+        : root.is-limit-reached
+            ? @tr("Limite mensuelle atteinte : attendez le renouvellement, utilisez votre Wallet Munrel ou votre propre IA.")
+        : root.is-progressive
+            ? @tr("Première semaine : 50 % de l'usage IA est actif immédiatement, le solde est débloqué automatiquement après 7 jours.")
+        : root.is-dispute
+            ? @tr("Services payants suspendus suite à un litige bancaire. Vos fonctions locales restent accessibles.")
+        : root.code;
+}
+
+export component SharedAccountOfferSection inherits SettingsSection {
+    in property <bool> signed-in: false;
+    in property <bool> is-workspace-app: true;
+    in property <bool> store-build: false;
+    in property <bool> paid: false;
+    in property <string> plan-label;
+    in property <string> renewal-label;
+    in property <string> payment-state: "ok";
+    in property <string> pending-change-label;
+    in property <bool> busy: false;
+
+    callback refresh-clicked();
+    callback manage-plan-clicked();
+    callback manage-billing-clicked();
+    callback sign-in-clicked();
+
+    title: @tr("Mon offre");
+
+    if root.signed-in : SettingsRow {
+        label: root.plan-label != "" ? root.plan-label : (root.is-workspace-app ? "Munrel Free" : @tr("Offre Munrel"));
+        description: root.pending-change-label != "" ? root.pending-change-label
+            : root.paid && root.renewal-label != "" ? @tr("Renouvellement le {}", root.renewal-label)
+            : "";
+
+        if root.paid : SettingsStatus {
+            tone: root.payment-state == "failed" ? "error"
+                : root.payment-state == "pending" ? "warning"
+                : "success";
+            text: root.payment-state == "failed" ? @tr("Paiement échoué")
+                : root.payment-state == "pending" ? @tr("Paiement en attente")
+                : @tr("Actif");
+        }
+        if !root.paid : VerticalLayout {
+            alignment: center;
+            Badge { text: @tr("Offre actuelle"); }
+        }
+        VerticalLayout {
+            alignment: center;
+            SettingsButton {
+                text: root.busy ? @tr("Lecture…") : @tr("Actualiser");
+                enabled: !root.busy;
+                clicked => { root.refresh-clicked(); }
+            }
+        }
+        if !root.store-build || root.paid : VerticalLayout {
+            alignment: center;
+            SettingsButton {
+                text: root.store-build ? @tr("Gérer l’abonnement")
+                    : root.paid ? @tr("Changer d’offre")
+                    : @tr("Voir les offres");
+                clicked => { root.manage-plan-clicked(); }
+            }
+        }
+        if !root.store-build && root.paid : VerticalLayout {
+            alignment: center;
+            SettingsButton {
+                text: @tr("Facturation");
+                clicked => { root.manage-billing-clicked(); }
+            }
+        }
+    }
+
+    if !root.signed-in : SettingsRow {
+        label: @tr("Non connecté");
+        description: @tr("Connectez-vous pour retrouver votre offre, vos jauges et votre Wallet universel.");
+        VerticalLayout {
+            alignment: center;
+            SettingsButton {
+                text: @tr("Se connecter");
+                clicked => { root.sign-in-clicked(); }
+            }
+        }
+    }
+}
+
+export component SharedAccountGaugesSection inherits SettingsSection {
+    // "personal" | "synced" | "exhausted" | "loading" | "syncing" | "unavailable"
+    in property <string> ai-gauge-kind: "personal";
+    // Used percentage of included monthly AI (0..100). Never an internal USD amount.
+    in property <float> ai-usage-percent: 0;
+    in property <string> ai-renewal-label;
+
+    in property <bool> show-storage-gauge: false;
+    in property <string> storage-usage-label;
+    in property <float> storage-usage-percent: 0;
+    in property <bool> storage-read-only: false;
+    in property <string> storage-detail-label;
+
+    in property <bool> show-overage-toggle: false;
+    in property <bool> overage-enabled: false;
+    in property <bool> overage-interactive: true;
+    in property <string> overage-price-label: "$0.02";
+    in property <string> overage-detail-label;
+
+    // Cloud Compute gauge stays hidden until Cloud sales launch.
+    in property <bool> show-cloud-gauge: false;
+    in property <float> cloud-usage-percent: 0;
+    in property <string> cloud-usage-label;
+    in property <string> cloud-renewal-label;
+
+    callback overage-toggled(bool);
+
+    title: @tr("Mes jauges du mois");
+
+    SettingsRow {
+        label: @tr("IA incluse");
+        description: (root.ai-gauge-kind == "synced" || root.ai-gauge-kind == "exhausted") && root.ai-renewal-label != ""
+                ? @tr("Réinitialisation le {}", root.ai-renewal-label)
+            : root.ai-gauge-kind == "syncing"
+                ? @tr("Synchronisation de votre usage en cours…")
+            : root.ai-gauge-kind == "unavailable"
+                ? @tr("Relevé d’usage momentanément indisponible. Réessayez dans quelques minutes.")
+            : root.ai-gauge-kind == "personal"
+                ? @tr("Utilisez vos modèles locaux, votre Wallet ou vos clés personnelles.")
+            : "";
+
+        if root.ai-gauge-kind == "synced" : VerticalLayout {
+            alignment: center;
+            CreditsGaugeC {
+                percent: Math.clamp(root.ai-usage-percent, 0, 100);
+                tone: root.ai-usage-percent >= 100 ? "error"
+                    : root.ai-usage-percent >= 85 ? "warning"
+                    : "accent";
+            }
+        }
+        if root.ai-gauge-kind == "exhausted" : VerticalLayout {
+            alignment: center;
+            CreditsGaugeC {
+                percent: 100;
+                tone: "error";
+            }
+        }
+        if root.ai-gauge-kind == "personal" : VerticalLayout {
+            alignment: center;
+            Badge { text: @tr("Non incluse"); }
+        }
+        if root.ai-gauge-kind == "loading" || root.ai-gauge-kind == "syncing" : VerticalLayout {
+            alignment: center;
+            SpinnerLabelC { text: @tr("Lecture…"); }
+        }
+        if root.ai-gauge-kind == "unavailable" : SettingsStatus {
+            tone: "warning";
+            text: @tr("Indisponible");
+        }
+    }
+
+    if root.show-storage-gauge : SettingsRow {
+        label: @tr("Stockage chiffré (Sync)");
+        description: root.storage-detail-label != ""
+            ? root.storage-detail-label
+            : (root.storage-read-only ? @tr("Quota atteint : synchronisation en lecture seule.") : "");
+
+        if root.storage-usage-label != "" : VerticalLayout {
+            alignment: center;
+            CreditsGaugeC {
+                percent: Math.clamp(root.storage-usage-percent, 0, 100);
+                tone: root.storage-read-only || root.storage-usage-percent >= 100 ? "error"
+                    : root.storage-usage-percent >= 85 ? "warning"
+                    : "accent";
+                caption: root.storage-usage-label;
+            }
+        }
+        if root.storage-usage-label == "" : StatusTextC {
+            text: @tr("Non configuré");
+        }
+    }
+
+    if root.show-storage-gauge && root.show-overage-toggle : SettingsToggleRow {
+        label: @tr("Stockage supplémentaire ({}/Go/mois)", root.overage-price-label);
+        description: root.overage-detail-label;
+        checked: root.overage-enabled;
+        enabled: root.overage-interactive;
+        toggled(next) => { root.overage-toggled(next); }
+    }
+
+    if root.show-cloud-gauge : SettingsRow {
+        label: @tr("Calcul cloud");
+        description: root.cloud-renewal-label != "" ? @tr("Réinitialisation le {}", root.cloud-renewal-label) : "";
+        VerticalLayout {
+            alignment: center;
+            CreditsGaugeC {
+                percent: Math.clamp(root.cloud-usage-percent, 0, 100);
+                tone: root.cloud-usage-percent >= 100 ? "error"
+                    : root.cloud-usage-percent >= 85 ? "warning"
+                    : "accent";
+                caption: root.cloud-usage-label;
+            }
+        }
+    }
+
+    @children
+}
+
+export component SharedAccountWalletSection inherits SettingsSection {
+    in property <string> balance-credits-label;
+    in property <bool> is-ios: false;
+    in property <bool> store-build: false;
+    in property <bool> recharge-allowed: true;
+    in property <bool> loading: false;
+
+    callback recharge-clicked();
+
+    title: @tr("Mon Wallet universel");
+
+    SettingsRow {
+        label: @tr("Solde disponible");
+
+        if root.loading : VerticalLayout {
+            alignment: center;
+            SpinnerLabelC { text: @tr("Lecture…"); }
+        }
+        if !root.loading : StatusTextC {
+            text: root.balance-credits-label != "" ? root.balance-credits-label : @tr("0 crédit");
+        }
+        // Strictly hide external recharge / purchase controls on iOS and store builds.
+        if !root.is-ios && !root.store-build && root.recharge-allowed : VerticalLayout {
+            alignment: center;
+            SettingsButton {
+                text: @tr("Recharger");
+                clicked => { root.recharge-clicked(); }
+            }
+        }
+    }
+
+    @children
+}
+
+export component SharedAccountSurface inherits VerticalLayout {
+    in property <bool> is-workspace-app: true;
+    in property <bool> is-ios: false;
+    in property <bool> store-build: false;
+    in property <bool> signed-in: false;
+    in property <bool> paid: false;
+    in property <bool> busy: false;
+    in property <bool> wallet-loading: false;
+    in property <bool> recharge-allowed: true;
+
+    in property <string> status-banner;
+    in property <string> plan-label;
+    in property <string> renewal-label;
+    // When the monthly AI gauge starts over (defaults to the renewal date).
+    in property <string> ai-reset-label: root.renewal-label;
+    in property <string> payment-state: "ok";
+    in property <string> pending-change-label;
+
+    in property <string> ai-gauge-kind: "personal";
+    in property <float> ai-usage-percent: 0;
+
+    in property <bool> show-storage-gauge: false;
+    in property <string> storage-usage-label;
+    in property <float> storage-usage-percent: 0;
+    in property <bool> storage-read-only: false;
+    in property <string> storage-detail-label;
+
+    in property <bool> show-overage-toggle: false;
+    in property <bool> overage-enabled: false;
+    in property <bool> overage-interactive: true;
+    in property <string> overage-price-label: "$0.02";
+    in property <string> overage-detail-label;
+
+    // Hidden by default until Cloud sales launch.
+    in property <bool> show-cloud-gauge: false;
+    in property <float> cloud-usage-percent: 0;
+    in property <string> cloud-usage-label;
+
+    in property <string> balance-credits-label;
+
+    callback refresh-clicked();
+    callback manage-plan-clicked();
+    callback manage-billing-clicked();
+    callback recharge-clicked();
+    callback sign-in-clicked();
+    callback overage-toggled(bool);
+
+    spacing: SettingsLook.section-gap;
+
+    if root.signed-in && root.status-banner != "" && root.status-banner != "none" : AccountStatusBanner {
+        code: root.status-banner;
+    }
+
+    SharedAccountOfferSection {
+        signed-in: root.signed-in;
+        is-workspace-app: root.is-workspace-app;
+        store-build: root.store-build;
+        paid: root.paid;
+        plan-label: root.plan-label;
+        renewal-label: root.renewal-label;
+        payment-state: root.payment-state;
+        pending-change-label: root.pending-change-label;
+        busy: root.busy;
+        refresh-clicked => { root.refresh-clicked(); }
+        manage-plan-clicked => { root.manage-plan-clicked(); }
+        manage-billing-clicked => { root.manage-billing-clicked(); }
+        sign-in-clicked => { root.sign-in-clicked(); }
+    }
+
+    if root.signed-in : SharedAccountGaugesSection {
+        ai-gauge-kind: root.ai-gauge-kind;
+        ai-usage-percent: root.ai-usage-percent;
+        ai-renewal-label: root.ai-reset-label;
+        show-storage-gauge: root.show-storage-gauge;
+        storage-usage-label: root.storage-usage-label;
+        storage-usage-percent: root.storage-usage-percent;
+        storage-read-only: root.storage-read-only;
+        storage-detail-label: root.storage-detail-label;
+        show-overage-toggle: root.show-overage-toggle;
+        overage-enabled: root.overage-enabled;
+        overage-interactive: root.overage-interactive;
+        overage-price-label: root.overage-price-label;
+        overage-detail-label: root.overage-detail-label;
+        show-cloud-gauge: root.show-cloud-gauge;
+        cloud-usage-percent: root.cloud-usage-percent;
+        cloud-usage-label: root.cloud-usage-label;
+        overage-toggled(next) => { root.overage-toggled(next); }
+    }
+
+    if root.signed-in : SharedAccountWalletSection {
+        balance-credits-label: root.balance-credits-label;
+        is-ios: root.is-ios;
+        store-build: root.store-build;
+        recharge-allowed: root.recharge-allowed;
+        loading: root.wallet-loading;
+        recharge-clicked => { root.recharge-clicked(); }
+    }
+}

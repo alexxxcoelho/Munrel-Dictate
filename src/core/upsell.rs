@@ -110,11 +110,9 @@ impl CardRule {
     }
 }
 
-/// Where both surfaces go. The link carries UTM tags for the website's own
-/// analytics; no client-side tracking happens here, and nothing derived from
-/// the user is added.
-pub const UPSELL_URL: &str =
-    "https://munrel.com/?utm_source=munrel_dictate&utm_medium=app&utm_campaign=upsell";
+/// Where both surfaces go: the whitelisted `/go/upgrade?app=dictate` route on
+/// Munrel's web origin. No parameter derived from the user is ever added.
+pub const UPSELL_URL: &str = "https://munrel.com/go/upgrade?app=dictate";
 
 /// Every word the two surfaces show, in French: these are the message ids of
 /// the translation catalogs (`lang/*/LC_MESSAGES/munrel-dictate-app.po`); the
@@ -134,10 +132,10 @@ pub struct UpsellCopy {
 }
 
 pub const COPY: UpsellCopy = UpsellCopy {
-    popover_features: "Workflows, assistant, mémoire",
+    popover_features: "Documents, réunions, mémoire, workflows",
     popover_link: "Passer à Munrel",
     card_title: "Passer à Munrel",
-    card_body: "Traduction, résumés, instructions libres, workflows, mémoire et assistant : c'est dans Munrel. La dictée reste ici, gratuite et locale.",
+    card_body: "Documents, réunions, mémoire et workflows : c'est dans Munrel. La dictée reste ici, gratuite et locale.",
     card_action: "Découvrir",
     card_close: "Ne plus afficher",
 };
@@ -239,28 +237,23 @@ mod tests {
             assert!(!text.contains('!'), "no exclamation mark: {text}");
         }
         // The reference wording.
-        assert_eq!(COPY.popover_features, "Workflows, assistant, mémoire");
+        assert_eq!(
+            COPY.popover_features,
+            "Documents, réunions, mémoire, workflows"
+        );
         assert_eq!(COPY.popover_link, "Passer à Munrel");
         assert_eq!(COPY.card_title, "Passer à Munrel");
         assert_eq!(COPY.card_action, "Découvrir");
-        for feature in [
-            "Traduction",
-            "résumés",
-            "instructions libres",
-            "workflows",
-            "mémoire",
-            "assistant",
-        ] {
-            assert!(COPY.card_body.contains(feature), "{feature}");
-        }
+        assert_eq!(
+            COPY.card_body,
+            "Documents, réunions, mémoire et workflows : c'est dans Munrel. La dictée reste ici, gratuite et locale."
+        );
     }
 
     #[test]
-    fn the_link_carries_the_utm_tags_and_nothing_else() {
-        assert!(UPSELL_URL.contains("utm_source=munrel_dictate"));
-        assert!(UPSELL_URL.contains("utm_medium=app"));
-        assert!(UPSELL_URL.contains("utm_campaign=upsell"));
-        assert_eq!(UPSELL_URL.matches('&').count(), 2);
+    fn the_link_uses_the_whitelisted_go_upgrade_destination() {
+        assert_eq!(UPSELL_URL, "https://munrel.com/go/upgrade?app=dictate");
+        assert!(UPSELL_URL.contains("/go/upgrade?app=dictate"));
     }
 
     #[test]

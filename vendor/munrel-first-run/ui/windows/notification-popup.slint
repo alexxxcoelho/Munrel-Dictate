@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Floating Always-on-Top notification popup window: frameless, transparent,
+// kept out of the taskbar, positioned top-centre just under the notch.
+// Shows dictation preset suggestions with Oui / Non actions as well as
+// floating system-style notifications on every platform.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Floating } from "../munrel/atoms/surface.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { ToneIcon } from "../munrel/atoms/tone.slint";
+import { IconButton } from "../munrel/atoms/icon-button.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { Body, Small, Caption } from "../munrel/atoms/text.slint";
+import { Spinner } from "../munrel/atoms/spinner.slint";
+
+export component NotificationPopupWindow inherits Window {
+    title: @tr("Notification — Munrel");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+
+    // "suggestion" | "needs_you" | "problem" | "info"
+    in-out property <string> level: "info";
+    in-out property <string> eyebrow;
+    in-out property <string> heading;
+    in-out property <string> body;
+    in-out property <string> primary-label;
+    in-out property <string> secondary-label;
+    // A run is in flight: a spinner takes the icon's place.
+    in-out property <bool> busy;
+    // The values a preset asks for, a few per row (empty = no question).
+    in-out property <[[string]]> choice-rows;
+
+    out property <length> card-w: 380px;
+    out property <length> margin: 16px;
+    out property <length> card-h: content.preferred-height;
+
+    callback primary-clicked();
+    callback secondary-clicked();
+    callback dismissed();
+    callback choice-picked(string);
+
+    width: root.card-w + 2 * root.margin;
+    height: max(96px, root.card-h + 2 * root.margin);
+
+    card := Floating {
+        x: root.margin;
+        y: root.margin;
+        width: root.card-w;
+        height: root.card-h;
+
+        content := VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 2px;
+                    if root.busy : Spinner { }
+                    if !root.busy && root.level == "suggestion" : Icon {
+                        d: Icons.sparkles;
+                        color: Theme.accent;
+                        size: 16px;
+                    }
+                    if !root.busy && root.level != "suggestion" : ToneIcon {
+                        tone: root.level == "problem" ? "error"
+                            : root.level == "needs_you" ? "warning" : "info";
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    if root.eyebrow != "" : Caption {
+                        text: root.eyebrow;
+                        color: Theme.text-tertiary;
+                        overflow: elide;
+                    }
+                    Body {
+                        text: root.heading;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    if root.body != "" : Small {
+                        text: root.body;
+                        color: Theme.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    IconButton {
+                        icon: Icons.close;
+                        size: 24px;
+                        icon-size: 12px;
+                        label: @tr("Fermer");
+                        clicked => { root.dismissed(); }
+                    }
+                }
+            }
+
+            for choices in root.choice-rows : HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-xs;
+                for choice in choices : SmallButton {
+                    kind: "soft";
+                    text: choice;
+                    clicked => { root.choice-picked(choice); }
+                }
+            }
+
+            if root.primary-label != "" || root.secondary-label != "" : HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-xs;
+                if root.secondary-label != "" : SmallButton {
+                    kind: "soft";
+                    text: root.secondary-label;
+                    clicked => { root.secondary-clicked(); }
+                }
+                if root.primary-label != "" : SmallButton {
+                    kind: "primary";
+                    text: root.primary-label;
+                    clicked => { root.primary-clicked(); }
+                }
+            }
+        }
+    }
+}

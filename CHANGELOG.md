@@ -2,13 +2,28 @@
 
 All notable changes to Munrel Dictate are documented in this file.
 
-## 0.3.4 — 2026-12-14
+## 0.4.0 — 2026-12-22
+
+### New
+
+- Browse and add ready-made presets from the new preset Marketplace.
+- Get preset suggestions based on the app or website you're using. When several presets fit, you can choose between them, and suggestions also cover imported and re-transcribed recordings.
+- Fill in a preset's variables in a quick input popup when you run it.
+- Use Speak to Edit to change text with your voice.
+- Set up AI providers and custom models in the redesigned AI models settings.
+- Choose the model that powers smart suggestions in Settings, and switch AI models from the status bar.
+- Pick a preset directly from the tray menu.
 
 ### Improved
-- Picker tabs now use the same highlight and smooth motion as list rows, so switching between options looks and feels consistent.
-- Refined picker controls and buttons, with clearer icons and tighter layout.
-- Polished popovers, progress indicators and side navigation for a cleaner look.
-- Improved how keyboard shortcuts are handled.
+
+- Presets now appear in both the Apply and Re-transcribe menus, each listed only once, and the view switches to the new version when it's ready.
+- Model pickers show clear model names and load the available models automatically.
+- The account section in Settings has a clearer summary.
+
+### Fixed
+
+- Account and privacy buttons now open the right web page directly.
+- The main window frame is no longer cut short on macOS.
 
 ## 0.3.3 — 2026-12-13
 

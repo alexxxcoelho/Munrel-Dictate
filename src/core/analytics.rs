@@ -23,6 +23,22 @@ pub const EVENT_UPDATE_INSTALLED: &str = "dictate_update_installed";
 pub const EVENT_TIP_VIEWED: &str = "dictate_tip_viewed";
 /// A batch of feature tips was skipped (how many).
 pub const EVENT_TIPS_SKIPPED: &str = "dictate_tips_skipped";
+/// The models ticked in the onboarding started downloading (how many of each).
+pub const EVENT_ONBOARDING_DOWNLOAD_STARTED: &str = "dictate_onboarding_download_started";
+/// A formatting/AI preset was selected (kind and source only, never text).
+pub const EVENT_AI_PRESET_SELECTED: &str = "dictate_ai_preset_selected";
+/// A preset was saved or deleted in the editor (never its content).
+pub const EVENT_AI_PRESET_CHANGED: &str = "dictate_ai_preset_changed";
+/// An AI transformation completed or fell back locally (metadata only, never text).
+pub const EVENT_AI_TRANSFORM_COMPLETED: &str = "dictate_ai_transform_completed";
+/// Decision model route was changed from the status bar or settings.
+pub const EVENT_DECISION_ROUTE_CHANGED: &str = "decision_route_changed";
+/// A preset suggestion was displayed after dictation.
+pub const EVENT_PRESET_SUGGESTION_SHOWN: &str = "dictate_preset_suggestion_shown";
+/// A preset suggestion was accepted.
+pub const EVENT_PRESET_SUGGESTION_ACCEPTED: &str = "dictate_preset_suggestion_accepted";
+/// A preset suggestion was dismissed.
+pub const EVENT_PRESET_SUGGESTION_DISMISSED: &str = "dictate_preset_suggestion_dismissed";
 
 /// Every event this app can send. Adding one is adding a variant here, with
 /// its properties: nothing else can reach the wire.
@@ -44,6 +60,43 @@ pub enum Event {
     TipsSkipped {
         steps: usize,
     },
+    /// The onboarding's summary button.
+    OnboardingDownloadStarted {
+        speech_models: usize,
+        cleanup_languages: usize,
+    },
+    /// Active preset switched.
+    AiPresetSelected {
+        preset_kind: String,
+        source: String,
+    },
+    /// A preset saved or deleted.
+    AiPresetChanged {
+        change: String,
+    },
+    /// Optional AI transform finished (or fell back to local Scribe text).
+    AiTransformCompleted {
+        preset_kind: String,
+        source: String,
+        used_fallback: bool,
+        speak_to_edit: bool,
+    },
+    /// Decision model route changed (`off` | `managed` | `custom`).
+    DecisionRouteChanged {
+        mode: String,
+    },
+    /// A preset suggestion card was shown.
+    PresetSuggestionShown {
+        preset_kind: String,
+    },
+    /// A preset suggestion card was accepted.
+    PresetSuggestionAccepted {
+        preset_kind: String,
+    },
+    /// A preset suggestion card was dismissed.
+    PresetSuggestionDismissed {
+        preset_kind: String,
+    },
 }
 
 impl Event {
@@ -55,6 +108,14 @@ impl Event {
             Self::UpdateInstalled { .. } => EVENT_UPDATE_INSTALLED,
             Self::TipViewed { .. } => EVENT_TIP_VIEWED,
             Self::TipsSkipped { .. } => EVENT_TIPS_SKIPPED,
+            Self::OnboardingDownloadStarted { .. } => EVENT_ONBOARDING_DOWNLOAD_STARTED,
+            Self::AiPresetSelected { .. } => EVENT_AI_PRESET_SELECTED,
+            Self::AiPresetChanged { .. } => EVENT_AI_PRESET_CHANGED,
+            Self::AiTransformCompleted { .. } => EVENT_AI_TRANSFORM_COMPLETED,
+            Self::DecisionRouteChanged { .. } => EVENT_DECISION_ROUTE_CHANGED,
+            Self::PresetSuggestionShown { .. } => EVENT_PRESET_SUGGESTION_SHOWN,
+            Self::PresetSuggestionAccepted { .. } => EVENT_PRESET_SUGGESTION_ACCEPTED,
+            Self::PresetSuggestionDismissed { .. } => EVENT_PRESET_SUGGESTION_DISMISSED,
         }
     }
 }
@@ -151,6 +212,36 @@ pub fn build_event(
         Event::UpdateInstalled { from_version } => json!({ "from_version": from_version }),
         Event::TipViewed { step } => json!({ "step": step }),
         Event::TipsSkipped { steps } => json!({ "steps": steps }),
+        Event::OnboardingDownloadStarted {
+            speech_models,
+            cleanup_languages,
+        } => {
+            json!({ "speech_models": speech_models, "cleanup_languages": cleanup_languages })
+        }
+        Event::AiPresetSelected {
+            preset_kind,
+            source,
+        } => {
+            json!({ "preset_kind": preset_kind, "source": source })
+        }
+        Event::AiPresetChanged { change } => json!({ "change": change }),
+        Event::AiTransformCompleted {
+            preset_kind,
+            source,
+            used_fallback,
+            speak_to_edit,
+        } => {
+            json!({
+                "preset_kind": preset_kind,
+                "source": source,
+                "used_fallback": used_fallback,
+                "speak_to_edit": speak_to_edit,
+            })
+        }
+        Event::DecisionRouteChanged { mode } => json!({ "mode": mode }),
+        Event::PresetSuggestionShown { preset_kind } => json!({ "preset_kind": preset_kind }),
+        Event::PresetSuggestionAccepted { preset_kind } => json!({ "preset_kind": preset_kind }),
+        Event::PresetSuggestionDismissed { preset_kind } => json!({ "preset_kind": preset_kind }),
     };
     if let (Some(base), Some(extra)) = (properties.as_object_mut(), extra.as_object()) {
         base.extend(extra.clone());
@@ -324,5 +415,34 @@ mod tests {
                     || name.ends_with("_installed")
             );
         }
+        for name in [EVENT_AI_PRESET_SELECTED, EVENT_AI_TRANSFORM_COMPLETED] {
+            assert!(
+                name.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn ai_events_never_carry_content_fields() {
+        let payload = build_event(
+            "install-1",
+            &Event::AiTransformCompleted {
+                preset_kind: "email".into(),
+                source: "personal_api".into(),
+                used_fallback: false,
+                speak_to_edit: true,
+            },
+            "0.3.3",
+            "macos",
+            "2026-12-21T10:00:00Z",
+        );
+        let text = payload.to_string();
+        for forbidden in ["transcript", "audio", "prompt", "clipboard", "email_body"] {
+            assert!(!text.contains(forbidden), "{forbidden} in payload");
+        }
+        assert_eq!(payload["properties"]["preset_kind"], "email");
+        assert_eq!(payload["properties"]["used_fallback"], false);
+        assert_eq!(payload["properties"]["speak_to_edit"], true);
     }
 }

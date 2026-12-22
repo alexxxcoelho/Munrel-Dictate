@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// PromptTokens: the « Insérer » row under a prompt field: one soft button per
+// placeholder (`labels` / `tokens`, parallel); a click reports the token, the host
+// puts it at the caret. Trailing children (the prompt's own variables) follow.
+import { Theme } from "../tokens/theme.slint";
+import { Small } from "../atoms/text.slint";
+import { SmallButton } from "../atoms/small-button.slint";
+
+export component PromptTokens inherits HorizontalLayout {
+    in property <string> title: @tr("Insérer");
+    in property <[string]> labels;
+    in property <[string]> tokens;
+    callback insert(string /* token */);
+
+    alignment: start;
+    spacing: Theme.space-xs;
+
+    VerticalLayout {
+        alignment: center;
+        padding-right: Theme.space-xs;
+        Small { text: root.title; color: Theme.text-tertiary; }
+    }
+    for label[i] in root.labels : SmallButton {
+        kind: "soft";
+        text: label;
+        clicked => { root.insert(root.tokens[i]); }
+    }
+    @children
+}

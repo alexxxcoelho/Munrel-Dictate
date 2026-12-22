@@ -499,3 +499,435 @@ msgstr "Llévese sus dictados"
 #: ui/tour-playbook.slint
 msgid "Exportez tout l’historique dans un fichier Markdown."
 msgstr "Exporte todo el historial a un archivo Markdown."
+
+msgid "Documents, réunions, mémoire, workflows"
+msgstr "Documentos, reuniones, memoria, flujos de trabajo"
+
+msgid "Documents, réunions, mémoire et workflows : c'est dans Munrel. La dictée reste ici, gratuite et locale."
+msgstr "Documentos, reuniones, memoria y flujos de trabajo: eso está en Munrel. El dictado se queda aquí, gratis y local."
+
+msgid "Presets et IA"
+msgstr "Presets e IA"
+
+msgid "Restez en nettoyage local hors ligne par défaut, ou choisissez un preset de mise en forme. Seul le texte est envoyé au service choisi, jamais votre voix."
+msgstr "Manténgase en limpieza local sin conexión por defecto, o elija un preset de formato. Solo se envía el texto al servicio elegido, nunca su voz."
+
+msgid "Local"
+msgstr "Local"
+
+msgid "Gérer les presets et l’IA…"
+msgstr "Gestionar presets e IA…"
+
+msgid "Service : {}"
+msgstr "Servicio: {}"
+
+msgid "Preset : {} · {}"
+msgstr "Preset: {} · {}"
+
+msgid "Scribe local (hors ligne)"
+msgstr "Scribe local (sin conexión)"
+
+msgid "Modèle local (HTTP)"
+msgstr "Modelo local (HTTP)"
+
+msgid "Clé API · Anthropic"
+msgstr "Clave API · Anthropic"
+
+msgid "Clé API · OpenRouter"
+msgstr "Clave API · OpenRouter"
+
+msgid "Clé API personnelle"
+msgstr "Clave API personal"
+
+msgid "ChatGPT (OAuth)"
+msgstr "ChatGPT (OAuth)"
+
+msgid "Compte Munrel"
+msgstr "Cuenta Munrel"
+
+msgid "Preset actif"
+msgstr "Preset activo"
+
+msgid "Service actif : {}"
+msgstr "Servicio activo: {}"
+
+msgid "Langue de traduction"
+msgstr "Idioma de traducción"
+
+msgid "Raccourci de changement rapide"
+msgstr "Atajo de cambio rápido"
+
+msgid "Ex. Ctrl+Shift+M (laisser vide pour désactiver)."
+msgstr "Ej. Ctrl+Shift+M (dejar vacío para desactivar)."
+
+msgid "Enregistrer"
+msgstr "Guardar"
+
+msgid "Éditer le texte sélectionné à la voix"
+msgstr "Editar el texto seleccionado con la voz"
+
+msgid "Transforme la sélection selon votre consigne parlée (avec annulation)."
+msgstr "Transforma la selección según su instrucción hablada (con deshacer)."
+
+msgid "Annuler la dernière édition vocale"
+msgstr "Deshacer la última edición por voz"
+
+msgid "Nouveau preset personnalisé"
+msgstr "Nuevo preset personalizado"
+
+msgid "Titre du preset"
+msgstr "Título del preset"
+
+msgid "Compte-rendu"
+msgstr "Resumen"
+
+msgid "Instruction"
+msgstr "Instrucción"
+
+msgid "Résume en 3 puces claires."
+msgstr "Resume en 3 puntos claros."
+
+msgid "Connexion IA"
+msgstr "Conexión de IA"
+
+msgid "Fournisseur IA"
+msgstr "Proveedor de IA"
+
+msgid "Seul le texte est envoyé, jamais votre voix. Repli automatique sur Scribe local en cas d’erreur."
+msgstr "Solo se envía el texto, nunca su voz. Respaldo automático en Scribe local en caso de error."
+
+msgid "Serveur local (OpenAI compatible)"
+msgstr "Servidor local (compatible con OpenAI)"
+
+msgid "Ollama, LM Studio ou llama-server sur cet ordinateur."
+msgstr "Ollama, LM Studio o llama-server en este equipo."
+
+msgid "Adresse locale"
+msgstr "Dirección local"
+
+msgid "Format d’API"
+msgstr "Formato de API"
+
+msgid "Point d’accès et modèle"
+msgstr "Punto de acceso y modelo"
+
+msgid "Adresse API"
+msgstr "Dirección API"
+
+msgid "Enregistrée dans le trousseau du système."
+msgstr "Guardada en el llavero del sistema."
+
+msgid "Aucune clé enregistrée."
+msgstr "Ninguna clave guardada."
+
+msgid "Effacer"
+msgstr "Borrar"
+
+msgid "Configuration Z.ai"
+msgstr "Configuración de Z.ai"
+
+msgid "Adresse Z.ai"
+msgstr "Dirección Z.ai"
+
+msgid "Modèle Z.ai"
+msgstr "Modelo Z.ai"
+
+msgid "Clé API Z.ai"
+msgstr "Clave API Z.ai"
+
+msgid "ChatGPT (OAuth PKCE)"
+msgstr "ChatGPT (OAuth PKCE)"
+
+msgid "Connecté (jeton conservé dans le trousseau)."
+msgstr "Conectado (token guardado en el llavero)."
+
+msgid "Connexion directe OAuth 2.0 PKCE."
+msgstr "Conexión directa OAuth 2.0 PKCE."
+
+msgid "Client ID OAuth"
+msgstr "Client ID de OAuth"
+
+msgid "Connecter"
+msgstr "Conectar"
+
+msgid "Déconnecter"
+msgstr "Desconectar"
+
+msgid "Portefeuille ou IA incluse dans Workspace Pro."
+msgstr "Saldo o IA incluida en Workspace Pro."
+
+msgid "Modèle (optionnel)"
+msgstr "Modelo (opcional)"
+
+msgid "Par défaut"
+msgstr "Predeterminado"
+
+msgid "Recharger"
+msgstr "Recargar"
+
+msgid "Offre Munrel"
+msgstr "Plan Munrel"
+
+msgid "Facturation"
+msgstr "Facturación"
+
+msgid "Recharger le portefeuille"
+msgstr "Recargar saldo"
+
+msgid "Supprime définitivement votre compte Munrel sur toutes les applications Munrel."
+msgstr "Elimina permanentemente su cuenta Munrel en todas las aplicaciones Munrel."
+
+msgid "Supprimer…"
+msgstr "Eliminar…"
+
+msgid "Supprimer définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel ?"
+msgstr "¿Eliminar permanentemente toda su cuenta Munrel en todas las aplicaciones Munrel?"
+
+msgid "Supprimer votre compte supprime définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel. Cette action est irréversible."
+msgstr "Eliminar su cuenta borra permanentemente toda su cuenta Munrel en todas las aplicaciones Munrel. Esta acción es irreversible."
+
+msgid "Raccourci de preset enregistré."
+msgstr "Atajo de preset guardado."
+
+msgid "Texte précédent restauré dans le presse-papiers."
+msgstr "Texto anterior restaurado en el portapapeles."
+
+msgid "Serveur local enregistré."
+msgstr "Servidor local guardado."
+
+msgid "Point d’accès personnel enregistré."
+msgstr "Punto de acceso personal guardado."
+
+msgid "Clé API enregistrée dans le trousseau."
+msgstr "Clave API guardada en el llavero."
+
+msgid "Clé API effacée."
+msgstr "Clave API borrada."
+
+msgid "Configuration Z.ai enregistrée."
+msgstr "Configuración de Z.ai guardada."
+
+msgid "Clé API Z.ai enregistrée dans le trousseau."
+msgstr "Clave API de Z.ai guardada en el llavero."
+
+msgid "Clé API Z.ai effacée."
+msgstr "Clave API de Z.ai borrada."
+
+msgid "Navigateur indisponible : {}"
+msgstr "Navegador no disponible: {}"
+
+msgid "Connexion ChatGPT ouverte dans le navigateur…"
+msgstr "Inicio de sesión de ChatGPT abierto en el navegador…"
+
+msgid "ChatGPT déconnecté."
+msgstr "ChatGPT desconectado."
+
+msgid "Modèle Munrel enregistré."
+msgstr "Modelo de Munrel guardado."
+
+msgid "Workspace Pro"
+msgstr "Workspace Pro"
+
+msgid "Portefeuille Munrel"
+msgstr "Saldo Munrel"
+
+msgid "Le titre et l’instruction sont obligatoires."
+msgstr "El título y la instrucción son obligatorios."
+
+msgid "Renseignez l’identifiant client OAuth avant de vous connecter."
+msgstr "Introduzca el Client ID de OAuth antes de conectar."
+
+msgid "Aucune connexion ChatGPT en attente."
+msgstr "No hay ninguna conexión de ChatGPT pendiente."
+
+msgid "{} crédits"
+msgstr "{} créditos"
+
+msgid "{0} {1} {2}"
+msgstr "{0} de {1} de {2}"
+
+msgid "janvier"
+msgstr "enero"
+
+msgid "février"
+msgstr "febrero"
+
+msgid "mars"
+msgstr "marzo"
+
+msgid "avril"
+msgstr "abril"
+
+msgid "mai"
+msgstr "mayo"
+
+msgid "juin"
+msgstr "junio"
+
+msgid "juillet"
+msgstr "julio"
+
+msgid "août"
+msgstr "agosto"
+
+msgid "septembre"
+msgstr "septiembre"
+
+msgid "octobre"
+msgstr "octubre"
+
+msgid "novembre"
+msgstr "noviembre"
+
+msgid "décembre"
+msgstr "diciembre"
+
+msgid "Traduction"
+msgstr "Traducción"
+
+msgid "Langue cible"
+msgstr "Idioma de destino"
+
+msgid "Modèles"
+msgstr "Modelos"
+
+msgid "Modèle utilisé"
+msgstr "Modelo en uso"
+
+msgid "Modèle d’IA"
+msgstr "Modelo de IA"
+
+msgid "Aucun modèle choisi"
+msgstr "Ningún modelo elegido"
+
+msgid "IA managée Munrel"
+msgstr "IA gestionada por Munrel"
+
+msgid "IA managée Munrel (par défaut)"
+msgstr "IA gestionada por Munrel (predeterminada)"
+
+msgid "IA managée · {}"
+msgstr "IA gestionada · {}"
+
+msgid "Aucun modèle utilisable : choisissez-en un dans Réglages › Modèles"
+msgstr "Ningún modelo utilizable: elija uno en Ajustes › Modelos"
+
+msgid "Connecter OpenAI"
+msgstr "Conectar OpenAI"
+
+msgid "Connectez-vous avec ChatGPT dans votre navigateur, puis choisissez un modèle disponible avec votre abonnement."
+msgstr "Inicie sesión con ChatGPT en su navegador y elija un modelo disponible con su suscripción."
+
+msgid "Connectez votre fournisseur IA"
+msgstr "Conecte su proveedor de IA"
+
+msgid "Saisissez votre clé et choisissez un modèle. La connexion est testée avant d’être utilisée."
+msgstr "Introduzca su clave y elija un modelo. La conexión se comprueba antes de usarse."
+
+msgid "nettoyé par Scribe en {}"
+msgstr "limpiado por Scribe en {}"
+
+msgid "{} en {}"
+msgstr "{} en {}"
+
+msgid "Fin de la transcription"
+msgstr "Transcripción terminada"
+
+msgid "Application du preset IA"
+msgstr "Aplicando el preset de IA"
+
+msgid "Nettoyage Scribe"
+msgstr "Limpieza de Scribe"
+
+msgid "IA"
+msgstr "IA"
+
+msgid "Local · hors ligne"
+msgstr "Local · sin conexión"
+
+msgid "Nettoyage local hors ligne, rien n’est envoyé"
+msgstr "Limpieza local sin conexión, no se envía nada"
+
+msgid "Réécrit la dictée en e-mail prêt à envoyer"
+msgstr "Reescribe el dictado como un correo listo para enviar"
+
+msgid "Message court et naturel pour le chat"
+msgstr "Mensaje breve y natural para el chat"
+
+msgid "Résume la dictée en points clairs"
+msgstr "Resume el dictado en puntos claros"
+
+msgid "Traduit la dictée en {}"
+msgstr "Traduce el dictado al {}"
+
+msgid "Dictate"
+msgstr "Dictate"
+
+msgid "Automate"
+msgstr "Automate"
+
+msgid "Marketplace"
+msgstr "Marketplace"
+
+msgid "Explorez les presets"
+msgstr "Explora los presets"
+
+msgid "Parcourez et installez des presets IA prêts à l’emploi pour vos dictées."
+msgstr "Explora e instala presets de IA listos para usar en tus dictados."
+
+msgid "Catégories"
+msgstr "Categorías"
+
+msgid "Bibliothèque"
+msgstr "Biblioteca"
+
+msgid "Installés"
+msgstr "Instalados"
+
+msgid "Presets"
+msgstr "Presets"
+
+msgid "Écriture & courrier"
+msgstr "Escritura y correo"
+
+msgid "Email"
+msgstr "Correo"
+
+msgid "Facturation & finance"
+msgstr "Facturación y finanzas"
+
+msgid "Code & développement"
+msgstr "Código y desarrollo"
+
+msgid "Études & recherche"
+msgstr "Estudios e investigación"
+
+msgid "Administratif & juridique"
+msgstr "Administración y legal"
+
+msgid "Productivité"
+msgstr "Productividad"
+
+msgid "Marketing & ventes"
+msgstr "Marketing y ventas"
+
+msgid "Données & analyse"
+msgstr "Datos y análisis"
+
+msgid "Produit & design"
+msgstr "Producto y diseño"
+
+msgid "Personnel"
+msgstr "Personal"
+
+msgid "Le contenu de cet élément n'a pas pu être lu ({})."
+msgstr "No se pudo leer este elemento ({})."
+
+msgid "Cet élément n'a pas pu être installé. ({})"
+msgstr "No se pudo instalar este elemento. ({})"
+
+msgid "Cet élément n'a pas pu être désinstallé. ({})"
+msgstr "No se pudo desinstalar este elemento. ({})"
+
+msgid "Preset"
+msgstr "Preset"

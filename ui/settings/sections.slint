@@ -6,11 +6,13 @@
 import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
 import { Switch } from "@munrel-first-run/munrel/atoms/switch.slint";
 import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
+import { PickerAnchor } from "@munrel-first-run/munrel/molecules/picker.slint";
 import {
     SettingsPage, SettingsSection, SettingsCard, SettingsRow, SettingsToggleRow, SettingsSelectRow,
     SettingsButtonRow, SettingsCaptureRow, SettingsButton, SettingsInput, SettingsDisclosure,
 } from "@munrel-first-run/settings/settings-kit.slint";
 import { AboutVersionSection } from "@munrel-first-run/settings/about-version.slint";
+import { SharedAccountSurface } from "@munrel-first-run/settings/account-surface.slint";
 import { ScribeCleanupSections } from "@munrel-first-run/settings/scribe-cleanup.slint";
 import { SettingsData } from "settings-data.slint";
 import { StoreToggleRow, StoreSelectRow } from "@munrel-first-run/settings/settings-bound.slint";
@@ -161,10 +163,65 @@ export component DictationSection inherits SettingsPage {
 }
 
 // Réglages › Texte: Munrel's page (the shared Scribe blocks, filled by
-// src/settings_panels.rs through ScribeData), without « Contexte » and
-// « Avancé ». The dictionary row opens Dictate's own sub-page.
+// src/settings_panels.rs through ScribeData), optional AI presets & 5
+// user-chosen connections (default: local offline Scribe cleanup), and the
+// dictionary sub-page.
 export component TextSection inherits SettingsPage {
+    property <string> preset-hotkey-draft: SettingsData.ai-preset-hotkey;
+
     ScribeCleanupSections { }
+
+    SettingsSection {
+        title: @tr("Contexte");
+        StoreSelectRow {
+            label: @tr("Lire la fenêtre active");
+            description: @tr("Lit l’application active, le titre et le texte de la fenêtre (via l’accessibilité) pour choisir le bon preset. Rien n’est enregistré.");
+            key: "echo.transcription_context_enabled";
+            values: ["false", "true"];
+            options: [@tr("Désactivé"), @tr("Fenêtre entière")];
+        }
+    }
+
+    SettingsSection {
+        title: @tr("Presets et IA");
+        SettingsSelectRow {
+            label: @tr("Preset actif");
+            description: SettingsData.ai-status != "" ? SettingsData.ai-status
+                : @tr("Service actif : {}", SettingsData.ai-service-label);
+            options: SettingsData.ai-preset-names;
+            current-index <=> SettingsData.ai-preset-current;
+            changed-index(i) => { SettingsData.pick("ai_preset", i); }
+        }
+        SettingsRow {
+            label: @tr("Raccourci de changement rapide");
+            description: @tr("Ex. Ctrl+Shift+M (laisser vide pour désactiver).");
+            SettingsInput {
+                box-width: 180px;
+                label: @tr("Raccourci de changement rapide");
+                placeholder: @tr("Ctrl+Shift+M");
+                text <=> root.preset-hotkey-draft;
+            }
+            VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: @tr("Enregistrer");
+                    clicked => { SettingsData.action("ai_preset_hotkey_save", root.preset-hotkey-draft); }
+                }
+            }
+        }
+        SettingsToggleRow {
+            label: @tr("Éditer le texte sélectionné à la voix");
+            description: @tr("Transforme la sélection selon votre consigne parlée (avec annulation).");
+            checked <=> SettingsData.speak-to-edit;
+            toggled(on) => { SettingsData.set-flag("speak_to_edit", on); }
+        }
+        if SettingsData.can-undo-edit : SettingsButtonRow {
+            label: @tr("Annuler la dernière édition vocale");
+            action: @tr("Annuler");
+            clicked => { SettingsData.action("ai_undo_edit", ""); }
+        }
+    }
+
     SettingsSection {
         title: @tr("Dictionnaire");
         TourTarget {
@@ -182,6 +239,22 @@ export component TextSection inherits SettingsPage {
                     }
                 }
             }
+        }
+    }
+}
+
+// Réglages › Modèles, above the shared providers pages: the model every
+// transform runs on.
+export component ModelChoiceSection inherits SettingsPage {
+    SettingsSection {
+        title: @tr("Modèle utilisé");
+        SettingsSelectRow {
+            label: @tr("Modèle d’IA");
+            description: @tr("Seul le texte est envoyé, jamais votre voix. Repli automatique sur Scribe local en cas d’erreur.");
+            options: SettingsData.ai-model-names;
+            placeholder: @tr("Aucun modèle choisi");
+            current-index <=> SettingsData.ai-model-current;
+            changed-index(i) => { SettingsData.pick("ai_model", i); }
         }
     }
 }
@@ -337,13 +410,50 @@ export component DataSection inherits SettingsPage {
     }
 }
 
-// Compte (Munrel's rows: the account, « Gérer le compte ») with Munrel's
-// privacy rows under it: Dictate has no separate Confidentialité tab.
+// Compte: consumes the shared AGPL-clean account surface (`@munrel-first-run/settings/account-surface.slint`)
+// with Dictate flags (`is-workspace-app: false`, Cloud & Storage gauges hidden, iOS recharge suppressed),
+// followed by account management and privacy rows.
 export component AccountSection inherits SettingsPage {
+    property <bool> confirm-delete-account;
+    property <string> usage-num: SettingsData.account-usage-label.replace-all(" %", "").replace-all("%", "");
+    property <float> parsed-usage: root.usage-num != "" && root.usage-num.is-float()
+        ? Math.clamp(root.usage-num.to-float(), 0, 100) : 0;
+
+    SharedAccountSurface {
+        is-workspace-app: false;
+        is-ios: SettingsData.is-ios;
+        store-build: false;
+        signed-in: SettingsData.signed-in;
+        paid: SettingsData.account-plan-label != ""
+            && SettingsData.account-plan-label != "Munrel Free"
+            && SettingsData.account-plan-label != "Portefeuille Munrel";
+        busy: SettingsData.account-busy;
+        wallet-loading: false;
+        recharge-allowed: SettingsData.account-recharge-allowed;
+        status-banner: SettingsData.account-banner;
+        plan-label: SettingsData.account-plan-label;
+        ai-gauge-kind: SettingsData.account-usage-label != ""
+            ? (root.parsed-usage >= 100 ? "exhausted" : "synced")
+            : SettingsData.account-ai-included ? "unavailable" : "personal";
+        ai-usage-percent: root.parsed-usage;
+        show-storage-gauge: false;
+        show-overage-toggle: false;
+        show-cloud-gauge: false;
+        balance-credits-label: SettingsData.account-credits-label;
+        ai-reset-label: SettingsData.account-reset-label;
+
+        refresh-clicked => { SettingsData.action("refresh_account", ""); }
+        manage-plan-clicked => { SettingsData.action("open_upgrade", ""); }
+        manage-billing-clicked => { SettingsData.action("open_billing", ""); }
+        recharge-clicked => { SettingsData.action("open_recharge", ""); }
+        sign-in-clicked => { SettingsData.action("sign_in", ""); }
+    }
+
     SettingsSection {
         title: @tr("Compte");
         if SettingsData.signed-in : SettingsRow {
             label: SettingsData.email;
+            description: SettingsData.account-message;
             VerticalLayout {
                 alignment: center;
                 SettingsButton {
@@ -352,11 +462,6 @@ export component AccountSection inherits SettingsPage {
                     clicked => { SettingsData.action("sign_out", ""); }
                 }
             }
-        }
-        if !SettingsData.signed-in : SettingsButtonRow {
-            label: @tr("Non connecté");
-            action: @tr("Se connecter");
-            clicked => { SettingsData.action("sign_in", ""); }
         }
         if SettingsData.signed-in : SettingsButtonRow {
             label: @tr("Gérer le compte");
@@ -367,6 +472,28 @@ export component AccountSection inherits SettingsPage {
             label: @tr("Recevoir les nouvelles de Munrel");
             checked <=> SettingsData.marketing;
             toggled(on) => { SettingsData.set-flag("marketing", on); }
+        }
+        if SettingsData.signed-in && !root.confirm-delete-account : SettingsRow {
+            label: @tr("Supprimer le compte");
+            description: @tr("Supprime définitivement votre compte Munrel sur toutes les applications Munrel.");
+            VerticalLayout {
+                alignment: center;
+                SmallButton {
+                    kind: "danger";
+                    text: @tr("Supprimer…");
+                    enabled: !SettingsData.account-busy;
+                    clicked => { root.confirm-delete-account = true; }
+                }
+            }
+        }
+        if SettingsData.signed-in && root.confirm-delete-account : ConfirmRow {
+            question: @tr("Supprimer définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel ?");
+            confirm-label: @tr("Supprimer le compte");
+            cancel => { root.confirm-delete-account = false; }
+            confirm => {
+                root.confirm-delete-account = false;
+                SettingsData.action("delete_account", "");
+            }
         }
     }
     SettingsSection {
@@ -422,6 +549,111 @@ export component AboutSection inherits SettingsPage {
                     }
                 }
             }
+        }
+    }
+}
+
+export component DecisionSection inherits SettingsPage {
+    SettingsSection {
+        title: @tr("Modèle de décision");
+        SettingsToggleRow {
+            label: @tr("Suggestions de preset automatiques");
+            description: @tr("Propose un preset pertinent après une dictée sans bloquer le collage.");
+            checked <=> SettingsData.decision-enabled;
+            toggled(on) => { SettingsData.set-flag("decision_enabled", on); }
+        }
+        if SettingsData.decision-enabled : SettingsSelectRow {
+            label: @tr("Fournisseur");
+            options: [@tr("Munrel Managed AI"), @tr("Point d’accès personnalisé")];
+            current-index <=> SettingsData.decision-mode;
+            changed-index(i) => { SettingsData.pick("decision_mode", i); }
+        }
+        if SettingsData.decision-enabled && SettingsData.decision-mode == 0 : SettingsRow {
+            label: @tr("Modèle de décision");
+            description: SettingsData.decision-managed-models.length > 0
+                ? @tr("Utilisé pour proposer un preset pertinent après une dictée.")
+                : (SettingsData.signed-in ? @tr("Aucun modèle chargé pour le moment.") : @tr("Connectez-vous à votre compte Munrel pour choisir un modèle géré."));
+            if SettingsData.decision-managed-models.length > 0 : VerticalLayout {
+                alignment: center;
+                SmallButton {
+                    kind: "outline";
+                    text: SettingsData.decision-summary-label != "" ? SettingsData.decision-summary-label : @tr("Désactivé");
+                    trailing-icon: Icons.chevron;
+                    selected: decision-anchor.is-open;
+                    accessible-label: @tr("Modèle de décision");
+                    clicked => { decision-anchor.show(); }
+                    decision-anchor := PickerAnchor {
+                        items: SettingsData.decision-picker-items;
+                        details: true;
+                        searchable: SettingsData.decision-picker-items.length > 8;
+                        current-index: SettingsData.decision-picker-index;
+                        panel-width: 380px;
+                        revision: SettingsData.decision-picker-revision;
+                        picked-index(i) => { SettingsData.pick("decision_option", i); }
+                    }
+                }
+            }
+            if SettingsData.decision-managed-models.length == 0 : VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: SettingsData.decision-testing ? @tr("Chargement…") : @tr("Actualiser");
+                    enabled: SettingsData.signed-in && !SettingsData.decision-testing;
+                    clicked => { SettingsData.action("decision_refresh_models", ""); }
+                }
+            }
+        }
+        if SettingsData.decision-enabled && SettingsData.decision-mode == 1 : SettingsRow {
+            label: @tr("URL OpenRouter");
+            SettingsInput {
+                box-width: 260px;
+                label: @tr("URL OpenRouter");
+                placeholder: "https://openrouter.ai/api/v1";
+                text <=> SettingsData.decision-custom-url;
+            }
+        }
+        if SettingsData.decision-enabled && SettingsData.decision-mode == 1 : SettingsRow {
+            label: @tr("Identifiant du modèle");
+            SettingsInput {
+                box-width: 260px;
+                label: @tr("Identifiant du modèle");
+                placeholder: "vendor/decision-model";
+                text <=> SettingsData.decision-custom-model;
+            }
+        }
+        if SettingsData.decision-enabled && SettingsData.decision-mode == 1 : SettingsRow {
+            label: @tr("Clé API");
+            description: SettingsData.decision-has-custom-key ? @tr("Clé enregistrée dans le trousseau du système.") : @tr("La clé est gardée dans le trousseau du système et jamais réaffichée.");
+            SettingsInput {
+                box-width: 260px;
+                label: @tr("Clé API");
+                password: true;
+                placeholder: SettingsData.decision-has-custom-key ? @tr("Clé enregistrée") : @tr("Saisir une clé API");
+                text <=> SettingsData.decision-custom-key;
+            }
+        }
+        if SettingsData.decision-enabled && SettingsData.decision-mode == 1 : SettingsRow {
+            label: @tr("Connexion personnalisée");
+            description: SettingsData.decision-status;
+            VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: SettingsData.decision-testing ? @tr("Test…") : @tr("Tester");
+                    enabled: !SettingsData.decision-testing;
+                    clicked => { SettingsData.action("decision_test_custom", ""); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: @tr("Enregistrer");
+                    clicked => { SettingsData.action("decision_save_custom", ""); }
+                }
+            }
+        }
+        if SettingsData.decision-enabled && SettingsData.decision-mode == 0 && SettingsData.decision-status != "" : SettingsRow {
+            label: @tr("État");
+            description: SettingsData.decision-status;
+            dimmed: true;
         }
     }
 }

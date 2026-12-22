@@ -44,7 +44,11 @@ thread_local! {
     static ON_OPEN: RefCell<Option<OpenHook>> = const { RefCell::new(None) };
     /// History ids behind the stack rows, and the pasted take's id.
     static RECENT_IDS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The preset ids behind the ✦ list rows.
+    static PRESET_IDS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static PASTED_ID: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Pending post-dictation preset suggestion: `(preset_id, preset_kind)`.
+    static SUGGESTION: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
 }
 
 // ---------------------------------------------------------------- tracker
@@ -112,6 +116,11 @@ impl Tracker {
     /// The Scribe cleanup of the stopped take started.
     pub fn cleaning(&mut self) -> Option<Face> {
         (self.stage == Stage::Transcribing).then(|| notch::face(TakeState::Cleaning))
+    }
+
+    /// The AI preset or workflow of the stopped take started.
+    pub fn applying(&mut self) -> Option<Face> {
+        (self.stage == Stage::Transcribing).then(|| notch::face(TakeState::Applying))
     }
 
     /// The take ended with its text (`heard`), pasted or copied (`delivered`).
@@ -236,6 +245,26 @@ pub fn install() -> Result<(), slint::PlatformError> {
     });
     window.on_open_pasted(|| open(PASTED_ID.with(|p| p.borrow().clone()), false));
     window.on_open_pasted_link(|| open(PASTED_ID.with(|p| p.borrow().clone()), true));
+    window.on_choose_preset(|i| {
+        let id = PRESET_IDS.with(|ids| ids.borrow().get(i.max(0) as usize).cloned());
+        if let Some(id) = id {
+            crate::app::choose_preset_notice(&id);
+        }
+    });
+    window.on_open_preset_quick(|| crate::preset_quick_ask::open(None));
+    window.on_suggestion_accept(|| {
+        if let Some((id, kind)) = SUGGESTION.with(|s| s.borrow_mut().take()) {
+            backend::telemetry::preset_suggestion_accepted(kind);
+            crate::app::choose_preset_notice(&id);
+        }
+        clear_suggestion();
+    });
+    window.on_suggestion_dismiss(|| {
+        if let Some((_, kind)) = SUGGESTION.with(|s| s.borrow_mut().take()) {
+            backend::telemetry::preset_suggestion_dismissed(kind);
+        }
+        clear_suggestion();
+    });
     WINDOW.with(|w| *w.borrow_mut() = Some(window));
     #[cfg(target_os = "macos")]
     {
@@ -249,7 +278,100 @@ pub fn install() -> Result<(), slint::PlatformError> {
         show_face(Face::Idle);
     }
     refresh_recent();
+    refresh_preset();
     Ok(())
+}
+
+/// The second line of a preset row: what the preset does. A built-in says it
+/// in one phrase; a custom preset shows the start of its own instruction.
+fn preset_blurb(preset: &munrel_live::presets::Preset) -> String {
+    use munrel_live::presets::PresetKind;
+    match preset.kind {
+        PresetKind::LocalClean => crate::tr!("Nettoyage local hors ligne, rien n’est envoyé"),
+        PresetKind::Email => crate::tr!("Réécrit la dictée en e-mail prêt à envoyer"),
+        PresetKind::Message => crate::tr!("Message court et naturel pour le chat"),
+        PresetKind::Summary => crate::tr!("Résume la dictée en points clairs"),
+        PresetKind::Translation => {
+            let language = preset
+                .target_language
+                .as_deref()
+                .map_or("", munrel_live::presets::target_language_label);
+            crate::tr!("Traduit la dictée en {}", language)
+        }
+        PresetKind::Custom => {
+            let line = preset
+                .instruction
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            let mut short: String = line.chars().take(80).collect();
+            if line.chars().count() > 80 {
+                short.push('…');
+            }
+            short
+        }
+    }
+}
+
+/// Displays a non-blocking preset suggestion card under the notch.
+pub fn show_suggestion(preset_id: String, preset_title: String, preset_kind: String) {
+    SUGGESTION.with(|s| *s.borrow_mut() = Some((preset_id, preset_kind.clone())));
+    backend::telemetry::preset_suggestion_shown(preset_kind);
+    let title = crate::tr!("Appliquer « {} » ?", preset_title);
+    let detail = crate::tr!("Suggestion automatique");
+    with_window(|w| {
+        w.set_suggestion_title(title.into());
+        w.set_suggestion_detail(detail.into());
+    });
+}
+
+/// Clears any visible preset suggestion card.
+pub fn clear_suggestion() {
+    SUGGESTION.with(|s| *s.borrow_mut() = None);
+    with_window(|w| {
+        w.set_suggestion_title(SharedString::new());
+        w.set_suggestion_detail(SharedString::new());
+    });
+}
+
+/// Update the compact preset indicator on the notch idle bar.
+pub fn refresh_preset() {
+    let settings = crate::app::settings();
+    let preset = backend::ai::active_preset(&settings);
+    let active_ai = preset.uses_ai();
+    let label = if active_ai {
+        preset.title
+    } else {
+        crate::tr!("Local")
+    };
+    // The list under the ✦ control: Local first, the AI presets after; the
+    // active one carries the green dot. The list scrolls past a few rows.
+    let rows: Vec<(String, StackEntry)> = backend::ai::all_presets(&settings)
+        .into_iter()
+        .map(|p| {
+            let active = p.id == preset.id;
+            let reply = preset_blurb(&p);
+            let entry = StackEntry {
+                id: p.id.as_str().into(),
+                kind: "chat".into(),
+                title: p.title.as_str().into(),
+                reply: reply.into(),
+                status: if active {
+                    "done".into()
+                } else {
+                    SharedString::new()
+                },
+            };
+            (p.id, entry)
+        })
+        .collect();
+    let (ids, entries): (Vec<String>, Vec<StackEntry>) = rows.into_iter().unzip();
+    PRESET_IDS.with(|p| *p.borrow_mut() = ids);
+    with_window(|w| {
+        w.set_preset_label(label.into());
+        w.set_preset_ai(active_ai);
+        w.set_presets(ModelRc::new(VecModel::from(entries)));
+    });
 }
 
 /// Général › « Indicateur d'enregistrement »: « Aucun » never paints it.
@@ -330,6 +452,9 @@ pub fn on_event(event: &dictation::Ui) {
             Some(TRACKER.with(|t| t.borrow_mut().finished(heard, delivered)))
         }
         dictation::Ui::Cleaning => TRACKER.with(|t| t.borrow_mut().cleaning()),
+        dictation::Ui::Applying => TRACKER.with(|t| t.borrow_mut().applying()),
+        // « Fin de la transcription » reads in the status line; the notch keeps its face.
+        dictation::Ui::Transcribed => None,
         dictation::Ui::Level(_) | dictation::Ui::Partial(_) | dictation::Ui::Warning(_) => None,
     };
     if let Some(face) = face {

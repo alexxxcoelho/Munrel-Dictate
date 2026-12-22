@@ -1470,3 +1470,423 @@ msgstr "Take your dictations with you"
 #: ui/tour-playbook.slint
 msgid "Exportez tout l’historique dans un fichier Markdown."
 msgstr "Export the whole history to a Markdown file."
+
+msgid "Documents, réunions, mémoire, workflows"
+msgstr "Documents, meetings, memory, workflows"
+
+msgid "Documents, réunions, mémoire et workflows : c'est dans Munrel. La dictée reste ici, gratuite et locale."
+msgstr "Documents, meetings, memory and workflows: that's Munrel. Dictation stays here, free and local."
+
+msgid "Presets et IA"
+msgstr "Presets and AI"
+
+msgid "Restez en nettoyage local hors ligne par défaut, ou choisissez un preset de mise en forme. Seul le texte est envoyé au service choisi, jamais votre voix."
+msgstr "Stay in offline local cleanup by default, or pick a formatting preset. Only text is sent to your chosen provider, never your voice."
+
+msgid "Local"
+msgstr "Local"
+
+msgid "Gérer les presets et l’IA…"
+msgstr "Manage presets and AI…"
+
+msgid "Service : {}"
+msgstr "Service: {}"
+
+msgid "Preset : {} · {}"
+msgstr "Preset: {} · {}"
+
+msgid "Scribe local (hors ligne)"
+msgstr "Local Scribe (offline)"
+
+msgid "Modèle local (HTTP)"
+msgstr "Local model (HTTP)"
+
+msgid "Clé API · Anthropic"
+msgstr "API key · Anthropic"
+
+msgid "Clé API · OpenRouter"
+msgstr "API key · OpenRouter"
+
+msgid "Clé API personnelle"
+msgstr "Personal API key"
+
+msgid "ChatGPT (OAuth)"
+msgstr "ChatGPT (OAuth)"
+
+msgid "Preset actif"
+msgstr "Active preset"
+
+msgid "Service actif : {}"
+msgstr "Active service: {}"
+
+msgid "Langue de traduction"
+msgstr "Translation language"
+
+msgid "Raccourci de changement rapide"
+msgstr "Quick switch shortcut"
+
+msgid "Ex. Ctrl+Shift+M (laisser vide pour désactiver)."
+msgstr "E.g. Ctrl+Shift+M (leave empty to disable)."
+
+msgid "Éditer le texte sélectionné à la voix"
+msgstr "Edit selected text by voice"
+
+msgid "Transforme la sélection selon votre consigne parlée (avec annulation)."
+msgstr "Transforms the selection following your spoken instruction (with undo)."
+
+msgid "Annuler la dernière édition vocale"
+msgstr "Undo last voice edit"
+
+msgid "Nouveau preset personnalisé"
+msgstr "New custom preset"
+
+msgid "Titre du preset"
+msgstr "Preset title"
+
+msgid "Compte-rendu"
+msgstr "Summary note"
+
+msgid "Instruction"
+msgstr "Instruction"
+
+msgid "Résume en 3 puces claires."
+msgstr "Summarize in 3 clear bullets."
+
+msgid "Connexion IA"
+msgstr "AI connection"
+
+msgid "Fournisseur IA"
+msgstr "AI provider"
+
+msgid "Seul le texte est envoyé, jamais votre voix. Repli automatique sur Scribe local en cas d’erreur."
+msgstr "Only text is sent, never your voice. Automatic fallback to local Scribe on error."
+
+msgid "Serveur local (OpenAI compatible)"
+msgstr "Local server (OpenAI compatible)"
+
+msgid "Ollama, LM Studio ou llama-server sur cet ordinateur."
+msgstr "Ollama, LM Studio or llama-server on this computer."
+
+msgid "Adresse locale"
+msgstr "Local endpoint"
+
+msgid "Format d’API"
+msgstr "API format"
+
+msgid "Point d’accès et modèle"
+msgstr "Endpoint and model"
+
+msgid "Adresse API"
+msgstr "API endpoint"
+
+msgid "Enregistrée dans le trousseau du système."
+msgstr "Stored in the system keychain."
+
+msgid "Aucune clé enregistrée."
+msgstr "No key saved."
+
+msgid "Effacer"
+msgstr "Clear"
+
+msgid "Configuration Z.ai"
+msgstr "Z.ai configuration"
+
+msgid "Adresse Z.ai"
+msgstr "Z.ai endpoint"
+
+msgid "Modèle Z.ai"
+msgstr "Z.ai model"
+
+msgid "Clé API Z.ai"
+msgstr "Z.ai API key"
+
+msgid "ChatGPT (OAuth PKCE)"
+msgstr "ChatGPT (OAuth PKCE)"
+
+msgid "Connecté (jeton conservé dans le trousseau)."
+msgstr "Connected (token stored in the keychain)."
+
+msgid "Connexion directe OAuth 2.0 PKCE."
+msgstr "Direct OAuth 2.0 PKCE connection."
+
+msgid "Client ID OAuth"
+msgstr "OAuth Client ID"
+
+msgid "Connecter"
+msgstr "Connect"
+
+msgid "Déconnecter"
+msgstr "Disconnect"
+
+msgid "Portefeuille ou IA incluse dans Workspace Pro."
+msgstr "Wallet or AI included with Workspace Pro."
+
+msgid "Modèle (optionnel)"
+msgstr "Model (optional)"
+
+msgid "Par défaut"
+msgstr "Default"
+
+msgid "Recharger"
+msgstr "Top up"
+
+msgid "Offre Munrel"
+msgstr "Munrel plan"
+
+msgid "Facturation"
+msgstr "Billing"
+
+msgid "Recharger le portefeuille"
+msgstr "Top up Wallet"
+
+msgid "Supprime définitivement votre compte Munrel sur toutes les applications Munrel."
+msgstr "Permanently deletes your Munrel account across all Munrel apps."
+
+msgid "Supprimer…"
+msgstr "Delete…"
+
+msgid "Supprimer définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel ?"
+msgstr "Permanently delete your entire Munrel account across all Munrel apps?"
+
+msgid "Supprimer votre compte supprime définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel. Cette action est irréversible."
+msgstr "Deleting your account permanently deletes your entire Munrel account across all Munrel apps. This action cannot be undone."
+
+msgid "Raccourci de preset enregistré."
+msgstr "Preset shortcut saved."
+
+msgid "Texte précédent restauré dans le presse-papiers."
+msgstr "Previous text restored to the clipboard."
+
+msgid "Serveur local enregistré."
+msgstr "Local server saved."
+
+msgid "Point d’accès personnel enregistré."
+msgstr "Personal endpoint saved."
+
+msgid "Clé API enregistrée dans le trousseau."
+msgstr "API key saved to the keychain."
+
+msgid "Clé API effacée."
+msgstr "API key cleared."
+
+msgid "Configuration Z.ai enregistrée."
+msgstr "Z.ai configuration saved."
+
+msgid "Clé API Z.ai enregistrée dans le trousseau."
+msgstr "Z.ai API key saved to the keychain."
+
+msgid "Clé API Z.ai effacée."
+msgstr "Z.ai API key cleared."
+
+msgid "Navigateur indisponible : {}"
+msgstr "Browser unavailable: {}"
+
+msgid "Connexion ChatGPT ouverte dans le navigateur…"
+msgstr "ChatGPT sign-in opened in the browser…"
+
+msgid "ChatGPT déconnecté."
+msgstr "ChatGPT disconnected."
+
+msgid "Modèle Munrel enregistré."
+msgstr "Munrel model saved."
+
+msgid "Workspace Pro"
+msgstr "Workspace Pro"
+
+msgid "Portefeuille Munrel"
+msgstr "Munrel Wallet"
+
+msgid "Le titre et l’instruction sont obligatoires."
+msgstr "Both title and instruction are required."
+
+msgid "Renseignez l’identifiant client OAuth avant de vous connecter."
+msgstr "Enter the OAuth client ID before connecting."
+
+msgid "Aucune connexion ChatGPT en attente."
+msgstr "No ChatGPT sign-in is pending."
+
+msgid "{} crédits"
+msgstr "{} credits"
+
+msgid "{0} {1} {2}"
+msgstr "{1} {0}, {2}"
+
+msgid "janvier"
+msgstr "January"
+
+msgid "février"
+msgstr "February"
+
+msgid "mars"
+msgstr "March"
+
+msgid "avril"
+msgstr "April"
+
+msgid "mai"
+msgstr "May"
+
+msgid "juin"
+msgstr "June"
+
+msgid "juillet"
+msgstr "July"
+
+msgid "août"
+msgstr "August"
+
+msgid "septembre"
+msgstr "September"
+
+msgid "octobre"
+msgstr "October"
+
+msgid "novembre"
+msgstr "November"
+
+msgid "décembre"
+msgstr "December"
+
+msgid "Traduction"
+msgstr "Translation"
+
+msgid "Langue cible"
+msgstr "Target language"
+
+msgid "Modèle utilisé"
+msgstr "Model in use"
+
+msgid "Modèle d’IA"
+msgstr "AI model"
+
+msgid "Aucun modèle choisi"
+msgstr "No model chosen"
+
+msgid "IA managée Munrel"
+msgstr "Munrel Managed AI"
+
+msgid "IA managée Munrel (par défaut)"
+msgstr "Munrel Managed AI (default)"
+
+msgid "IA managée · {}"
+msgstr "Managed AI · {}"
+
+msgid "Aucun modèle utilisable : choisissez-en un dans Réglages › Modèles"
+msgstr "No usable model: choose one in Settings › Models"
+
+msgid "Connecter OpenAI"
+msgstr "Connect OpenAI"
+
+msgid "Connectez-vous avec ChatGPT dans votre navigateur, puis choisissez un modèle disponible avec votre abonnement."
+msgstr "Sign in with ChatGPT in your browser, then choose a model available with your subscription."
+
+msgid "Connectez votre fournisseur IA"
+msgstr "Connect your AI provider"
+
+msgid "Saisissez votre clé et choisissez un modèle. La connexion est testée avant d’être utilisée."
+msgstr "Enter your key and choose a model. The connection is tested before it is used."
+
+msgid "nettoyé par Scribe en {}"
+msgstr "cleaned by Scribe in {}"
+
+msgid "{} en {}"
+msgstr "{} in {}"
+
+msgid "Fin de la transcription"
+msgstr "Transcription finished"
+
+msgid "Application du preset IA"
+msgstr "Applying the AI preset"
+
+msgid "IA"
+msgstr "AI"
+
+msgid "Local · hors ligne"
+msgstr "Local · offline"
+
+msgid "Nettoyage local hors ligne, rien n’est envoyé"
+msgstr "Local offline cleanup, nothing is sent"
+
+msgid "Réécrit la dictée en e-mail prêt à envoyer"
+msgstr "Rewrites the dictation as a ready-to-send email"
+
+msgid "Message court et naturel pour le chat"
+msgstr "Short, natural message for chat"
+
+msgid "Résume la dictée en points clairs"
+msgstr "Summarizes the dictation in clear points"
+
+msgid "Traduit la dictée en {}"
+msgstr "Translates the dictation into {}"
+
+msgid "Dictate"
+msgstr "Dictate"
+
+msgid "Automate"
+msgstr "Automate"
+
+msgid "Marketplace"
+msgstr "Marketplace"
+
+msgid "Explorez les presets"
+msgstr "Explore presets"
+
+msgid "Parcourez et installez des presets IA prêts à l’emploi pour vos dictées."
+msgstr "Browse and install ready-to-use AI presets for your dictations."
+
+msgid "Catégories"
+msgstr "Categories"
+
+msgid "Bibliothèque"
+msgstr "Library"
+
+msgid "Installés"
+msgstr "Installed"
+
+msgid "Presets"
+msgstr "Presets"
+
+msgid "Écriture & courrier"
+msgstr "Writing & letters"
+
+msgid "Email"
+msgstr "Email"
+
+msgid "Facturation & finance"
+msgstr "Billing & finance"
+
+msgid "Code & développement"
+msgstr "Code & development"
+
+msgid "Études & recherche"
+msgstr "Study & research"
+
+msgid "Administratif & juridique"
+msgstr "Admin & legal"
+
+msgid "Productivité"
+msgstr "Productivity"
+
+msgid "Marketing & ventes"
+msgstr "Marketing & sales"
+
+msgid "Données & analyse"
+msgstr "Data & analysis"
+
+msgid "Produit & design"
+msgstr "Product & design"
+
+msgid "Personnel"
+msgstr "Personal"
+
+msgid "Le contenu de cet élément n'a pas pu être lu ({})."
+msgstr "This item could not be read ({})."
+
+msgid "Cet élément n'a pas pu être installé. ({})"
+msgstr "This item could not be installed. ({})"
+
+msgid "Cet élément n'a pas pu être désinstallé. ({})"
+msgstr "This item could not be uninstalled. ({})"
+
+msgid "Preset"
+msgstr "Preset"

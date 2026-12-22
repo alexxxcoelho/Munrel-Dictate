@@ -673,15 +673,45 @@ pub fn committed_only_vad_config() -> VadBatchConfig {
     }
 }
 
-enum CohereLangState {
-    Inactive,
-    Active {
-        current_lang: String,
-        resolved: bool,
-        switched_at_stop: bool,
-        decision_rx: Receiver<LangDecision>,
-        vad_config: VadBatchConfig,
-    },
+/// How long Stop waits for a language estimate still being computed.
+const LANGUAGE_WAIT_AT_STOP: Duration = Duration::from_millis(1_500);
+
+/// Following the spoken language of a dictation left on « automatique »: the
+/// observer's first confident estimate moves Scribe to that language's model
+/// and, for Cohere (which needs a hint), the decoder to that language.
+struct LangFollow {
+    current_lang: String,
+    /// The observer's estimate, `None` until it has one.
+    spoken: Option<String>,
+    /// The decoder takes its language from us (Cohere).
+    steers_decoder: bool,
+    decision_rx: Receiver<LangDecision>,
+    vad_config: VadBatchConfig,
+}
+
+/// Loads the Scribe model of the spoken language while the user is still
+/// talking: the host drops another language's model, loads this one and warms
+/// it, so Stop finds it ready. Off this thread: a load takes seconds. Desktop
+/// only, mobile never holds the speech model and Scribe together.
+fn preload_scribe(config: &LiveConfig, language: &str) {
+    if cfg!(any(target_os = "ios", target_os = "android"))
+        || config.post.diarize
+        || config.post.scribe.is_some()
+    {
+        return;
+    }
+    let Some(provider) = config.post.scribe_provider.clone() else {
+        return;
+    };
+    let language = language.to_owned();
+    let spawned = std::thread::Builder::new()
+        .name("scribe-preload".into())
+        .spawn(move || {
+            let _ = provider(&language);
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "[Scribe] preload thread could not start");
+    }
 }
 
 fn restart_scribe_prefetch(config: &LiveConfig, language: &str) -> Option<ScribePrefetch> {
@@ -696,8 +726,8 @@ fn restart_scribe_prefetch(config: &LiveConfig, language: &str) -> Option<Scribe
 }
 
 #[allow(clippy::too_many_arguments)]
-fn poll_cohere_live_switch(
-    cohere_state: &mut CohereLangState,
+fn poll_language(
+    lang_follow: &mut Option<LangFollow>,
     decoder: &mut Decoder,
     config: &LiveConfig,
     slot: &EngineSlot,
@@ -708,80 +738,81 @@ fn poll_cohere_live_switch(
     vad_factory: &dyn Fn() -> ListenerVad,
     emit: &dyn Fn(LiveEvent),
 ) {
-    let CohereLangState::Active {
-        current_lang,
-        resolved,
-        decision_rx,
-        vad_config,
-        ..
-    } = cohere_state
-    else {
+    let Some(follow) = lang_follow.as_mut() else {
         return;
     };
-    if *resolved {
+    if follow.spoken.is_some() {
         return;
     }
-    while let Ok(LangDecision::Detected(target)) = decision_rx.try_recv() {
-        *resolved = true;
-        if target == *current_lang {
-            break;
-        }
-        let previous = current_lang.clone();
-        *current_lang = target.clone();
-        let _ = slot.with(|engine| engine.set_language(&target));
+    let Ok(LangDecision::Detected(target)) = follow.decision_rx.try_recv() else {
+        return;
+    };
+    follow.spoken = Some(target.clone());
+    // Only a plain dictation ends in a Scribe pass.
+    if kind == CaptureKind::Dictation {
+        preload_scribe(config, &target);
+    }
+    if target == follow.current_lang {
+        return;
+    }
+    let previous = std::mem::replace(&mut follow.current_lang, target.clone());
+    if prefetch.is_some() {
         *prefetch = restart_scribe_prefetch(config, &target);
+    }
+    if !follow.steers_decoder {
+        return;
+    }
+    let _ = slot.with(|engine| engine.set_language(&target));
 
-        if let Decoder::Vad(session) = decoder {
-            let end = session.timeline().end_sample();
-            let buffered = if end > 0 {
-                session
-                    .timeline()
-                    .samples(SampleSpan::new(0, end))
-                    .map(<[f32]>::to_vec)
-                    .ok()
-            } else {
-                None
-            };
-            if let Ok(mut fresh) = VadBatchSession::new(
-                vad_factory(),
-                SlotTranscoder { slot: slot.clone() },
-                *vad_config,
-            ) {
-                if let Some(pcm) = buffered.as_deref() {
-                    tracing::info!(
-                        from = %previous,
-                        to = %target,
-                        buffered_samples = pcm.len(),
-                        "Cohere auto-switch: re-transcribing buffered audio in detected language"
-                    );
-                    if let Ok(replay_events) = fresh.push_audio(pcm) {
-                        if replay_events
-                            .iter()
-                            .any(|event| matches!(event, VadBatchEvent::SegmentCommitted(_)))
-                        {
-                            if let Some(prefetch) = prefetch.as_mut() {
-                                prefetch.observe(&settled_text(&fresh, filter));
-                            }
+    if let Decoder::Vad(session) = decoder {
+        let end = session.timeline().end_sample();
+        let buffered = if end > 0 {
+            session
+                .timeline()
+                .samples(SampleSpan::new(0, end))
+                .map(<[f32]>::to_vec)
+                .ok()
+        } else {
+            None
+        };
+        if let Ok(mut fresh) = VadBatchSession::new(
+            vad_factory(),
+            SlotTranscoder { slot: slot.clone() },
+            follow.vad_config,
+        ) {
+            if let Some(pcm) = buffered.as_deref() {
+                tracing::info!(
+                    from = %previous,
+                    to = %target,
+                    buffered_samples = pcm.len(),
+                    "Cohere auto-switch: re-transcribing buffered audio in detected language"
+                );
+                if let Ok(replay_events) = fresh.push_audio(pcm) {
+                    if replay_events
+                        .iter()
+                        .any(|event| matches!(event, VadBatchEvent::SegmentCommitted(_)))
+                    {
+                        if let Some(prefetch) = prefetch.as_mut() {
+                            prefetch.observe(&settled_text(&fresh, filter));
                         }
                     }
                 }
-                if kind != CaptureKind::Meeting {
-                    let committed = filter_preview(&fresh.committed_text(), filter);
-                    let provisional = filter_preview(&fresh.provisional_text(), filter);
-                    if (committed.as_str(), provisional.as_str())
-                        != (last_display.0.as_str(), last_display.1.as_str())
-                    {
-                        *last_display = (committed.clone(), provisional.clone());
-                        emit(LiveEvent::Partial {
-                            committed,
-                            provisional,
-                        });
-                    }
-                }
-                **session = fresh;
             }
+            if kind != CaptureKind::Meeting {
+                let committed = filter_preview(&fresh.committed_text(), filter);
+                let provisional = filter_preview(&fresh.provisional_text(), filter);
+                if (committed.as_str(), provisional.as_str())
+                    != (last_display.0.as_str(), last_display.1.as_str())
+                {
+                    *last_display = (committed.clone(), provisional.clone());
+                    emit(LiveEvent::Partial {
+                        committed,
+                        provisional,
+                    });
+                }
+            }
+            **session = fresh;
         }
-        break;
     }
 }
 
@@ -817,7 +848,7 @@ fn decode_thread(
         progressive_vad_config()
     };
     let mut initial_language = config.language.clone();
-    let mut cohere_state = CohereLangState::Inactive;
+    let is_cohere = matches!(prepared, Ok((_, true, _)));
     let mut decoder = match prepared {
         Ok((true, _, lang)) => {
             initial_language = lang;
@@ -836,23 +867,10 @@ fn decode_thread(
                 events: Vec::new(),
             }
         }
-        Ok((false, is_cohere, lang)) => {
-            initial_language = lang.clone();
+        Ok((false, _, lang)) => {
+            initial_language = lang;
             match VadBatchSession::new(vad(), SlotTranscoder { slot: slot.clone() }, vad_config) {
-                Ok(session) => {
-                    if is_cohere && config.language.trim().eq_ignore_ascii_case("auto") {
-                        if let Some(rx) = decision_rx {
-                            cohere_state = CohereLangState::Active {
-                                current_lang: lang,
-                                resolved: false,
-                                switched_at_stop: false,
-                                decision_rx: rx,
-                                vad_config,
-                            };
-                        }
-                    }
-                    Decoder::Vad(Box::new(session))
-                }
+                Ok(session) => Decoder::Vad(Box::new(session)),
                 Err(error) => {
                     emit(LiveEvent::Error(format!("VAD session: {error:?}")));
                     Decoder::None
@@ -864,6 +882,17 @@ fn decode_thread(
             Decoder::None
         }
     };
+    let mut lang_follow = decision_rx
+        .filter(|_| {
+            config.language.trim().eq_ignore_ascii_case("auto") && !matches!(decoder, Decoder::None)
+        })
+        .map(|decision_rx| LangFollow {
+            current_lang: initial_language.clone(),
+            spoken: None,
+            steers_decoder: is_cohere && matches!(decoder, Decoder::Vad(_)),
+            decision_rx,
+            vad_config,
+        });
     #[cfg(any(
         target_os = "windows",
         target_os = "macos",
@@ -922,8 +951,8 @@ fn decode_thread(
                 // paused. Decode the open chunk now, so Stop finds it done;
                 // the session keeps it only while no new sample arrives.
                 if !control.stop.load(Ordering::SeqCst) {
-                    poll_cohere_live_switch(
-                        &mut cohere_state,
+                    poll_language(
+                        &mut lang_follow,
                         &mut decoder,
                         &config,
                         &slot,
@@ -977,8 +1006,8 @@ fn decode_thread(
                 prefetch.as_mut(),
                 &emit,
             );
-            poll_cohere_live_switch(
-                &mut cohere_state,
+            poll_language(
+                &mut lang_follow,
                 &mut decoder,
                 &config,
                 &slot,
@@ -1026,39 +1055,33 @@ fn decode_thread(
     let mut clock = PhaseClock::new("stop", control.stop_instant());
     clock.mark("capture_drain");
     emit(LiveEvent::State(LiveState::Transcribing));
-    if let CohereLangState::Active {
-        ref mut current_lang,
-        ref mut resolved,
-        ref mut switched_at_stop,
-        ref decision_rx,
-        vad_config,
-    } = cohere_state
-    {
-        if !*resolved {
-            while let Ok(LangDecision::Detected(target)) =
-                decision_rx.recv_timeout(Duration::from_millis(1_500))
+    if let Some(follow) = lang_follow.as_mut().filter(|follow| follow.steers_decoder) {
+        let mut switched = false;
+        if follow.spoken.is_none() {
+            if let Ok(LangDecision::Detected(target)) =
+                follow.decision_rx.recv_timeout(LANGUAGE_WAIT_AT_STOP)
             {
-                *resolved = true;
-                if target != *current_lang {
+                follow.spoken = Some(target.clone());
+                if target != follow.current_lang {
                     tracing::info!(
-                        from = %current_lang,
+                        from = %follow.current_lang,
                         to = %target,
                         buffered_samples = samples.len(),
                         "Cohere auto-switch on Stop: decoding in detected language"
                     );
-                    *current_lang = target.clone();
+                    follow.current_lang = target.clone();
                     let _ = slot.with(|engine| engine.set_language(&target));
                     prefetch = restart_scribe_prefetch(&config, &target);
-                    *switched_at_stop = true;
+                    switched = true;
                 }
-                break;
-            }
-            if !*resolved {
-                *resolved = true;
             }
         }
-        if *switched_at_stop && matches!(decoder, Decoder::Vad(_)) {
-            match VadBatchSession::new(vad(), SlotTranscoder { slot: slot.clone() }, vad_config) {
+        if switched && matches!(decoder, Decoder::Vad(_)) {
+            match VadBatchSession::new(
+                vad(),
+                SlotTranscoder { slot: slot.clone() },
+                follow.vad_config,
+            ) {
                 Ok(fresh) => decoder = Decoder::Vad(Box::new(fresh)),
                 Err(error) => {
                     tracing::warn!(%error, "Cohere Stop rebuild failed; using authoritative decode");
@@ -1067,20 +1090,49 @@ fn decode_thread(
             }
         }
     }
-    let started = Instant::now();
     let (text, words) = finish_decode(decoder, &slot, &samples, &emit);
-    let transcription_ms = started.elapsed().as_millis() as u64;
+    // Stop → the decoder's text (the language wait and the decode included).
+    let transcription_ms = control.stop_instant().elapsed().as_millis() as u64;
     clock.mark("decode");
-    let language = slot
-        .with(|engine| {
-            engine
-                .last_decoded_language()
-                .map(str::to_owned)
-                .or_else(|| engine.language())
-        })
+    if kind == CaptureKind::Dictation {
+        emit(LiveEvent::Transcribed);
+    }
+    // What the take was spoken in: the decoder's own answer for this run when
+    // it gives one, else the observer's estimate, else the configured hint.
+    // Scribe picks its model from it.
+    let known = |language: &String| !language.is_empty() && language != "auto";
+    let decoded_language = slot
+        .with(|engine| engine.last_decoded_language().map(str::to_owned))
         .ok()
         .flatten()
-        .filter(|language| !language.is_empty() && language != "auto");
+        .filter(known);
+    let cleans = kind == CaptureKind::Dictation
+        && config.post.scribe_provider.is_some()
+        && crate::scribe::worth_cleaning(&text);
+    let spoken = lang_follow.and_then(|follow| {
+        follow.spoken.or_else(|| {
+            // The observer's last look at a short take may still be running;
+            // it hangs up once done, so this never waits for nothing.
+            // A steered decoder already waited above.
+            let still_needed = cleans && decoded_language.is_none() && !follow.steers_decoder;
+            let wait = if still_needed {
+                LANGUAGE_WAIT_AT_STOP
+            } else {
+                Duration::ZERO
+            };
+            follow
+                .decision_rx
+                .recv_timeout(wait)
+                .ok()
+                .map(|LangDecision::Detected(language)| language)
+        })
+    });
+    let language = decoded_language.or(spoken).or_else(|| {
+        slot.with(|engine| engine.language())
+            .ok()
+            .flatten()
+            .filter(known)
+    });
     let model = slot
         .with(|engine| engine.engine_type().to_owned())
         .unwrap_or_default();
@@ -1104,12 +1156,15 @@ fn decode_thread(
     };
 
     // The cleanup the take froze while prefetching (same `[Terms: …]` line as
-    // the cached chunks). Used only while its runtime still runs: a Scribe
-    // that died meanwhile is reloaded by the provider, exactly as without
-    // prefetch.
+    // the cached chunks). Used only while its runtime still runs and it serves
+    // the take's language: otherwise the provider loads the right one, exactly
+    // as without prefetch.
     let mut post = config.post.clone();
     if let Some(frozen) = prefetch.take().and_then(ScribePrefetch::finish) {
-        if post.scribe.is_none() && frozen.runtime.is_running() {
+        if post.scribe.is_none()
+            && frozen.runtime.is_running()
+            && frozen.serves(language.as_deref().unwrap_or("auto"))
+        {
             post.scribe = Some(frozen);
         }
     }

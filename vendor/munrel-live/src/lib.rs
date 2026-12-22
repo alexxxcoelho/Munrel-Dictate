@@ -48,6 +48,7 @@ pub mod flac;
 pub mod import;
 pub mod lang_observer;
 pub mod models;
+pub mod presets;
 pub mod record;
 pub mod scribe;
 pub mod session;
@@ -69,6 +70,10 @@ pub use finalize::{PostProcess, TransformProvider, Transformed};
 pub use import::ImportEvent;
 pub use lang_observer::LanguageObservation;
 pub use models::EngineSpec;
+pub use presets::{
+    AiSourceKind, BuiltPrompt, CustomPreset, FallbackPolicy, PersonalApiFormat, Preset, PresetKind,
+    TransformOutcome, UndoEntry, UndoStack,
+};
 pub use record::{CaptureKind, HistoryTarget, Record, TrackAudio, TrackRole};
 pub use scribe::{
     ProcessingStep, ScribeCleanup, ScribeHost, ScribeModel, ScribePrefetch, ScribeProvider,
@@ -84,8 +89,14 @@ pub use types::{SttTuning, TranscriptionResult, TranscriptionSegment, WordTiming
 #[derive(Debug, Clone)]
 pub enum LiveEvent {
     State(LiveState),
+    /// After Stop: the decode just ended (« fin de la transcription »). The
+    /// filters, Scribe and the preset or workflow follow.
+    Transcribed,
     /// After Stop: the Scribe cleanup starts (loading its model if cold).
     Cleaning,
+    /// After Stop: the AI preset or workflow of the dictation starts (the host
+    /// knows its name; the pass is timed as the take's last step).
+    Applying,
     /// 0..1 meter values, every 50 ms (microphone, computer audio).
     Level {
         mic: f32,

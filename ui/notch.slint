@@ -14,11 +14,13 @@ import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
 import { CaptureBar, SurfaceControl } from "@munrel-first-run/secondary/capture-bar.slint";
 import { PastedCard } from "@munrel-first-run/secondary/dictation-notch.slint";
 import { StackEntry, StackCard } from "@munrel-first-run/secondary/stack-card.slint";
+import { Small } from "@munrel-first-run/munrel/atoms/text.slint";
+import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
 
 export component NotchWindow inherits Window {
     default-font-family: Theme.font;
     // Take phases: idle | listening | hands-free | transcribing | cleaning |
-    // pasted | no-voice | cancelled.
+    // applying | pasted | no-voice | cancelled.
     in property <string> phase: "idle";
     // The take is paused (⏸ pressed, or the pause shortcut).
     in property <bool> paused;
@@ -33,6 +35,8 @@ export component NotchWindow inherits Window {
     in property <string> pasted-title;
     in property <string> pasted-details;
     in property <string> pasted-link;
+    in property <string> preset-label: "Local";
+    in property <bool> preset-ai;
     // The frame, set once by the host for its platform.
     in property <length> frame-width: 380px;
     in property <length> frame-height: 420px;
@@ -47,12 +51,26 @@ export component NotchWindow inherits Window {
     callback copy-pasted();
     // The bubble pressed outside its buttons: move the window by hand.
     callback drag-window();
+    // The presets the ✦ control lists (the active one has the green dot), and
+    // the row the user picked.
+    in property <[StackEntry]> presets;
+    in-out property <bool> preset-open;
+    callback choose-preset(int /* index */);
+    callback open-preset-quick();
+    // Optional preset suggestion proposed after dictation.
+    in property <string> suggestion-title;
+    in property <string> suggestion-detail;
+    callback suggestion-accept();
+    callback suggestion-dismiss();
 
-    // Dictate's idle controls: « Dicter » on the left; the chevron is the bar's.
+    // Dictate's idle controls: « Dicter » on the left; compact preset indicator on the right.
     property <[SurfaceControl]> idle-left: [
         { id: "dictate", icon: Icons.mic, label: @tr("Dicter"), solid: false, enabled: true },
     ];
-    property <[SurfaceControl]> idle-right: [];
+    property <[SurfaceControl]> idle-right: [
+        { id: "preset", icon: Icons.sparkles, label: root.preset-label, solid: root.preset-ai, enabled: true },
+        { id: "preset-quick", icon: Icons.zap, label: @tr("Saisie rapide"), solid: false, enabled: true },
+    ];
 
     // ── The face, as Munrel's: folded at rest unless hovered or the
     // history is open; a take always shows. ──
@@ -72,19 +90,22 @@ export component NotchWindow inherits Window {
         }
     }
     property <bool> stack-visible: root.recent-open && root.phase == "idle" && root.recent.length > 0;
+    property <bool> preset-visible: root.preset-open && root.phase == "idle" && root.presets.length > 0;
+    property <bool> suggestion-visible: root.suggestion-title != "";
     property <string> face: root.recording ? "recording"
-        : root.phase == "transcribing" || root.phase == "cleaning" ? "processing"
+        : root.phase == "transcribing" || root.phase == "cleaning" || root.phase == "applying" ? "processing"
         : root.phase == "pasted" ? "ended"
         : root.phase == "no-voice" || root.phase == "cancelled" ? "notice"
-        : root.kind == "bubble" || root.hover-held || root.stack-visible ? "rest" : "strip";
+        : root.kind == "bubble" || root.hover-held || root.stack-visible || root.preset-visible || root.suggestion-visible ? "rest" : "strip";
     property <bool> show-pasted: root.phase == "pasted" && bar.expanded;
-    property <bool> below-visible: root.show-pasted || root.stack-visible;
-    // A new take starts with the result line folded.
+    property <bool> below-visible: root.show-pasted || root.stack-visible || root.preset-visible || root.suggestion-visible;
+    // A new take starts with the result line and the preset list folded.
     changed phase => {
         if (root.phase != "pasted") {
             bar.expanded = false;
             bar.copied = false;
         }
+        if (root.phase != "idle") { root.preset-open = false; }
     }
 
     // What is painted (the host's click-through rectangles): the bar, centred
@@ -119,7 +140,9 @@ export component NotchWindow inherits Window {
         chevron-dictations: true;
         chevron-enabled: root.recent.length > 0;
         stack-open: root.stack-visible;
-        processing-text: root.phase == "cleaning" ? @tr("Nettoyage Scribe") : @tr("Transcription");
+        processing-text: root.phase == "cleaning" ? @tr("Nettoyage Scribe")
+            : root.phase == "applying" ? @tr("Application du preset IA")
+            : @tr("Transcription");
         ready-text: @tr("Collé");
         result-text: root.pasted-title;
         notice-icon: root.phase == "no-voice" ? Icons.alert : Icons.close;
@@ -127,11 +150,23 @@ export component NotchWindow inherits Window {
         notice-text: root.phase == "no-voice" ? @tr("Aucune voix détectée") : @tr("Dictée annulée");
         control(id) => {
             if (id == "dictate") { root.start(); }
+            if (id == "preset") {
+                root.recent-open = false;
+                root.preset-open = !root.preset-open;
+            }
+            if (id == "preset-quick") {
+                root.recent-open = false;
+                root.preset-open = false;
+                root.open-preset-quick();
+            }
         }
         pause => { root.pause(); }
         stop => { root.stop(); }
         cancel => { root.cancel(); }
-        toggle-stack => { root.recent-open = !root.recent-open; }
+        toggle-stack => {
+            root.preset-open = false;
+            root.recent-open = !root.recent-open;
+        }
         copy => { root.copy-pasted(); }
         drag => { root.drag-window(); }
     }
@@ -148,6 +183,39 @@ export component NotchWindow inherits Window {
             spacing: 2px;
             alignment: LayoutAlignment.start;
 
+            if root.suggestion-visible : Rectangle {
+                background: Theme.bg-elevated;
+                border-radius: Theme.radius-surface;
+                border-width: 1px;
+                border-color: Theme.border-subtle;
+                HorizontalLayout {
+                    padding: Theme.space-s;
+                    spacing: Theme.space-s;
+                    cross-axis-alignment: center;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Small {
+                            text: root.suggestion-title;
+                            color: Theme.text-primary;
+                            overflow: elide;
+                        }
+                        if root.suggestion-detail != "" : Small {
+                            text: root.suggestion-detail;
+                            color: Theme.text-tertiary;
+                            overflow: elide;
+                        }
+                    }
+                    SmallButton {
+                        text: @tr("Oui");
+                        clicked => { root.suggestion-accept(); }
+                    }
+                    SmallButton {
+                        text: @tr("Non");
+                        clicked => { root.suggestion-dismiss(); }
+                    }
+                }
+            }
             if root.show-pasted : PastedCard {
                 title: root.pasted-title;
                 details: root.pasted-details;
@@ -165,6 +233,42 @@ export component NotchWindow inherits Window {
                     status: item.status;
                     closable: false;
                     open => { root.open-recent(i); }
+                }
+            }
+            // The presets: one card each, the active one marked; a click picks it.
+            // Taller than 5 rows: the list scrolls (wheel / trackpad).
+            if root.preset-visible : Flickable {
+                width: clamp(bar.shape-w, 300px, 360px);
+                height: min(preset-rows.preferred-height, 280px);
+                content-width: self.width;
+                content-height: preset-rows.preferred-height;
+                mouse-drag-pan-enabled: false;
+                preset-rows := VerticalLayout {
+                    width: parent.width;
+                    spacing: 2px;
+                    StackCard {
+                        kind: "chat";
+                        icon: Icons.zap;
+                        title: @tr("Saisie rapide…");
+                        reply: @tr("Saisir, coller ou dicter sur un preset");
+                        closable: false;
+                        open => {
+                            root.preset-open = false;
+                            root.open-preset-quick();
+                        }
+                    }
+                    for item[i] in root.presets : StackCard {
+                        kind: item.kind;
+                        icon: Icons.sparkles;
+                        title: item.title;
+                        reply: item.reply;
+                        status: item.status;
+                        closable: false;
+                        open => {
+                            root.preset-open = false;
+                            root.choose-preset(i);
+                        }
+                    }
                 }
             }
         }

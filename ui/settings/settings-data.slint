@@ -7,6 +7,8 @@
 //   action(id, arg)        a button
 //   hotkey-start / hotkey-key   the shortcut capture (munrel_first_run::hotkey)
 
+import { PickerOption } from "@munrel-first-run/munrel/molecules/picker.slint";
+
 // One model line of Réglages › Modèles.
 export struct ModelEntry {
     id: string,
@@ -38,7 +40,7 @@ export struct DictionaryEntry {
 }
 
 export global SettingsData {
-    // Section on screen: general | dictation | text | models | data | privacy | account | about.
+    // Section on screen: general | dictation | text | models | data | presets | privacy | account | about.
     in-out property <string> section: "general";
     // Sub-page of a section ("" = the section itself; "dictionary" under Texte).
     in-out property <string> subpage;
@@ -80,6 +82,35 @@ export global SettingsData {
     in-out property <bool> scribe-ready;
     in-out property <[DictionaryEntry]> dictionary;
     in-out property <string> dictionary-error;
+    // AI Presets & 5 user-chosen connections (default: LocalClean, offline).
+    in-out property <[string]> ai-preset-names;
+    in-out property <int> ai-preset-current;
+    // « Modèle d’IA » (Réglages › Modèles).
+    in-out property <[string]> ai-model-names;
+    in-out property <int> ai-model-current: -1;
+    in-out property <string> ai-service-label;
+    in-out property <string> ai-status;
+    in-out property <string> ai-preset-hotkey;
+    in-out property <bool> speak-to-edit;
+    in-out property <bool> can-undo-edit;
+    in-out property <bool> is-ios;
+
+    // ---- Modèle de décision
+    in-out property <bool> decision-enabled;
+    // 0 = managed, 1 = custom
+    in-out property <int> decision-mode;
+    in-out property <[string]> decision-managed-models;
+    in-out property <int> decision-managed-current;
+    in-out property <[PickerOption]> decision-picker-items;
+    in-out property <int> decision-picker-index;
+    in-out property <int> decision-picker-revision;
+    in-out property <string> decision-summary-label;
+    in-out property <string> decision-custom-url;
+    in-out property <string> decision-custom-model;
+    in-out property <string> decision-custom-key;
+    in-out property <bool> decision-has-custom-key;
+    in-out property <bool> decision-testing;
+    in-out property <string> decision-status;
 
     // ---- Modèles
     in-out property <string> disk-usage;
@@ -105,6 +136,15 @@ export global SettingsData {
     in-out property <bool> marketing;
     in-out property <bool> account-busy;
     in-out property <string> account-message;
+    in-out property <string> account-plan-label;
+    in-out property <string> account-credits-label;
+    in-out property <string> account-usage-label;
+    // Date the monthly AI gauge starts over, empty when unknown.
+    in-out property <string> account-reset-label;
+    // The plan includes monthly AI, whether or not its usage could be read.
+    in-out property <bool> account-ai-included;
+    in-out property <string> account-banner;
+    in-out property <bool> account-recharge-allowed: true;
 
     // ---- À propos
     in-out property <string> version;

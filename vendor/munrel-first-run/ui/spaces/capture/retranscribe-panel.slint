@@ -38,7 +38,7 @@ export component RetranscribePanel inherits Rectangle {
     in property <length> anchor-y;
     // Timed layout (interview / meeting): the « Séparer les voix » row.
     in property <bool> timed: true;
-    callback done(string /* language|diarize|scribe|model id */);
+    callback done(string /* language|diarize|scribe|model id|preset id */);
     callback cancel();
 
     property <[string]> languages: [@tr("Détection automatique"), @tr("Anglais"), @tr("Français"), @tr("Allemand"), @tr("Italien"), @tr("Espagnol")];
@@ -49,11 +49,16 @@ export component RetranscribePanel inherits Rectangle {
     // A real record lists the installed models; none = nothing to start.
     property <bool> has-model: CaptureBackend.real && CaptureBackend.stt-model-ids.length > 0;
     property <int> model: CaptureBackend.stt-model-current;
+    property <bool> has-presets: CaptureBackend.real && CaptureBackend.retranscribe-preset-ids.length > 0;
+    property <int> preset: CaptureBackend.retranscribe-preset-current;
 
     function start() {
         if (root.has-model) {
             root.done(root.codes[root.language] + "|" + (root.timed && root.diarize ? "1" : "0") + "|" + (root.scribe ? "1" : "0")
-                + "|" + CaptureBackend.stt-model-ids[root.model]);
+                + "|" + CaptureBackend.stt-model-ids[root.model]
+                + (root.has-presets && root.preset >= 0 && root.preset < CaptureBackend.retranscribe-preset-ids.length
+                    ? "|" + CaptureBackend.retranscribe-preset-ids[root.preset]
+                    : ""));
         }
     }
 
@@ -105,8 +110,24 @@ export component RetranscribePanel inherits Rectangle {
             }
             PanelRow {
                 label: @tr("Nettoyer avec Scribe");
-                last: true;
+                last: !root.has-presets;
                 Switch { checked <=> root.scribe; accessible-label: @tr("Nettoyer avec Scribe"); }
+            }
+            if root.has-presets : PanelRow {
+                label: @tr("Preset");
+                last: true;
+                VerticalLayout {
+                    alignment: center;
+                    Select {
+                        width: 160px;
+                        options: CaptureBackend.retranscribe-preset-names;
+                        current-index <=> root.preset;
+                        field-height: Theme.control-height;
+                        text-size: Theme.font-small;
+                        soft: true;
+                        searchable: CaptureBackend.retranscribe-preset-names.length > 6;
+                    }
+                }
             }
             HorizontalLayout {
                 padding-top: Theme.space-m;

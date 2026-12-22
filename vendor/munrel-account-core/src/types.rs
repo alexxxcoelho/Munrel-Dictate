@@ -155,9 +155,106 @@ pub(crate) struct OAuthPollWire {
     pub full_name: Option<String>,
 }
 
+/// Answer of `GET /api/account/summary`.
+///
+/// Every field defaults gracefully so older or partial server responses still
+/// deserialize. `balance_credits` is `f64` to preserve fractional balances.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountSummary {
+    pub offer_id: String,
+    #[serde(default, alias = "aiOfferId")]
+    pub ai_offer_id: Option<String>,
+    pub offer_name: String,
+    pub includes_managed_ai: bool,
+    pub usage_percent: Option<f64>,
+    pub renews_at: Option<String>,
+    pub balance_credits: f64,
+    pub zdr_enabled: bool,
+    pub zdr_org_locked: bool,
+    pub storage_used_bytes: u64,
+    pub storage_quota_bytes: u64,
+    pub status_banner: Option<String>,
+}
+
+/// Payload for `POST /api/ai/transform`. Sends ONLY transcript/selected text
+/// and formatting instruction — never voice audio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AiTransformRequest {
+    pub text: String,
+    pub system_prompt: String,
+    pub preset_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_language: Option<String>,
+}
+
+/// Answer of `POST /api/ai/transform`, covering both Wallet and included
+/// Munrel AI. Preserves fractional `balance_credits` when returned.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiTransformResponse {
+    pub text: String,
+    pub model: Option<String>,
+    pub balance_credits: Option<f64>,
+    pub usage_percent: Option<f64>,
+    pub source: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_summary_preserves_fractional_credits_and_defaults_missing_fields() {
+        let full: AccountSummary = serde_json::from_str(
+            r#"{
+                "offer_id": "cloud_dev",
+                "ai_offer_id": "ai_pro",
+                "offer_name": "Munrel Dev + Munrel AI Pro",
+                "includes_managed_ai": true,
+                "usage_percent": 42.5,
+                "renews_at": "2027-01-01T00:00:00Z",
+                "balance_credits": 3.75,
+                "zdr_enabled": true,
+                "zdr_org_locked": false,
+                "storage_used_bytes": 1024,
+                "storage_quota_bytes": 4096,
+                "status_banner": "All good"
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(full.offer_id, "cloud_dev");
+        assert_eq!(full.ai_offer_id.as_deref(), Some("ai_pro"));
+        assert_eq!(full.offer_name, "Munrel Dev + Munrel AI Pro");
+        assert!(full.includes_managed_ai);
+        assert_eq!(full.usage_percent, Some(42.5));
+        assert!((full.balance_credits - 3.75).abs() < f64::EPSILON);
+        assert!(full.zdr_enabled);
+        assert!(!full.zdr_org_locked);
+        assert_eq!(full.storage_used_bytes, 1024);
+        assert_eq!(full.storage_quota_bytes, 4096);
+        assert_eq!(full.status_banner.as_deref(), Some("All good"));
+
+        let partial: AccountSummary = serde_json::from_str(r#"{"balance_credits":0.125}"#).unwrap();
+        assert_eq!(partial.offer_id, "");
+        assert_eq!(partial.ai_offer_id, None);
+        assert!(!partial.includes_managed_ai);
+        assert!((partial.balance_credits - 0.125).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn ai_transform_response_preserves_fractional_balance() {
+        let resp: AiTransformResponse = serde_json::from_str(
+            r#"{"text":"Clean.","model":"m","balance_credits":1.875,"usage_percent":12.25,"source":"wallet"}"#,
+        )
+        .unwrap();
+        assert_eq!(resp.text, "Clean.");
+        assert_eq!(resp.balance_credits, Some(1.875));
+        assert_eq!(resp.usage_percent, Some(12.25));
+        assert_eq!(resp.source.as_deref(), Some("wallet"));
+    }
 
     #[test]
     fn token_pairs_accept_both_casings_and_a_missing_refresh_token() {

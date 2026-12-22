@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Setting fields: SettingRows with their control built in (switch, select, slider, segmented, button),
+// a fixed-width control slot and the page stack of a settings section.
+import { Theme } from "../tokens/theme.slint";
+import { Switch } from "../atoms/switch.slint";
+import { Slider } from "../atoms/slider.slint";
+import { Segmented } from "../atoms/segmented.slint";
+import { Button } from "../atoms/button.slint";
+import { Select } from "select.slint";
+import { SettingRow } from "rows.slint";
+
+export global SettingMetrics {
+    out property <length> control-width: 200px;
+}
+
+export component SettingControl inherits HorizontalLayout {
+    width: SettingMetrics.control-width;
+    @children
+}
+
+export component SettingPage inherits VerticalLayout {
+    spacing: Theme.space-xl;
+    alignment: start;
+}
+
+export component SettingSwitchRow inherits SettingRow {
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    Switch {
+        checked <=> root.checked;
+        accessible-label: root.label;
+        toggled(value) => { root.toggled(value); }
+    }
+}
+
+export component SettingSelectRow inherits SettingRow {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    callback changed-index(int);
+
+    SettingControl {
+        Select {
+            options: root.options;
+            current-index <=> root.current-index;
+            changed-index(index) => { root.changed-index(index); }
+        }
+    }
+}
+
+export component SettingSliderRow inherits SettingRow {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in-out property <float> value;
+    callback changed-value(float);
+
+    SettingControl {
+        Slider {
+            show-value: false;
+            label: "";
+            minimum: root.minimum;
+            maximum: root.maximum;
+            value <=> root.value;
+            changed-value(v) => { root.changed-value(v); }
+        }
+    }
+}
+
+export component SettingSegmentedRow inherits SettingRow {
+    in property <[string]> options;
+    in-out property <int> current-index;
+    callback changed-index(int);
+
+    Segmented {
+        options: root.options;
+        current-index <=> root.current-index;
+        changed-index(index) => { root.changed-index(index); }
+    }
+}
+
+export component SettingButtonRow inherits SettingRow {
+    in property <string> action;
+    in property <string> kind: "secondary";
+    callback clicked();
+
+    Button {
+        kind: root.kind;
+        text: root.action;
+        clicked => { root.clicked(); }
+    }
+}

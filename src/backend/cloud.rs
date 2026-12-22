@@ -21,8 +21,8 @@ use std::sync::{Arc, OnceLock};
 
 use munrel_account_core::session::Verification;
 use munrel_account_core::{
-    Account, Attribution, AuthApi, AuthError, LoginRequest, OAuthError, SecretTokenStore,
-    TokenStore,
+    Account, AccountSummary, AiTransformRequest, AiTransformResponse, Attribution, AuthApi,
+    AuthError, LoginRequest, OAuthError, SecretTokenStore, TokenStore,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -189,6 +189,8 @@ impl CloudError {
             CloudError::Network(detail) => {
                 #[cfg(target_os = "android")]
                 crate::android_log(&format!("CloudError::Network: {detail}"));
+                #[cfg(not(target_os = "android"))]
+                let _ = detail;
                 "Pas de connexion au serveur Munrel.".to_owned()
             }
             CloudError::Parse(detail) => format!("Réponse du serveur illisible ({detail})."),
@@ -461,6 +463,192 @@ impl Cloud {
             .await?;
         Ok(answer.data.into_iter().map(LocalModel::into_row).collect())
     }
+
+    /// An authenticated `GET` of the gateway, refreshed once on 401.
+    pub async fn get_json<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+    ) -> Result<T, CloudError> {
+        let api = self.account.api();
+        Ok(self
+            .account
+            .with_access(|token| async move { api.get_json::<T>(path, &token).await })
+            .await?)
+    }
+
+    /// `GET /api/intelligence/config`: managed provider base URL and ordered decision models.
+    pub async fn intelligence_config(&self) -> Result<IntelligenceConfig, CloudError> {
+        self.get_json("/api/intelligence/config").await
+    }
+
+    /// `POST /api/intelligence/credentials/claim` with `role: "decision"`.
+    /// Never falls back to another funding source; never logs the returned secret.
+    pub async fn claim_decision_credential(&self) -> Result<ClaimedDecisionCredential, CloudError> {
+        let base_url = self.base_url().to_owned();
+        let url = format!(
+            "{}/api/intelligence/credentials/claim",
+            base_url.trim_end_matches('/')
+        );
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(20))
+            .user_agent(USER_AGENT)
+            .build()
+            .map_err(|e| CloudError::Network(e.to_string()))?;
+        let token = self
+            .account
+            .store()
+            .load()
+            .await
+            .map_err(|e| CloudError::Storage(e.0))?
+            .ok_or(CloudError::Unauthorized)?
+            .access_token;
+        let body = serde_json::json!({
+            "provider": "openrouter",
+            "role": "decision"
+        });
+        let send = |bearer: &str| client.post(&url).bearer_auth(bearer).json(&body).send();
+        let mut resp = send(&token)
+            .await
+            .map_err(|e| CloudError::Network(e.to_string()))?;
+        if resp.status().as_u16() == 401 {
+            munrel_account_core::session::refresh(self.account.api(), &**self.account.store())
+                .await?;
+            let fresh = self
+                .account
+                .store()
+                .load()
+                .await
+                .map_err(|e| CloudError::Storage(e.0))?
+                .ok_or(CloudError::Unauthorized)?
+                .access_token;
+            resp = send(&fresh)
+                .await
+                .map_err(|e| CloudError::Network(e.to_string()))?;
+        }
+        let status = resp.status().as_u16();
+        if status == 401 {
+            return Err(CloudError::Unauthorized);
+        }
+        if !resp.status().is_success() {
+            let text = resp.text().await.unwrap_or_default();
+            let message = serde_json::from_str::<Value>(&text)
+                .ok()
+                .and_then(|v| {
+                    v.get("message")
+                        .or_else(|| v.get("error"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| text.chars().take(240).collect());
+            return Err(CloudError::Api { status, message });
+        }
+        resp.json::<ClaimedDecisionCredential>()
+            .await
+            .map_err(|e| CloudError::Parse(e.to_string()))
+    }
+
+    /// `GET /api/account/summary`: plan, included AI flag, fractional Wallet
+    /// balance, usage percentage, ZDR state, storage quota, and status banner.
+    pub async fn fetch_account_summary(&self) -> Result<AccountSummary, CloudError> {
+        Ok(self.account.fetch_account_summary().await?)
+    }
+
+    /// `POST /api/ai/transform`: transform transcript/selected text using the
+    /// user's Munrel account (Wallet or included Munrel AI).
+    pub async fn ai_transform(
+        &self,
+        request: &AiTransformRequest,
+    ) -> Result<AiTransformResponse, CloudError> {
+        Ok(self.account.ai_transform(request).await?)
+    }
+}
+
+/// Non-secret managed AI configuration returned by `GET /api/intelligence/config`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct IntelligenceConfig {
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub default_model: Option<String>,
+    #[serde(default)]
+    pub allowed_models: Vec<String>,
+    #[serde(default)]
+    pub decision_model: Option<String>,
+    #[serde(default)]
+    pub decision_models: Vec<String>,
+    #[serde(default)]
+    pub decision_model_details: Vec<munrel_providers::catalogue::ManagedModel>,
+}
+
+/// Managed decision credential returned by `POST /api/intelligence/credentials/claim`.
+/// `Debug` intentionally omits `secret`.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ClaimedDecisionCredential {
+    pub secret: String,
+    pub base_url: String,
+    pub expires_at: String,
+}
+
+impl std::fmt::Debug for ClaimedDecisionCredential {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClaimedDecisionCredential")
+            .field("base_url", &self.base_url)
+            .field("expires_at", &self.expires_at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// OS secret store entry name for the cached managed decision credential.
+pub const MANAGED_DECISION_SECRET: &str = "managed_decision_cred";
+
+/// Loads a cached managed decision credential from the OS secret store if it
+/// still has more than one hour before `expires_at`.
+pub async fn load_cached_decision_credential() -> Option<ClaimedDecisionCredential> {
+    let raw = get_secret(MANAGED_DECISION_SECRET).await.ok()??;
+    let cred: ClaimedDecisionCredential = serde_json::from_str(&raw).ok()?;
+    let expires = chrono::DateTime::parse_from_rfc3339(&cred.expires_at).ok()?;
+    if chrono::Utc::now() + chrono::Duration::hours(1) < expires.with_timezone(&chrono::Utc) {
+        Some(cred)
+    } else {
+        None
+    }
+}
+
+/// Saves a managed decision credential to the OS secret store.
+pub async fn save_cached_decision_credential(
+    cred: &ClaimedDecisionCredential,
+) -> Result<(), CloudError> {
+    let raw = serde_json::to_string(cred).map_err(|e| CloudError::Parse(e.to_string()))?;
+    set_secret(MANAGED_DECISION_SECRET, &raw).await
+}
+
+/// Deletes the cached managed decision credential (e.g. after 401/403).
+pub async fn forget_cached_decision_credential() {
+    let _ = delete_secret(MANAGED_DECISION_SECRET).await;
+}
+
+/// Read a named non-session secret from the app's OS secret store.
+pub async fn get_secret(name: &str) -> Result<Option<String>, CloudError> {
+    store()
+        .get_secret(name)
+        .await
+        .map_err(|error| CloudError::Storage(error.0))
+}
+
+/// Store a named non-session secret in the app's OS secret store.
+pub async fn set_secret(name: &str, value: &str) -> Result<(), CloudError> {
+    store()
+        .set_secret(name, value)
+        .await
+        .map_err(|error| CloudError::Storage(error.0))
+}
+
+/// Delete a named non-session secret from the app's OS secret store.
+pub async fn delete_secret(name: &str) -> Result<(), CloudError> {
+    store()
+        .delete_secret(name)
+        .await
+        .map_err(|error| CloudError::Storage(error.0))
 }
 
 /// The speech rows of the catalogue, in Munrel's family order, each id once.

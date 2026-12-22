@@ -1,0 +1,556 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Shared AI Presets Studio (`SharedPresetsView` + `PresetEditor`):
+// two-column list + full preset editor (icon picker, name, description,
+// reasoning toggle, prompt with placeholder token chips, variables table,
+// and active variable values), used across Munrel apps.
+
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { SpecialItem } from "../munrel/tokens/special-item.slint";
+import { Headline, Caption, Hint, Small } from "../munrel/atoms/text.slint";
+import { SectionCaption } from "../munrel/atoms/section-caption.slint";
+import { Hairline } from "../munrel/atoms/hairline.slint";
+import { Badge } from "../munrel/atoms/badge.slint";
+import { Button } from "../munrel/atoms/button.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { IconButton } from "../munrel/atoms/icon-button.slint";
+import { TextField } from "../munrel/atoms/text-field.slint";
+import { TextArea } from "../munrel/atoms/text-area.slint";
+import { Select } from "../munrel/molecules/select.slint";
+import { EmptyMessage } from "../munrel/molecules/empty-message.slint";
+import { ObjectListHead, ObjectRow } from "../munrel/molecules/object-list.slint";
+import { Banner } from "../munrel/molecules/feedback.slint";
+import { EmojiField } from "../munrel/molecules/emoji-picker.slint";
+import { PromptTokens } from "../munrel/molecules/prompt-tokens.slint";
+import { SettingSwitchRow } from "../munrel/molecules/setting-fields.slint";
+import { ModalDialog, ModalContent } from "../munrel/organisms/modal-overlay.slint";
+import { TourTarget } from "../munrel/molecules/tour.slint";
+
+export struct AutoPresetVar {
+    name: string,
+    label: string,
+    options: string,
+    fallback: string,
+    value: string,
+    choices: [string],
+    fallback-index: int,
+    value-index: int,
+}
+
+export struct AutoPreset {
+    id: string,
+    name: string,
+    meta: string,
+    icon: string,
+    description: string,
+    prompt: string,
+    deletable: bool,
+    thinking: bool,
+    variables: [AutoPresetVar],
+}
+
+export struct TokenInsert {
+    text: string,
+    caret: int,
+}
+
+export component ListColumn inherits Rectangle {
+    in property <length> column: 320px;
+    width: root.column;
+    horizontal-stretch: 0;
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.border;
+    }
+    VerticalLayout {
+        padding-right: 1px;
+        @children
+    }
+}
+
+export component ListScroll inherits Rectangle {
+    vertical-stretch: 1;
+
+    Flickable {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: col.preferred-height;
+        mouse-drag-pan-enabled: false;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-bottom: Theme.space-m;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+export component ListEmpty inherits HorizontalLayout {
+    in property <string> text;
+    padding: 10px;
+    Small { text: root.text; }
+}
+
+export component ColumnCaption inherits Caption {
+    in property <float> stretch: 1;
+    horizontal-stretch: root.stretch;
+    letter-spacing: 0.55px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component TableLine inherits Rectangle {
+    in property <bool> header;
+    height: root.header ? 36px : 45px;
+
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+        spacing: Theme.space-m;
+        @children
+    }
+    Hairline { tone: "border"; }
+}
+
+export component FormScroll inherits Rectangle {
+    in property <length> gap: Theme.space-m;
+    vertical-stretch: 1;
+
+    Flickable {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: col.preferred-height;
+        mouse-drag-pan-enabled: false;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding-left: Theme.space-xl;
+            padding-right: Theme.space-xl;
+            padding-top: Theme.space-m;
+            padding-bottom: Theme.space-xl;
+            spacing: root.gap;
+            alignment: start;
+            @children
+        }
+    }
+}
+
+global VarColumns {
+    out property <length> name: 128px;
+    out property <length> label: 150px;
+    out property <length> fallback: 150px;
+    out property <length> remove: 28px;
+}
+
+// One global for every app that shows the presets: the host's Rust fills it
+// (`presets_glue!`) and the view below reads it, so no app wires fields.
+export global PresetsData {
+    in-out property <[AutoPreset]> presets;
+    in-out property <int> selected-preset: -1;
+    in-out property <bool> preset-created;
+    // The editor's form: the edited preset ("new" = the draft) and its fields.
+    in-out property <string> preset-id;
+    in-out property <string> preset-name;
+    in-out property <string> preset-icon: "✨";
+    in-out property <string> preset-description;
+    in-out property <string> preset-prompt;
+    in-out property <bool> preset-deletable: true;
+    in-out property <bool> preset-thinking;
+    in-out property <[AutoPresetVar]> preset-vars;
+    in-out property <string> preset-error;
+    in-out property <[SpecialItem]> emojis;
+    in-out property <string> emoji-query;
+
+    // For an app where one preset runs on every dictation.
+    in-out property <bool> show-activate;
+    in-out property <string> active-preset-id;
+
+    callback preset-save();
+    callback preset-delete(string /* preset id */);
+    // A copy of a listed preset's variables, for the form.
+    pure callback preset-vars-of(int /* preset index */) -> [AutoPresetVar];
+    callback preset-var-add();
+    callback preset-var-remove(int);
+    callback preset-var-edited(int, string /* field */, string /* text */);
+    pure callback insert-token(string /* text */, int /* anchor */, int /* caret */, string /* token */) -> TokenInsert;
+    callback emoji-search(string);
+    callback activate-preset(string /* preset id, "" = none */);
+    callback quick-ask(string /* preset id */);
+    callback open-marketplace();
+    // « Saved », « deleted »: shown the way the host shows its notices.
+    callback notify(string /* tone */, string /* text */, string /* change: saved | deleted */);
+
+    public function open-preset(i: int) {
+        root.selected-preset = i;
+        root.preset-id = root.presets[i].id;
+        root.preset-name = root.presets[i].name;
+        root.preset-icon = root.presets[i].icon;
+        root.preset-description = root.presets[i].description;
+        root.preset-prompt = root.presets[i].prompt;
+        root.preset-deletable = root.presets[i].deletable;
+        root.preset-thinking = root.presets[i].thinking;
+        root.preset-vars = root.preset-vars-of(i);
+        root.preset-error = "";
+    }
+
+    // « Nouveau »: the draft row (after the listed presets) with an empty form.
+    public function new-preset() {
+        root.preset-created = true;
+        root.selected-preset = root.presets.length;
+        root.preset-id = "new";
+        root.preset-name = "";
+        root.preset-icon = "✨";
+        root.preset-description = "";
+        root.preset-prompt = "";
+        root.preset-deletable = true;
+        root.preset-thinking = false;
+        root.preset-vars = [];
+        root.preset-error = "";
+    }
+}
+
+// Owns the prompt field so « Insérer » can read the caret: the editor itself
+// is mounted only while a preset is selected, and a root function cannot
+// reach an id inside that `if`.
+component PresetPromptFields inherits VerticalLayout {
+    spacing: Theme.space-s;
+
+    function insert(token: string) {
+        let r = PresetsData.insert-token(PresetsData.preset-prompt, prompt.anchor, prompt.caret, token);
+        PresetsData.preset-prompt = r.text;
+        prompt.place-caret(r.caret);
+    }
+
+    prompt := TextArea {
+        label: @tr("Prompt");
+        label-size: Theme.font-body;
+        box-height: 200px;
+        placeholder: @tr("Ce que l’IA fait du texte. Exemple : reformule {{{{text}}}} en email professionnel, ton {{{{ton}}}}.");
+        text <=> PresetsData.preset-prompt;
+    }
+    PromptTokens {
+        labels: [@tr("Texte dicté"), @tr("Texte sélectionné"), @tr("Presse-papiers")];
+        tokens: ["{{text}}", "{{selected_text}}", "{{clipboard}}"];
+        insert(t) => { root.insert(t); }
+        for v in PresetsData.preset-vars : SmallButton {
+            kind: "soft";
+            text: "{{" + v.name + "}}";
+            visible: v.name != "";
+            width: v.name != "" ? self.preferred-width : 0px;
+            clicked => { root.insert("{{" + v.name + "}}"); }
+        }
+    }
+}
+
+// What a preset asks when it is chosen (which language, which style): the
+// host fills this and hears the pick.
+export global PresetAsk {
+    in-out property <bool> open;
+    in-out property <string> title;
+    in-out property <string> label;
+    in-out property <[string]> choices;
+    in-out property <int> current: -1;
+    callback answer(int /* choice index */);
+}
+
+// Mounted with `if PresetAsk.open`, as a late child of the window.
+export component PresetQuestionDialog inherits Rectangle {
+    ModalDialog {
+        width: 100%;
+        height: 100%;
+        panel-width: 360px;
+        title: PresetAsk.title;
+        description: PresetAsk.label;
+        close => { PresetAsk.open = false; }
+        submit => {
+            if (PresetAsk.current >= 0) {
+                PresetAsk.answer(PresetAsk.current);
+            }
+        }
+        ModalContent {
+            spacing: 0px;
+            for choice[i] in PresetAsk.choices : ObjectRow {
+                title: choice;
+                selected: PresetAsk.current == i;
+                clicked => { PresetAsk.answer(i); }
+            }
+        }
+    }
+}
+
+export component SharedPresetsView inherits Rectangle {
+    in property <string> query;
+    // A narrower list for a narrower window.
+    in property <length> list-width: 320px;
+
+    pure function matches(text: string, q: string) -> bool {
+        return q == "" || text.to-lowercase().replace-all(q.to-lowercase(), "") != text.to-lowercase();
+    }
+
+    pure function shown(i: int) -> bool {
+        return root.matches(PresetsData.presets[i].name + " " + PresetsData.presets[i].description, root.query);
+    }
+    property <bool> any: PresetsData.presets.length > 0;
+    property <int> draft-index: PresetsData.presets.length;
+    property <bool> is-draft: PresetsData.preset-id == "new";
+    property <bool> is-active: PresetsData.show-activate && !root.is-draft && PresetsData.preset-id != "" && PresetsData.preset-id == PresetsData.active-preset-id;
+
+    HorizontalLayout {
+        ListColumn {
+            column: root.list-width;
+            ObjectListHead {
+                title: @tr("Presets IA");
+                SmallButton { kind: "soft"; text: @tr("Nouveau"); clicked => { PresetsData.new-preset(); } }
+            }
+            ListScroll {
+                for p[i] in PresetsData.presets : ObjectRow {
+                    visible: root.shown(i);
+                    height: self.visible ? (p.meta != "" ? 57px : 38px) : 0px;
+                    lead: p.icon;
+                    title: p.name;
+                    meta: p.meta;
+                    trailing: PresetsData.show-activate && p.id == PresetsData.active-preset-id ? @tr("Actif") : "";
+                    selected: PresetsData.selected-preset == i;
+                    clicked => { if (PresetsData.selected-preset != i) { PresetsData.open-preset(i); } }
+                }
+                if PresetsData.preset-created : ObjectRow {
+                    lead: PresetsData.selected-preset == root.draft-index ? PresetsData.preset-icon : "✨";
+                    title: @tr("Nouveau preset");
+                    selected: PresetsData.selected-preset == root.draft-index;
+                    clicked => { if (PresetsData.selected-preset != root.draft-index) { PresetsData.new-preset(); } }
+                }
+                if !root.any && !PresetsData.preset-created : ListEmpty {
+                    text: root.query != "" ? @tr("Rien ne correspond à cette recherche.") : @tr("Aucun preset IA");
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if PresetsData.selected-preset < 0 && !root.any : EmptyMessage {
+                icon: Icons.zap;
+                title: @tr("Aucun preset installé");
+                text: @tr("Parcourez le marketplace pour installer des presets prêts à l’emploi, ou créez-en un sur mesure.");
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Button {
+                        kind: "primary";
+                        text: @tr("Parcourir le marketplace");
+                        text-size: Theme.font-small;
+                        clicked => { PresetsData.open-marketplace(); }
+                    }
+                    SmallButton { kind: "soft"; text: @tr("Nouveau"); clicked => { PresetsData.new-preset(); } }
+                }
+            }
+            if PresetsData.selected-preset < 0 && root.any : EmptyMessage {
+                title: @tr("Sélectionnez un preset");
+                text: @tr("Choisissez un preset à gauche pour modifier son prompt, son icône et ses variables.");
+                SmallButton { kind: "soft"; text: @tr("Nouveau"); clicked => { PresetsData.new-preset(); } }
+            }
+            if PresetsData.selected-preset >= 0 : VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: Theme.space-l;
+                    height: 44px;
+                    spacing: Theme.space-s;
+                    Headline {
+                        text: PresetsData.preset-name != "" ? PresetsData.preset-name : @tr("Nouveau preset");
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if !root.is-draft && PresetsData.preset-id != "" : VerticalLayout {
+                        alignment: center;
+                        SmallButton {
+                            kind: "soft";
+                            icon: Icons.zap;
+                            text: @tr("Saisie rapide");
+                            clicked => { PresetsData.quick-ask(PresetsData.preset-id); }
+                        }
+                    }
+                    if PresetsData.show-activate && !root.is-draft && PresetsData.preset-id != "" : VerticalLayout {
+                        alignment: center;
+                        if root.is-active : SmallButton {
+                            kind: "soft";
+                            text: @tr("Actif · Désactiver");
+                            clicked => { PresetsData.activate-preset(""); }
+                        }
+                        if !root.is-active : SmallButton {
+                            kind: "outline";
+                            text: @tr("Utiliser pour dicter");
+                            clicked => { PresetsData.activate-preset(PresetsData.preset-id); }
+                        }
+                    }
+                    if PresetsData.preset-deletable : VerticalLayout {
+                        alignment: center;
+                        SmallButton {
+                            kind: "ghost";
+                            text: root.is-draft ? @tr("Annuler") : @tr("Supprimer");
+                            clicked => {
+                                if (root.draft-index == PresetsData.selected-preset) {
+                                    PresetsData.preset-created = false;
+                                    PresetsData.selected-preset = -1;
+                                } else {
+                                    PresetsData.preset-delete(PresetsData.preset-id);
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            kind: "primary";
+                            text: @tr("Enregistrer");
+                            text-size: Theme.font-small;
+                            clicked => { PresetsData.preset-save(); }
+                        }
+                    }
+                }
+                FormScroll {
+                    if PresetsData.preset-error != "" : Banner {
+                        tone: "error";
+                        text: PresetsData.preset-error;
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-m;
+                        EmojiField {
+                            width: 72px;
+                            label: @tr("Icône");
+                            label-size: Theme.font-body;
+                            value: PresetsData.preset-icon;
+                            items: PresetsData.emojis;
+                            query: PresetsData.emoji-query;
+                            search(t) => { PresetsData.emoji-search(t); }
+                            picked(e) => { PresetsData.preset-icon = e; }
+                        }
+                        TextField {
+                            label: @tr("Nom");
+                            label-size: Theme.font-body;
+                            placeholder: @tr("Email professionnel");
+                            text <=> PresetsData.preset-name;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    TextField {
+                        label: @tr("Description");
+                        label-size: Theme.font-body;
+                        placeholder: @tr("Ce que fait ce preset, en une phrase");
+                        text <=> PresetsData.preset-description;
+                    }
+                    SettingSwitchRow {
+                        label: @tr("Réflexion");
+                        detail: @tr("Le modèle réfléchit avant de répondre : plus juste sur les demandes complexes, mais plus lent. Désactivée : réponse rapide.");
+                        checked <=> PresetsData.preset-thinking;
+                    }
+
+                    TourTarget {
+                        tips: "automations.presets.edit";
+                        PresetPromptFields { }
+                    }
+
+                    VerticalLayout {
+                        spacing: Theme.space-s;
+                        HorizontalLayout {
+                            SectionCaption { vertical-alignment: center; text: @tr("VARIABLES"); horizontal-stretch: 1; }
+                            SmallButton {
+                                kind: "ghost";
+                                icon: Icons.plus;
+                                text: @tr("Ajouter une variable");
+                                clicked => { PresetsData.preset-var-add(); }
+                            }
+                        }
+                        if PresetsData.preset-vars.length == 0 : Hint {
+                            text: @tr("Aucune variable. Une variable est un choix fait à l’usage (ton, langue…), placé dans le prompt avec {{{{nom}}}}.");
+                        }
+                        if PresetsData.preset-vars.length > 0 : HorizontalLayout {
+                            spacing: Theme.space-s;
+                            Caption { text: @tr("Nom"); width: VarColumns.name; }
+                            Caption { text: @tr("Libellé"); width: VarColumns.label; }
+                            Caption { text: @tr("Options (séparées par des virgules)"); horizontal-stretch: 1; }
+                            Caption { text: @tr("Défaut"); width: VarColumns.fallback; }
+                            Rectangle { width: VarColumns.remove; }
+                        }
+                        for v[i] in PresetsData.preset-vars : HorizontalLayout {
+                            spacing: Theme.space-s;
+                            TextField {
+                                width: VarColumns.name;
+                                placeholder: "ton";
+                                text: v.name;
+                                edited(t) => { PresetsData.preset-var-edited(i, "name", t); }
+                            }
+                            TextField {
+                                width: VarColumns.label;
+                                placeholder: @tr("Ton");
+                                text: v.label;
+                                edited(t) => { PresetsData.preset-var-edited(i, "label", t); }
+                            }
+                            TextField {
+                                horizontal-stretch: 1;
+                                placeholder: @tr("formel, amical — vide : texte libre");
+                                text: v.options;
+                                edited(t) => { PresetsData.preset-var-edited(i, "options", t); }
+                            }
+                            if v.choices.length > 0 : Select {
+                                width: VarColumns.fallback;
+                                options: v.choices;
+                                current-index: v.fallback-index;
+                                changed-index(k) => { PresetsData.preset-var-edited(i, "fallback", v.choices[k]); }
+                            }
+                            if v.choices.length == 0 : TextField {
+                                width: VarColumns.fallback;
+                                placeholder: "—";
+                                text: v.fallback;
+                                edited(t) => { PresetsData.preset-var-edited(i, "fallback", t); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    size: VarColumns.remove;
+                                    icon: Icons.trash;
+                                    label: @tr("Retirer la variable");
+                                    clicked => { PresetsData.preset-var-remove(i); }
+                                }
+                            }
+                        }
+                    }
+
+                    if PresetsData.preset-vars.length > 0 : VerticalLayout {
+                        spacing: Theme.space-s;
+                        SectionCaption { vertical-alignment: center; text: @tr("VALEURS UTILISÉES"); }
+                        for v[i] in PresetsData.preset-vars : VerticalLayout {
+                            visible: v.name != "";
+                            height: v.name != "" ? self.preferred-height : 0px;
+                            if v.choices.length > 0 : Select {
+                                label: v.label != "" ? v.label : v.name;
+                                label-size: Theme.font-body;
+                                options: v.choices;
+                                current-index: v.value-index;
+                                changed-index(k) => { PresetsData.preset-var-edited(i, "value", v.choices[k]); }
+                            }
+                            if v.choices.length == 0 : TextField {
+                                label: v.label != "" ? v.label : v.name;
+                                label-size: Theme.font-body;
+                                placeholder: v.fallback;
+                                text: v.value;
+                                edited(t) => { PresetsData.preset-var-edited(i, "value", t); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

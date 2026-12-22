@@ -382,7 +382,7 @@ export component RecordDetail inherits Rectangle {
     // A preset / workflow running on this record (CaptureBackend.applying-*).
     property <bool> applying: CaptureBackend.applying-record != "" && CaptureBackend.applying-record == root.record.id;
     // Smart Decisions' proposal for this record, until applied or ignored.
-    property <bool> suggested: !CaptureBackend.standalone && !root.record.ask && !root.applying
+    property <bool> suggested: !root.record.ask && !root.applying
         && CaptureBackend.suggestion-record != "" && CaptureBackend.suggestion-record == root.record.id;
 
     property <bool> playing;
@@ -500,6 +500,7 @@ export component RecordDetail inherits Rectangle {
 
     function reset() {
         let same = root.record.id != "" && root.record.id == root.last-record-id;
+        let prev-count = root.versions.length;
         root.last-record-id = root.record.id;
         if (root.record.versions.length > 0) {
             root.versions = root.record.versions;
@@ -509,7 +510,14 @@ export component RecordDetail inherits Rectangle {
             ];
         }
         if (same) {
-            root.active = clamp(root.active, 0, max(0, root.versions.length - 1));
+            if (root.versions.length > prev-count) {
+                root.previous = root.active;
+                root.active = root.record.latest > 0 && root.record.latest < root.versions.length
+                    ? root.record.latest
+                    : root.versions.length - 1;
+            } else {
+                root.active = clamp(root.active, 0, max(0, root.versions.length - 1));
+            }
             root.generated = root.versions.length - 1;
             root.blocks = root.versions[root.active].blocks;
             root.close-overlays();

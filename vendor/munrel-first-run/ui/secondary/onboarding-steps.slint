@@ -19,14 +19,6 @@ import { OnboardingConfig } from "onboarding-config.slint";
 import { SignInForm } from "sign-in-form.slint";
 import { LoginState } from "../settings/login-state.slint";
 
-// One row of the cleanup-language list (filled by the host).
-export struct HeroOption {
-    name: string,
-    meta: string,
-    recommended: bool,
-    installed: bool
-}
-
 export component OnboardingSteps inherits Rectangle {
     in property <int> step;
     // Language
@@ -44,11 +36,6 @@ export component OnboardingSteps inherits Rectangle {
     in-out property <bool> mic-granted;
     in-out property <bool> keychain-granted;
     in-out property <bool> accessibility-granted;
-    // Model step: the host's STT catalogue (ModelsData.choices).
-    in-out property <[ModelChoice]> models;
-    in-out property <int> model;
-    in-out property <[HeroOption]> cleanup;
-    in-out property <[bool]> cleanup-on;
     in-out property <bool> context-enabled;
     in-out property <bool> auto-copy;
     in-out property <bool> auto-paste;
@@ -301,49 +288,24 @@ export component OnboardingSteps inherits Rectangle {
         }
 
         // ---------- 6 · Model ----------
+        // Several models may be ticked; the last step downloads them.
         if root.step == 6 : VerticalLayout {
             padding-top: 8px;
             spacing: 12px;
             VerticalLayout {
                 spacing: 8px;
-                for option[i] in root.models : HeroOptionCard {
+                for option in ModelsData.choices : HeroOptionCard {
+                    checkbox: true;
                     text: option.name;
                     meta: option.meta;
                     badge: option.recommended ? @tr("Recommandé") : "";
                     done: option.installed;
-                    selected: i == root.model;
-                    clicked => {
-                        root.model = i;
-                        // An installed card becomes the active model now; a downloaded
-                        // one is activated by the host when its install ends.
-                        if (option.installed) {
-                            OnboardingConfig.set("echo.active_model_id", option.id);
-                        }
-                    }
+                    selected: option.checked;
+                    clicked => { ModelsData.action("onboarding_toggle", option.id); }
                 }
-            }
-            if root.models.length > 0 && !root.models[root.model].installed && !root.models[root.model].busy : HorizontalLayout {
-                alignment: start;
-                HeroPrimaryButton {
-                    compact: true;
-                    horizontal-stretch: 0;
-                    text: @tr("Télécharger {} ({})", root.models[root.model].name, root.models[root.model].meta);
-                    // The install runs in the host app.
-                    clicked => { ModelsData.action("install_model", root.models[root.model].id); }
-                }
-            }
-            if root.models.length > 0 && root.models[root.model].busy : VerticalLayout {
-                spacing: 4px;
-                HeroSmall { text: @tr("Téléchargement"); color: HeroInk.secondary; }
-                Progress { progress: root.models[root.model].percent / 100; }
             }
             if ModelsData.status != "" : HeroSmall { text: ModelsData.status; color: HeroInk.secondary; }
-            if root.models.length > 0 && root.models[root.model].installed : HeroText {
-                text: @tr("✓ {} prêt", root.models[root.model].name);
-                font-size: 12px;
-                color: Theme.success;
-            }
-            HeroSmall { text: @tr("Le modèle doit être entièrement téléchargé avant de pouvoir continuer."); }
+            HeroSmall { text: @tr("Cochez un ou plusieurs modèles. Rien ne se télécharge avant la dernière étape."); }
         }
 
         // ---------- 7 · Cleanup languages (Scribe) ----------
@@ -352,15 +314,20 @@ export component OnboardingSteps inherits Rectangle {
             spacing: 12px;
             VerticalLayout {
                 spacing: 8px;
-                for option[i] in root.cleanup : HeroOptionCard {
+                for option in ModelsData.cleanup-choices : HeroOptionCard {
                     checkbox: true;
                     text: option.name;
                     meta: option.meta;
-                    selected: root.cleanup-on[i];
-                    clicked => { root.cleanup-on[i] = !root.cleanup-on[i]; }
+                    done: option.installed;
+                    selected: option.checked;
+                    clicked => { ModelsData.action("onboarding_toggle_cleanup", option.id); }
                 }
             }
-            HeroSmall { text: @tr("Le nettoyage est facultatif. Vous pouvez continuer maintenant et ajouter des langues plus tard dans les Réglages."); }
+            if ModelsData.cleanup-choices.length == 0 : HeroSmall {
+                text: @tr("Aucune langue de nettoyage disponible pour le moment. Vous pourrez en ajouter dans les Réglages.");
+                color: HeroInk.secondary;
+            }
+            HeroSmall { text: @tr("Le nettoyage est facultatif. Cochez les langues que vous dictez : la bonne est chargée selon la langue parlée."); }
         }
 
         // ---------- 8 · Personalization ----------
@@ -476,15 +443,46 @@ export component OnboardingSteps inherits Rectangle {
         }
 
         // ---------- 12 · Ready ----------
-        if root.step == 12 : HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            HeroText {
-                text: @tr("Votre raccourci de dictée");
-                color: HeroInk.secondary;
-                vertical-alignment: center;
+        // What the button downloads, then the shortcut to remember.
+        if root.step == 12 : VerticalLayout {
+            spacing: 12px;
+            if ModelsData.downloads.length > 0 : HeroCard {
+                for item[i] in ModelsData.downloads : HeroSettingRow {
+                    label: item.name;
+                    description: item.cleanup ? @tr("Nettoyage Scribe · {}", item.meta) : @tr("Transcription · {}", item.meta);
+                    last: i == ModelsData.downloads.length - 1;
+                    HeroBadge {
+                        text: item.installed ? @tr("Installé")
+                            : item.failed ? @tr("Échec")
+                            : item.busy ? @tr("{} %", item.percent)
+                            : ModelsData.onboarding-phase == "choose" ? @tr("À télécharger") : @tr("En attente");
+                        tone: item.installed ? "success" : "neutral";
+                    }
+                }
             }
-            for key in root.hotkey : HeroKey { text: key; }
+            if ModelsData.onboarding-phase == "choose" && ModelsData.download-size != "" : HeroSmall {
+                text: @tr("À télécharger : {}", ModelsData.download-size);
+                color: HeroInk.secondary;
+            }
+            if ModelsData.onboarding-phase == "downloading" : HeroSmall {
+                text: @tr("Vous pourrez commencer dès qu’un modèle de transcription et une langue de nettoyage seront installés ; le reste continue en arrière-plan.");
+                color: HeroInk.secondary;
+            }
+            if ModelsData.onboarding-phase == "ready" && ModelsData.download-size != "" : HeroSmall {
+                text: @tr("C’est suffisant pour commencer ; le reste continue en arrière-plan.");
+                color: Theme.success;
+            }
+            if ModelsData.status != "" : HeroSmall { text: ModelsData.status; color: HeroInk.secondary; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                HeroText {
+                    text: @tr("Votre raccourci de dictée");
+                    color: HeroInk.secondary;
+                    vertical-alignment: center;
+                }
+                for key in root.hotkey : HeroKey { text: key; }
+            }
         }
 
         // ---------- 13 · Account ----------

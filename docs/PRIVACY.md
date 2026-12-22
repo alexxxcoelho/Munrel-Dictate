@@ -39,12 +39,31 @@ There is **no transcript sync, no cloud history, no remote backup, and no
 account-side copy of anything you dictate.** Deleting the folders above
 deletes everything Munrel Dictate knows about you.
 
-## 2. The four things that can leave the device
+## 2. What can leave the device
 
-Each of these follows an action of yours: signing in, a download, a check you
-asked for or turned on, a switch you turned on. Apart from the account's
-session check at launch, none of them runs in the background or "for your
-convenience".
+Each of these follows an explicit action or choice of yours: signing in, a
+download, a check you asked for or turned on, a preset/AI connection you
+selected, or a switch you turned on. Apart from the account's session check at
+launch (and a debounced account summary refresh when returning to the window),
+none of them runs in the background or "for your convenience".
+
+### 2.0 Optional AI presets and Speak-to-Edit (off by default)
+
+The default preset is **Nettoyage local (Scribe)**: 100% local and offline. If
+you explicitly switch to a formatting preset (`E-mail`, `Message`, `Résumé`,
+`Traduction`, or a custom preset) or enable Speak-to-Edit with an online AI
+connection:
+
+- **Only transcript text** (and selected text when using Speak-to-Edit) is sent
+  to the single provider you chose (personal API key, Z.ai, ChatGPT OAuth PKCE,
+  or Munrel Account AI). **Voice audio is never uploaded.**
+- With a local HTTP endpoint (Ollama, LM Studio, llama-server), text stays on
+  loopback (`127.0.0.1` / `localhost` / `[::1]`).
+- If the provider fails (offline, timeout, 401/402, empty Wallet, limit
+  reached), the app keeps the locally cleaned Scribe text and never silently
+  switches from your own AI connection to a paid Munrel balance.
+- API keys and OAuth tokens are stored in the OS secret store (macOS Keychain /
+  Windows Credential Manager, or the owner-only `0600` fallback file).
 
 ### 2.1 Account creation or login
 
@@ -93,7 +112,7 @@ residency is the EU region.
 
 ## 3. Telemetry: exactly what is sent
 
-The app sends at most **four** events, and only while the switch is on:
+The app sends only the events below, and only while the switch is on:
 
 | Event | When | Its own properties |
 |---|---|---|
@@ -101,6 +120,11 @@ The app sends at most **four** events, and only while the switch is on:
 | `dictate_upsell_clicked` | you clicked *Passer à Munrel* / *Découvrir* | `surface` (`popover` or `dashboard`) |
 | `dictate_upsell_dismissed` | you closed the *Passer à Munrel* card | none |
 | `dictate_update_installed` | first launch after an update | `from_version` |
+| `dictate_tip_viewed` | a feature tip came on screen | `step` |
+| `dictate_tips_skipped` | you skipped a batch of feature tips | `steps` |
+| `dictate_onboarding_download_started` | you pressed the setup's download button | `speech_models`, `cleanup_languages` (counts) |
+| `dictate_ai_preset_selected` | you switched the active preset | `preset_kind`, `source` |
+| `dictate_ai_transform_completed` | an optional AI preset or Speak-to-Edit finished | `preset_kind`, `source`, `used_fallback`, `speak_to_edit` |
 
 Every event also carries `$lib`, `app`, `app_version` and `os`. The complete
 payload of the dictation event is:

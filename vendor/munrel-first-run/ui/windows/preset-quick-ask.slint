@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Floating Ask-style quick input for running any preset on active selection,
+// clipboard text, pasted text, or live field dictation, shared across Munrel apps.
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { IconButton } from "../munrel/atoms/icon-button.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { Spinner } from "../munrel/atoms/spinner.slint";
+import { Floating, Surface } from "../munrel/atoms/surface.slint";
+import { FieldBox, FieldContent } from "../munrel/atoms/field-box.slint";
+import { TextEntry } from "../munrel/atoms/text-entry.slint";
+import { Body, Caption, Label, Small } from "../munrel/atoms/text.slint";
+import { Hairline } from "../munrel/atoms/hairline.slint";
+import { Select } from "../munrel/molecules/select.slint";
+import { Banner } from "../munrel/molecules/feedback.slint";
+import { PickerLayerState } from "../munrel/molecules/picker.slint";
+import { PickerLayerHost } from "../munrel/organisms/picker-layer-host.slint";
+import { PresetAsk, PresetQuestionDialog } from "../spaces/presets.slint";
+
+export component PresetQuickAskWindow inherits Window {
+    title: @tr("Saisie rapide · Preset");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font;
+
+    // Selectable presets and current choice.
+    in-out property <[string]> preset-names;
+    in-out property <int> preset-index: -1;
+    in property <string> preset-description;
+
+    // Optional required variable (target language, tone, style…).
+    in property <string> question-label;
+    in-out property <[string]> question-choices;
+    in-out property <int> question-index: -1;
+
+    // Input draft and available prefill sources.
+    in-out property <string> draft;
+    in property <bool> has-selection;
+    in property <bool> has-clipboard;
+    // "selection" | "clipboard" | ""
+    in property <string> prefill-source;
+
+    // Dictation inside the field.
+    in property <bool> can-dictate: true;
+    in property <bool> dictating;
+    in property <bool> transcribing;
+
+    // Execution state and result.
+    in property <bool> running;
+    in property <string> result-text;
+    in property <string> error-text;
+    in property <string> status-text;
+    in property <bool> can-paste: true;
+
+    callback preset-selected(int);
+    callback question-selected(int);
+    // "selection" | "clipboard" | "clear"
+    callback prefill(string);
+    callback toggle-dictate();
+    callback run(string);
+    callback copy-result();
+    callback paste-result();
+    callback dismiss();
+
+    out property <length> card-w: 460px;
+    out property <length> margin: 16px;
+    out property <length> card-h: card.preferred-height;
+
+    public function focus-input() {
+        entry.focus-input();
+    }
+
+    width: root.card-w + 2 * root.margin;
+    height: max(root.card-h, (PickerLayerState.phase != 0 || PresetAsk.open) ? 380px : 0px) + 2 * root.margin;
+
+    scope := FocusScope {
+        capture-key-pressed(event) => {
+            if (PresetAsk.open || PickerLayerState.phase != 0) {
+                return reject;
+            }
+            if (event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            if (event.text == Key.Return && !event.modifiers.shift) {
+                if (root.transcribing || root.running) {
+                    return accept;
+                }
+                if (root.dictating) {
+                    root.toggle-dictate();
+                } else if (root.result-text != "" && (event.modifiers.meta || event.modifiers.control)) {
+                    root.paste-result();
+                } else {
+                    root.run(root.draft);
+                }
+                return accept;
+            }
+            return reject;
+        }
+
+        card := Floating {
+            x: root.margin;
+            y: root.margin;
+            width: root.card-w;
+            height: self.preferred-height;
+            border-radius: Theme.radius-dialog;
+            background: Theme.bg-surface;
+            border-color: Theme.border;
+            clip: true;
+
+            VerticalLayout {
+                padding: Theme.space-m;
+                spacing: Theme.space-s;
+
+                // Header: icon, title, close cross.
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    alignment: stretch;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon { d: Icons.sparkles; size: 16px; color: Theme.accent; }
+                    }
+                    Label {
+                        horizontal-stretch: 1;
+                        text: @tr("Saisie rapide · Preset");
+                        color: Theme.text-primary;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    IconButton {
+                        icon: Icons.close;
+                        size: 24px;
+                        icon-size: 13px;
+                        label: @tr("Fermer");
+                        clicked => { root.dismiss(); }
+                    }
+                }
+
+                // Preset selector + optional variable choice.
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Select {
+                        horizontal-stretch: 1;
+                        options: root.preset-names;
+                        current-index: root.preset-index;
+                        enabled: !root.running;
+                        changed-index(i) => {
+                            root.preset-index = i;
+                            root.preset-selected(i);
+                        }
+                    }
+                    if root.question-label != "" && root.question-choices.length > 0 : Select {
+                        width: 156px;
+                        options: root.question-choices;
+                        current-index: root.question-index;
+                        enabled: !root.running;
+                        changed-index(i) => {
+                            root.question-index = i;
+                            root.question-selected(i);
+                        }
+                    }
+                }
+
+                if root.preset-description != "" : Caption {
+                    text: root.preset-description;
+                    color: Theme.text-tertiary;
+                    overflow: elide;
+                }
+
+                // Prefill quick pills: Selection, Clipboard, Clear.
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    alignment: start;
+                    SmallButton {
+                        kind: "soft";
+                        icon: Icons.file-text;
+                        text: @tr("Sélection");
+                        enabled: root.has-selection && !root.running && !root.dictating && !root.transcribing;
+                        clicked => {
+                            root.prefill("selection");
+                            entry.focus-input();
+                        }
+                    }
+                    SmallButton {
+                        kind: "soft";
+                        icon: Icons.clipboard;
+                        text: @tr("Presse-papiers");
+                        enabled: root.has-clipboard && !root.running && !root.dictating && !root.transcribing;
+                        clicked => {
+                            root.prefill("clipboard");
+                            entry.focus-input();
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.draft != "" : SmallButton {
+                        kind: "ghost";
+                        text: @tr("Effacer");
+                        enabled: !root.running && !root.dictating && !root.transcribing;
+                        clicked => {
+                            root.prefill("clear");
+                            entry.focus-input();
+                        }
+                    }
+                }
+
+                if root.prefill-source != "" : Caption {
+                    text: root.prefill-source == "selection"
+                        ? @tr("Pré-rempli depuis la sélection")
+                        : @tr("Pré-rempli depuis le presse-papiers");
+                    color: Theme.accent;
+                }
+
+                // Ask-style multiline text box.
+                FieldBox {
+                    focused: entry.has-focus;
+                    enabled: !root.running && !root.transcribing;
+                    height: clamp(max(entry.content-height, entry.placeholder-height) + 2 * Theme.space-s, 84px, 180px);
+                    background: Theme.bg-well;
+                    FieldContent {
+                        cross-axis-alignment: stretch;
+                        padding-top: Theme.space-s;
+                        padding-bottom: Theme.space-s;
+                        entry := TextEntry {
+                            multiline: true;
+                            text-size: Theme.font-body;
+                            line-height-factor: 1.2;
+                            label: @tr("Texte à transformer");
+                            placeholder: root.transcribing ? @tr("Transcription…")
+                                : root.dictating ? @tr("Je vous écoute…")
+                                : @tr("Saisissez, collez ou dictez du texte… (Entrée pour lancer)");
+                            text <=> root.draft;
+                            enabled: !root.running && !root.transcribing;
+                        }
+                    }
+                }
+
+                // Action bar: shortcut hint / spinner + dictate + Run.
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    alignment: stretch;
+                    if root.running : HorizontalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-xs;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Spinner { size: 14px; }
+                        }
+                        Small {
+                            text: @tr("Exécution en cours…");
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    if !root.running : Small {
+                        horizontal-stretch: 1;
+                        text: @tr("Entrée lancer · Maj+Entrée ligne");
+                        color: Theme.text-tertiary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if root.can-dictate : SmallButton {
+                        kind: root.dictating ? "primary" : "soft";
+                        icon: Icons.mic;
+                        text: root.dictating ? @tr("Arrêter") : "";
+                        enabled: !root.running && !root.transcribing;
+                        clicked => { root.toggle-dictate(); }
+                    }
+                    SmallButton {
+                        kind: "primary";
+                        icon: Icons.arrow-up;
+                        text: @tr("Lancer");
+                        enabled: !root.running && !root.transcribing;
+                        clicked => { root.run(root.draft); }
+                    }
+                }
+
+                if root.error-text != "" : Banner {
+                    tone: "error";
+                    text: root.error-text;
+                }
+
+                // Result card: display + copy + paste.
+                if root.result-text != "" : Surface {
+                    well: true;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: Theme.space-s;
+
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            Caption {
+                                horizontal-stretch: 1;
+                                text: @tr("Résultat");
+                                color: Theme.text-tertiary;
+                                vertical-alignment: center;
+                            }
+                            if root.status-text != "" : Caption {
+                                text: root.status-text;
+                                color: Theme.success;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Flickable {
+                            height: min(result-body.preferred-height, 170px);
+                            content-width: self.width;
+                            content-height: result-body.preferred-height;
+                            mouse-drag-pan-enabled: false;
+                            result-body := Body {
+                                width: parent.width;
+                                text: root.result-text;
+                                color: Theme.text-primary;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        Hairline { }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-xs;
+                            alignment: end;
+                            SmallButton {
+                                kind: "soft";
+                                icon: Icons.copy;
+                                text: @tr("Copier");
+                                clicked => { root.copy-result(); }
+                            }
+                            if root.can-paste : SmallButton {
+                                kind: "primary";
+                                icon: Icons.clipboard;
+                                text: @tr("Coller dans l’app");
+                                clicked => { root.paste-result(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    PickerLayerHost {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    if PresetAsk.open : PresetQuestionDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+}

@@ -564,6 +564,12 @@ fn effective_licence(row: &RemoteModel) -> (Option<String>, String) {
     (licence, url.to_owned())
 }
 
+/// Whether the last install of this model ended in an error.
+pub fn install_failed(id: &str) -> bool {
+    let state = live_state(id);
+    state.error.is_some() && !state.busy && !state.installed
+}
+
 /// Whether any catalogue row is downloading or installing (the UI polls).
 pub fn any_busy() -> bool {
     let Some(service) = service() else {
@@ -760,9 +766,11 @@ fn unique_destination(dir: &Path, file_name: &str, source: &Path) -> Result<Path
 async fn download_to(url: &str, destination: &Path) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
 
-    let mut builder = reqwest::Client::builder()
+    let builder = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(60 * 30))
         .user_agent(concat!("munrel-dictate/", env!("CARGO_PKG_VERSION")));
+    #[cfg(target_os = "android")]
+    let mut builder = builder;
     #[cfg(target_os = "android")]
     {
         let dir = if std::path::Path::new("/apex/com.android.conscrypt/cacerts").is_dir() {

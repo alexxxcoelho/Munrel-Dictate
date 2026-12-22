@@ -10,6 +10,11 @@ export global TourPlaybook {
         { id: "dictate.record", title: @tr("Commencez à dicter"), text: @tr("Cliquez ici ou appuyez sur votre raccourci, parlez, puis arrêtez : le texte arrive là où se trouve votre curseur.") },
         { id: "dictate.model", title: @tr("Votre modèle vocal"), text: @tr("Le modèle qui transcrit, sur cet ordinateur. Changez-le ici ou téléchargez-en d’autres dans les Réglages.") },
         { id: "dictate.clean", title: @tr("Nettoyage Scribe"), text: @tr("Scribe corrige la ponctuation, les majuscules et les erreurs courantes, sur cet ordinateur. Activez-le ou coupez-le ici.") },
+        { id: "dictate.preset", title: @tr("Presets et IA"), text: @tr("Restez en nettoyage local hors ligne par défaut, ou choisissez un preset de mise en forme. Seul le texte est envoyé au service choisi, jamais votre voix.") },
+        { id: "dictate.ai-model", title: @tr("Modèle IA"), text: @tr("Choisissez le modèle de texte utilisé pour vos presets, ou ouvrez les Réglages pour ajouter un fournisseur compatible OpenAI.") },
+        { id: "dictate.decision", title: @tr("Modèle de décision"), text: @tr("Activez les suggestions automatiques de preset avec un modèle géré ou un point d’accès compatible OpenRouter, ou désactivez-les ici.") },
+        { id: "automations.presets.edit", title: @tr("Modifiez vos presets ici"), text: @tr("Changez le prompt, l’icône et les variables, puis Enregistrez. Modifier un preset du catalogue le marque comme modifié : ses mises à jour vous seront proposées avant d’être appliquées.") },
+        { id: "dictate.marketplace", title: @tr("Explorez les presets"), text: @tr("Parcourez et installez des presets IA prêts à l’emploi pour vos dictées.") },
         { id: "dictate.import", title: @tr("Importer un fichier"), text: @tr("Transcrivez un enregistrement audio existant : il rejoint la liste de vos dictées.") },
         { id: "dictate.history", title: @tr("Vos dictées"), text: @tr("Cliquez sur une dictée pour la relire. ⌘ ou Ctrl-clic et Maj-clic en sélectionnent plusieurs, Suppr les efface.") },
         { id: "dictate.week", title: @tr("Votre semaine"), text: @tr("Ce que vous avez dicté cette semaine, calculé sur cet ordinateur.") },
@@ -23,6 +28,8 @@ export global TourPlaybook {
         { id: "dictate.mic-test", title: @tr("Vérifiez votre micro"), text: @tr("Regardez le niveau bouger, puis enregistrez un essai et réécoutez-le.") },
         { id: "dictate.output", title: @tr("Où va le texte"), text: @tr("Le collage automatique écrit à l’endroit de votre curseur ; la copie automatique le garde dans le presse-papier.") },
         { id: "dictate.models", title: @tr("D’autres modèles vocaux"), text: @tr("Téléchargez un modèle selon votre langue et la puissance de cet ordinateur.") },
+        { id: "settings.ai.openai-connection", title: @tr("Connecter OpenAI"), text: @tr("Connectez-vous avec ChatGPT dans votre navigateur, puis choisissez un modèle disponible avec votre abonnement.") },
+        { id: "settings.ai.provider-connection", title: @tr("Connectez votre fournisseur IA"), text: @tr("Saisissez votre clé et choisissez un modèle. La connexion est testée avant d’être utilisée.") },
         { id: "dictate.export", title: @tr("Emportez vos dictées"), text: @tr("Exportez tout l’historique dans un fichier Markdown.") },
     ];
 }

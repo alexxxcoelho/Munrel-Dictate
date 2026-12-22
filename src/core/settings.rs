@@ -185,6 +185,22 @@ pub struct Settings {
     pub normalize_level: bool,
     /// After an automatic paste, put the previous clipboard back.
     pub restore_clipboard: bool,
+    /// Active formatting transform (`"local_clean"` by default: 100% local
+    /// Scribe cleanup, offline, zero cost). Online AI transforms are OFF by
+    /// default.
+    pub ai_transform: String,
+    /// Target language code for the Translation transform (`"en"`, `"fr"`, …).
+    pub ai_translation_lang: String,
+    /// The AI providers and the model in use, under the keys of
+    /// `munrel-providers`. Never holds a key.
+    pub ai_store: std::collections::BTreeMap<String, String>,
+    /// Optional global shortcut that cycles through transforms.
+    pub ai_transform_hotkey: String,
+    /// Voice selection editing (Speak to Edit): opt-in, off by default.
+    pub speak_to_edit_enabled: bool,
+    /// Read the active application, window title and accessibility text when a
+    /// dictation starts, so the decision model can suggest the right preset.
+    pub transcription_context_enabled: bool,
 }
 
 impl Default for Settings {
@@ -230,6 +246,12 @@ impl Default for Settings {
             launch_at_login: false,
             normalize_level: true,
             restore_clipboard: true,
+            ai_transform: munrel_live::presets::LOCAL_CLEAN_PRESET_ID.to_owned(),
+            ai_translation_lang: "en".to_owned(),
+            ai_store: std::collections::BTreeMap::new(),
+            ai_transform_hotkey: String::new(),
+            speak_to_edit_enabled: false,
+            transcription_context_enabled: true,
         }
     }
 }
@@ -343,6 +365,19 @@ impl Settings {
             .take()
             .map(|at| at.trim().to_owned())
             .filter(|at| !at.is_empty() && at.len() <= 64);
+        self.ai_transform = self.ai_transform.trim().chars().take(80).collect();
+        if self.ai_transform.is_empty() {
+            self.ai_transform = munrel_live::presets::LOCAL_CLEAN_PRESET_ID.to_owned();
+        }
+        self.ai_translation_lang =
+            munrel_live::presets::normalize_target_language(&self.ai_translation_lang);
+        self.ai_transform_hotkey = self
+            .ai_transform_hotkey
+            .trim()
+            .trim_matches('"')
+            .chars()
+            .take(64)
+            .collect();
     }
 
     /// The anonymous install id, created on first use (telemetry only).
@@ -542,6 +577,12 @@ mod tests {
         assert_eq!(settings.model_id, None);
         assert_eq!(settings.gateway_url, resolved_gateway());
         assert_eq!(settings.language, "auto");
+        assert_eq!(
+            settings.ai_transform,
+            munrel_live::presets::LOCAL_CLEAN_PRESET_ID
+        );
+        assert!(settings.ai_store.is_empty(), "no model until one is chosen");
+        assert!(!settings.speak_to_edit_enabled);
     }
 
     #[test]

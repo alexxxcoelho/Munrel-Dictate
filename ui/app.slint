@@ -48,6 +48,10 @@ export { RecordWaveform } from "@munrel-first-run/spaces/capture/waveform-data.s
 
 // This app's windows.
 export { MainWindow } from "main-window.slint";
+export { PresetsData, PresetAsk, AutoPreset, AutoPresetVar, TokenInsert } from "@munrel-first-run/spaces/presets.slint";
+export { PresetMarketplaceData, PresetMarketItem } from "@munrel-first-run/spaces/preset-marketplace.slint";
+export { KeyValue } from "@munrel-first-run/munrel/molecules/fact-list.slint";
+export { SpecialItem } from "@munrel-first-run/munrel/tokens/special-item.slint";
 // The shared rail's rows and the icon paths Rust puts in them.
 export { TreeNode } from "@munrel-first-run/munrel/tokens/tree-node.slint";
 // The status bar items and their menus (src/main_window.rs).
@@ -56,11 +60,15 @@ export { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
 // The frame the windows draw on Windows (src: munrel_first_run::window_chrome!).
 export { WindowChrome } from "@munrel-first-run/munrel/molecules/window-chrome.slint";
 export { SettingsWindow } from "settings-window.slint";
+export { AiModelsData, AiConnectionB, AiKeyedB, AiModelRowB } from "@munrel-first-run/settings/ai-models-data.slint";
+export { SettingsNav } from "@munrel-first-run/settings/settings-nav.slint";
 export { SettingsData, ModelEntry, DictionaryEntry } from "settings/settings-data.slint";
 // Réglages › À propos: the shared « Version » + « Mises à jour » block.
 export { AboutState, AppLogRow } from "@munrel-first-run/settings/about-state.slint";
 export { PopoverWindow, PopoverRow } from "popover.slint";
 export { NotchWindow } from "notch.slint";
+export { NotificationPopupWindow } from "@munrel-first-run/windows/notification-popup.slint";
+export { PresetQuickAskWindow } from "@munrel-first-run/windows/preset-quick-ask.slint";
 export {
     MobileWindow,
     MobileDictationItem,

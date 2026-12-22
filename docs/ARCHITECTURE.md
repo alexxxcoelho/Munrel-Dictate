@@ -161,7 +161,8 @@ action of the user:
 | Call | Trigger | Endpoint |
 |---|---|---|
 | Sign up / sign in | user presses the button | Munrel gateway |
-| Session check | launch, only while an account is signed in (renewed when it expires; revoked on sign-out) | Munrel gateway |
+| Session check / account summary | launch, deep-link return (`munrel-dictate://`), or debounced window focus return while signed in | Munrel gateway |
+| Optional AI preset / Speak-to-Edit | user explicitly selects an AI preset or enables Speak-to-Edit (off by default); **text only, never audio** | user-selected AI provider (local HTTP, personal API key, Z.ai, ChatGPT OAuth PKCE, or Munrel Account AI) |
 | Catalogue refresh | user presses *Actualiser le catalogue* | Munrel gateway |
 | Model download | user presses *Download* | model host, checksum verified |
 | Update check | user presses *Vérifier les mises à jour*, or launch (at most daily) once the user turned the automatic check on | `latest.json` of the newest GitHub release; the archive only after the user confirms, signature verified |

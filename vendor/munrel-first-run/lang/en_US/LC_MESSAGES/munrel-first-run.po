@@ -1777,3 +1777,644 @@ msgstr "Got it!"
 #: ui/munrel/organisms/tour-overlay.slint
 msgid "Suivant"
 msgstr "Next"
+
+msgid "Cochez un ou plusieurs modèles. Rien ne se télécharge avant la dernière étape."
+msgstr "Tick one or more models. Nothing downloads before the last step."
+
+msgid "Aucune langue de nettoyage disponible pour le moment. Vous pourrez en ajouter dans les Réglages."
+msgstr "No clean-up language is available right now. You can add some in Settings."
+
+msgid "Le nettoyage est facultatif. Cochez les langues que vous dictez : la bonne est chargée selon la langue parlée."
+msgstr "Clean-up is optional. Tick the languages you dictate in: the right one is loaded for the language you speak."
+
+msgid "Nettoyage Scribe · {}"
+msgstr "Scribe clean-up · {}"
+
+msgid "Transcription · {}"
+msgstr "Transcription · {}"
+
+msgid "Installé"
+msgstr "Installed"
+
+msgid "{} %"
+msgstr "{}%"
+
+msgid "À télécharger"
+msgstr "To download"
+
+msgid "À télécharger : {}"
+msgstr "To download: {}"
+
+msgid "Vous pourrez commencer dès qu’un modèle de transcription et une langue de nettoyage seront installés ; le reste continue en arrière-plan."
+msgstr "You can start as soon as one transcription model and one clean-up language are installed; the rest carries on in the background."
+
+msgid "C’est suffisant pour commencer ; le reste continue en arrière-plan."
+msgstr "That is enough to start; the rest carries on in the background."
+
+msgid "Choisissez au moins un modèle pour continuer."
+msgstr "Choose at least one model to continue."
+
+msgid "Choisissez au moins un modèle de transcription pour terminer."
+msgstr "Choose at least one transcription model to finish."
+
+msgid "Télécharger et installer"
+msgstr "Download and install"
+
+msgid "Vos modèles de transcription"
+msgstr "Your transcription models"
+
+msgid "Cochez les modèles"
+msgstr "Tick the models"
+
+msgid "qui transforment votre"
+msgstr "that turn your"
+
+msgid "Cochez les langues"
+msgstr "Tick the languages"
+
+msgid "à nettoyer sur cet"
+msgstr "to clean up on this"
+
+msgid "Récapitulatif"
+msgstr "Summary"
+
+msgid "Vérifiez votre choix,"
+msgstr "Check your choice,"
+
+msgid "lancez, et gardez"
+msgstr "start, and keep"
+
+msgid "votre raccourci"
+msgstr "your shortcut"
+
+msgid "Les modèles qui"
+msgstr "The models that"
+
+msgid "transforment votre voix"
+msgstr "turn your voice"
+
+msgid "en texte tournent sur"
+msgstr "into text run on"
+
+msgid "lancez, puis dictez"
+msgstr "start, then dictate"
+
+msgid "Mon offre"
+msgstr "My plan"
+
+msgid "Mes jauges du mois"
+msgstr "This month's usage"
+
+msgid "IA incluse"
+msgstr "Included AI"
+
+msgid "Réinitialisation le {}"
+msgstr "Resets on {}"
+
+msgid "Mon Wallet universel"
+msgstr "My universal Wallet"
+
+msgid "Solde disponible"
+msgstr "Available balance"
+
+msgid "Recharger"
+msgstr "Top up"
+
+msgid "Lecture…"
+msgstr "Loading…"
+
+msgid "0 crédit"
+msgstr "0 credits"
+
+msgid "{} crédits"
+msgstr "{} credits"
+
+msgid "Actualiser"
+msgstr "Refresh"
+
+msgid "Changer d’offre"
+msgstr "Change plan"
+
+msgid "Voir les offres"
+msgstr "See plans"
+
+msgid "Facturation"
+msgstr "Billing"
+
+msgid "Renouvellement le {}"
+msgstr "Renews on {}"
+
+msgid "Paiement échoué"
+msgstr "Payment failed"
+
+msgid "Paiement en attente"
+msgstr "Payment pending"
+
+msgid "Offre actuelle"
+msgstr "Current plan"
+
+msgid "Non incluse"
+msgstr "Not included"
+
+msgid "Indisponible"
+msgstr "Unavailable"
+
+msgid "Presets IA"
+msgstr "AI Presets"
+
+msgid "Nouveau"
+msgstr "New"
+
+msgid "Nouveau preset"
+msgstr "New preset"
+
+msgid "Rien ne correspond à cette recherche."
+msgstr "Nothing matches this search."
+
+msgid "Aucun preset IA"
+msgstr "No AI preset"
+
+msgid "Sélectionnez un preset"
+msgstr "Select a preset"
+
+msgid "Choisissez un preset à gauche pour modifier son prompt, son icône et ses variables."
+msgstr "Pick a preset on the left to edit its prompt, icon and variables."
+
+msgid "Supprimer"
+msgstr "Delete"
+
+msgid "Enregistrer"
+msgstr "Save"
+
+msgid "Icône"
+msgstr "Icon"
+
+msgid "Nom"
+msgstr "Name"
+
+msgid "Email professionnel"
+msgstr "Professional email"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Ce que fait ce preset, en une phrase"
+msgstr "What this preset does, in one sentence"
+
+msgid "Réflexion"
+msgstr "Thinking"
+
+msgid "Le modèle réfléchit avant de répondre : plus juste sur les demandes complexes, mais plus lent. Désactivée : réponse rapide."
+msgstr "The model thinks before answering: more accurate on complex requests, but slower. Off: fast answer."
+
+msgid "Prompt"
+msgstr "Prompt"
+
+msgid "Ce que l’IA fait du texte. Exemple : reformule {{{{text}}}} en email professionnel, ton {{{{ton}}}}."
+msgstr "What the AI does with the text. Example: rewrite {{{{text}}}} as a professional email, tone {{{{ton}}}}."
+
+msgid "Texte dicté"
+msgstr "Dictated text"
+
+msgid "Texte sélectionné"
+msgstr "Selected text"
+
+msgid "Presse-papiers"
+msgstr "Clipboard"
+
+msgid "VARIABLES"
+msgstr "VARIABLES"
+
+msgid "Ajouter une variable"
+msgstr "Add variable"
+
+msgid "Aucune variable. Une variable est un choix fait à l’usage (ton, langue…), placé dans le prompt avec {{{{nom}}}}."
+msgstr "No variables. A variable is a choice made when the preset is used (tone, language…), placed in the prompt with {{{{name}}}}."
+
+msgid "Libellé"
+msgstr "Label"
+
+msgid "Options (séparées par des virgules)"
+msgstr "Options (comma-separated)"
+
+msgid "Défaut"
+msgstr "Default"
+
+msgid "Ton"
+msgstr "Tone"
+
+msgid "formel, amical — vide : texte libre"
+msgstr "formal, friendly — empty: free text"
+
+msgid "Retirer la variable"
+msgstr "Remove variable"
+
+msgid "VALEURS UTILISÉES"
+msgstr "VALUES USED"
+
+msgid "Catalogue"
+msgstr "Catalogue"
+
+msgid "Preset « {} » enregistré."
+msgstr "Preset “{}” saved."
+
+msgid "Preset supprimé."
+msgstr "Preset deleted."
+
+msgid "Donnez un nom et un prompt au preset."
+msgstr "Give the preset a name and a prompt."
+
+msgid "Le défaut de « {} » doit être l’une de ses options."
+msgstr "The default of “{}” must be one of its options."
+
+msgid "Ce preset n’existe plus : la liste a été rechargée."
+msgstr "This preset no longer exists: the list was reloaded."
+
+msgid "« {} » est un preset intégré : il ne peut pas être supprimé."
+msgstr "“{}” is a built-in preset: it can’t be deleted."
+
+msgid "Enregistrement impossible : {}"
+msgstr "Unable to record: {}"
+
+msgid "Modifiez vos presets ici"
+msgstr "Edit your presets here"
+
+msgid "Changez le prompt, l’icône et les variables, puis Enregistrez. Modifier un preset du catalogue le marque comme modifié : ses mises à jour vous seront proposées avant d’être appliquées."
+msgstr "Change the prompt, the icon and the variables, then Save. Editing a catalogue preset marks it modified: its updates will ask before applying."
+
+msgid "Presets"
+msgstr "Presets"
+
+msgid "Actif · Désactiver"
+msgstr "Active · Turn off"
+
+msgid "Utiliser pour dicter"
+msgstr "Use for dictation"
+
+msgid "Une variable n’a pas de nom : lettres minuscules, chiffres et _ (par exemple ton)."
+msgstr "A variable has no name: lowercase letters, digits and _ (for example tone)."
+
+msgid "« {} » n’est pas un nom de variable : lettres minuscules, chiffres et _ uniquement."
+msgstr "“{}” isn’t a variable name: lowercase letters, digits and _ only."
+
+msgid "Le nom « {} » est déjà pris (par une autre variable ou un bouton Insérer)."
+msgstr "The name “{}” is already taken (by another variable or an Insert button)."
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Coût bas"
+msgstr "Low cost"
+
+msgid "Coût moyen"
+msgstr "Medium cost"
+
+msgid "Coût élevé"
+msgstr "High cost"
+
+msgid "Coût inconnu"
+msgstr "Unknown cost"
+
+msgid "≈ {} crédit"
+msgstr "≈ {} credit"
+
+msgid "≈ {} crédits"
+msgstr "≈ {} credits"
+
+msgid "{} req./sem."
+msgstr "{} req./wk"
+
+msgid "IA managée Munrel"
+msgstr "Munrel Managed AI"
+
+msgid "Modèle local"
+msgstr "Local model"
+
+msgid "OpenAI (abonnement ChatGPT)"
+msgstr "OpenAI (ChatGPT plan)"
+
+msgid "Endpoint personnalisé"
+msgstr "Custom endpoint"
+
+msgid "Clé ou modèle refusé"
+msgstr "Key or model refused"
+
+msgid "Fournisseur injoignable, réessayez"
+msgstr "Provider unreachable, try again"
+
+msgid "Connexion au serveur impossible"
+msgstr "Could not connect to the server"
+
+msgid "L’URL doit commencer par http:// ou https://"
+msgstr "The URL must start with http:// or https://"
+
+msgid "La clé a été refusée ou n’a pas pu être enregistrée"
+msgstr "The key was rejected or could not be saved"
+
+msgid "Ce modèle n’est plus disponible"
+msgstr "This model is no longer available"
+
+msgid "Aucun modèle trouvé sur ce serveur."
+msgstr "No model found on this server."
+
+msgid "Renseignez la clé et le modèle"
+msgstr "Enter the key and the model"
+
+msgid "Connexion OpenAI impossible. Réessayez et autorisez l’utilisation de votre abonnement ChatGPT."
+msgstr "Could not sign in to OpenAI. Try again and allow ChatGPT plan usage."
+
+msgid "Impossible d’enregistrer ce réglage"
+msgstr "Unable to save this setting"
+
+msgid "Catalogue des modèles indisponible : {}"
+msgstr "Model catalog unavailable: {}"
+
+msgid "{0} / {1} crédits / M tok"
+msgstr "{0} / {1} credits / M tok"
+
+msgid "{} modèles ZDR"
+msgstr "{} ZDR models"
+
+msgid "Serveur compatible OpenAI"
+msgstr "OpenAI-compatible server"
+
+msgid "Connecter"
+msgstr "Connect"
+
+msgid "Type d'API"
+msgstr "API type"
+
+msgid "Compatible OpenAI"
+msgstr "OpenAI-compatible"
+
+msgid "Personnalisé"
+msgstr "Custom"
+
+msgid "URL du serveur"
+msgstr "Server URL"
+
+msgid "ID du modèle"
+msgstr "Model ID"
+
+msgid "Clé API (facultative)"
+msgstr "API key (optional)"
+
+msgid "Modèles de {}"
+msgstr "Models of {}"
+
+msgid "Actualiser les modèles"
+msgstr "Refresh models"
+
+msgid "Cloud"
+msgstr "Cloud"
+
+msgid "Connexion dans le navigateur…"
+msgstr "Signing in in your browser…"
+
+msgid "Connecté · {}"
+msgstr "Connected · {}"
+
+msgid "Aucune clé"
+msgstr "No key"
+
+msgid "Modifier"
+msgstr "Edit"
+
+msgid "Clé API"
+msgstr "API key"
+
+msgid "Clé enregistrée"
+msgstr "Saved key"
+
+msgid "Clé API · {}"
+msgstr "API key · {}"
+
+msgid "Serveurs locaux"
+msgstr "Local servers"
+
+msgid "Ajouter un serveur ou un endpoint"
+msgstr "Add a server or an endpoint"
+
+msgid "Aucun serveur ajouté."
+msgstr "No server added."
+
+msgid "Rechercher un modèle"
+msgstr "Search models"
+
+msgid "Tout désélectionner"
+msgstr "Deselect all"
+
+msgid "Coût estimé"
+msgstr "Estimated cost"
+
+msgid "Requêtes"
+msgstr "Requests"
+
+msgid "Aucun modèle"
+msgstr "No model"
+
+msgid "Afficher plus"
+msgstr "Show more"
+
+msgid "Ajouter un serveur"
+msgstr "Add server"
+
+msgid "Type de serveur"
+msgstr "Server type"
+
+msgid "ID du modèle (facultatif)"
+msgstr "Model ID (optional)"
+
+msgid "Tous les modèles du serveur"
+msgstr "All the server's models"
+
+msgid "Ajouter"
+msgstr "Add"
+
+msgid "Même modèle que la session"
+msgstr "Same model as the session"
+
+msgid "Preset IA"
+msgstr "AI preset"
+
+msgid "Marketplace"
+msgstr "Marketplace"
+
+msgid "Installés"
+msgstr "Installed"
+
+msgid "À installer"
+msgstr "Available"
+
+msgid "Installer"
+msgstr "Install"
+
+msgid "Désinstaller"
+msgstr "Uninstall"
+
+msgid "Gratuit"
+msgstr "Free"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Catégorie"
+msgstr "Category"
+
+msgid "Éditeur"
+msgstr "Publisher"
+
+msgid "mises à jour comprises"
+msgstr "updates included"
+
+msgid "Dans vos presets IA"
+msgstr "In your AI presets"
+
+msgid "Vous pouvez le désinstaller à tout moment."
+msgstr "You can uninstall it at any time."
+
+msgid "Lecture de l'élément…"
+msgstr "Loading item…"
+
+msgid "Ce que fait ce preset"
+msgstr "What this preset does"
+
+msgid "Du même créateur"
+msgstr "From the same publisher"
+
+msgid "Rechercher dans le marketplace"
+msgstr "Search the marketplace"
+
+msgid "Actualiser le catalogue"
+msgstr "Refresh catalogue"
+
+msgid "Afficher ou masquer la liste"
+msgstr "Show or hide the list"
+
+msgid "Les presets installés depuis le marketplace."
+msgstr "Presets installed from the marketplace."
+
+msgid "Presets de cette catégorie."
+msgstr "Presets in this category."
+
+msgid "Votre dictée, réécrite comme il faut : un ton, un format, une langue. Un preset s'applique en un geste, juste après la dictée."
+msgstr "Your dictation, rewritten just right: a tone, a format, a language. A preset runs in one step right after dictation."
+
+msgid "Trier : par défaut"
+msgstr "Sort: default"
+
+msgid "Trier : plus récents"
+msgstr "Sort: newest"
+
+msgid "Trier : A–Z"
+msgstr "Sort: A–Z"
+
+msgid "Aucun preset ne correspond à « {} »."
+msgstr "No presets match “{}”."
+
+msgid "Aucun preset ne correspond à ces filtres."
+msgstr "No presets match these filters."
+
+msgid "Aucun preset disponible pour le moment."
+msgstr "No presets available right now."
+
+msgid "Désinstaller « {} » ?"
+msgstr "Uninstall “{}”?"
+
+msgid "Le preset est retiré de vos presets IA. Une copie est gardée sur cet appareil."
+msgstr "The preset is removed from your AI presets. A copy is kept on this device."
+
+msgid "{} : {}"
+msgstr "{}: {}"
+
+msgid "{n} preset au catalogue"
+msgid_plural "{n} presets au catalogue"
+msgstr[0] "{n} preset in catalogue"
+msgstr[1] "{n} presets in catalogue"
+
+msgid "Saisie rapide"
+msgstr "Quick input"
+
+msgid "Saisie rapide · Preset"
+msgstr "Quick input · Preset"
+
+msgid "Saisie rapide…"
+msgstr "Quick input…"
+
+msgid "Saisie rapide (Preset)"
+msgstr "Quick input (Preset)"
+
+msgid "Saisie rapide (Preset)…"
+msgstr "Quick input (Preset)…"
+
+msgid "Preset rapide"
+msgstr "Quick preset"
+
+msgid "Sélection"
+msgstr "Selection"
+
+msgid "Effacer"
+msgstr "Clear"
+
+msgid "Pré-rempli depuis la sélection"
+msgstr "Pre-filled from selection"
+
+msgid "Pré-rempli depuis le presse-papiers"
+msgstr "Pre-filled from clipboard"
+
+msgid "Texte à transformer"
+msgstr "Text to transform"
+
+msgid "Je vous écoute…"
+msgstr "Listening…"
+
+msgid "Saisissez, collez ou dictez du texte… (Entrée pour lancer)"
+msgstr "Type, paste, or dictate text… (Enter to run)"
+
+msgid "Entrée lancer · Maj+Entrée ligne"
+msgstr "Enter to run · Shift+Enter new line"
+
+msgid "Exécution en cours…"
+msgstr "Running…"
+
+msgid "Résultat"
+msgstr "Result"
+
+msgid "Coller dans l’app"
+msgstr "Paste in app"
+
+msgid "Copié dans le presse-papiers"
+msgstr "Copied to clipboard"
+
+msgid "Aucun preset disponible."
+msgstr "No preset available."
+
+msgid "Saisissez, collez ou dictez un texte avant de lancer le preset."
+msgstr "Type, paste, or dictate text before running the preset."
+
+msgid "Choisissez une valeur pour « {} »."
+msgstr "Choose a value for \"{}\"."
+
+msgid "Impossible de copier : {}"
+msgstr "Could not copy: {}"
+
+msgid "Impossible de coller : {}"
+msgstr "Could not paste: {}"
+
+msgid "Saisir, coller ou dicter sur un preset"
+msgstr "Type, paste, or dictate on a preset"
+
+msgid "Une dictée est déjà en cours."
+msgstr "A dictation is already in progress."
+
+msgid "Démarrage incomplet."
+msgstr "Startup is not finished yet."
+
+msgid "Aucun preset installé"
+msgstr "No presets installed"
+
+msgid "Parcourez le marketplace pour installer des presets prêts à l’emploi, ou créez-en un sur mesure."
+msgstr "Browse the marketplace to install ready-to-use presets, or create a custom one."
+
+msgid "Parcourir le marketplace"
+msgstr "Browse marketplace"

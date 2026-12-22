@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// EmojiPicker: a search field over a grid of emojis; a click reports the emoji.
+// EmojiField: a form field showing the chosen emoji that opens the picker below it.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { SpecialItem } from "../tokens/special-item.slint";
+import { Icon } from "../atoms/icon.slint";
+import { Small } from "../atoms/text.slint";
+import { TextField } from "../atoms/text-field.slint";
+import { FieldBox } from "../atoms/field-box.slint";
+import { FieldColumn } from "../atoms/field-column.slint";
+import { Floating } from "../atoms/surface.slint";
+
+export component EmojiPicker inherits VerticalLayout {
+    in property <[SpecialItem]> items;
+    in property <string> query;
+    in property <int> columns: 14;
+    in property <length> cell: 34px;
+    in property <length> max-grid-height: 240px;
+    callback search(string);
+    callback picked(string /* emoji */);
+
+    spacing: Theme.space-s;
+
+    TextField {
+        label: @tr("Rechercher un emoji");
+        placeholder: @tr("sourire, coeur, fusée…");
+        text: root.query;
+        edited(t) => { root.search(t); }
+    }
+    if root.items.length == 0 : Small { text: @tr("Aucun emoji trouvé."); color: Theme.text-hint; }
+    Flickable {
+        mouse-drag-pan-enabled: false;
+        height: min(Math.ceil(root.items.length / root.columns) * root.cell, root.max-grid-height);
+        content-width: root.columns * root.cell;
+        content-height: Math.ceil(root.items.length / root.columns) * root.cell;
+        for item[i] in root.items : Rectangle {
+            x: Math.mod(i, root.columns) * root.cell;
+            y: Math.floor(i / root.columns) * root.cell;
+            width: root.cell;
+            height: root.cell;
+            border-radius: Theme.radius-control;
+            background: touch.has-hover ? Theme.bg-hover : transparent;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: item.text;
+                font-size: 20px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: AccessibleRole.button;
+                accessible-label: item.id;
+                clicked => { root.picked(item.text); }
+            }
+        }
+    }
+}
+
+export component EmojiField inherits FieldColumn {
+    in property <string> value;
+    in property <[SpecialItem]> items;
+    in property <string> query;
+    callback search(string);
+    callback picked(string /* emoji */);
+
+    box := FieldBox {
+        focused: popup.is-open;
+        HorizontalLayout {
+            padding-left: Theme.space-m;
+            padding-right: Theme.space-s;
+            spacing: Theme.space-xs;
+            Text {
+                horizontal-stretch: 1;
+                text: root.value;
+                font-size: 18px;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    d: Icons.chevron;
+                    size: 12px;
+                    color: Theme.text-tertiary;
+                }
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            accessible-role: AccessibleRole.button;
+            accessible-label: root.label != "" ? root.label : @tr("Choisir une icône");
+            accessible-value: root.value;
+            clicked => { popup.show(); }
+        }
+        popup := PopupWindow {
+            x: 0px;
+            y: box.height + Theme.space-xs;
+            width: 8 * 34px + 2 * Theme.space-m;
+            close-policy: PopupClosePolicy.close-on-click-outside;
+            Floating {
+                VerticalLayout {
+                    padding: Theme.space-m;
+                    EmojiPicker {
+                        columns: 8;
+                        max-grid-height: 220px;
+                        items: root.items;
+                        query: root.query;
+                        search(t) => { root.search(t); }
+                        picked(e) => {
+                            root.picked(e);
+                            popup.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -16,6 +16,7 @@ import { ItemSurface } from "../munrel/atoms/item-surface.slint";
 import { FocusHalo } from "../munrel/atoms/focus-halo.slint";
 import { FieldBox, FieldContent } from "../munrel/atoms/field-box.slint";
 import { FieldColumn } from "../munrel/atoms/field-column.slint";
+import { Tone } from "../munrel/atoms/tone.slint";
 import { SettingsStore } from "settings-store.slint";
 import { SettingsLook, SettingsSelectBox, SettingsInput } from "settings-kit.slint";
 
@@ -323,7 +324,10 @@ export component CreditsGaugeC inherits HorizontalLayout {
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
-        Progress { progress: root.percent / 100; }
+        Progress {
+            progress: root.percent / 100;
+            fill: Tone.color(root.tone, Theme.accent);
+        }
     }
     Small {
         horizontal-stretch: 0;

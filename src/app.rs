@@ -24,7 +24,9 @@ use munrel_tray::{DockPolicy, PopoverEvent, Tray};
 
 use crate::backend::{self, dictation, shortcuts};
 use crate::core::upsell::Surface;
-use crate::{first_run, main_window, notch, popover, settings_window};
+use crate::{
+    first_run, main_window, notch, popover, preset_quick_ask, settings_window, suggestion_popup,
+};
 
 thread_local! {
     static TICK: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
@@ -60,6 +62,7 @@ pub(crate) fn save(change: impl FnOnce(&mut crate::core::settings::Settings)) {
 /// bar popover read it again, and so do the Settings window's shared panels.
 fn settings_changed() {
     main_window::refresh_status();
+    notch::refresh_preset();
     popover::refresh();
     crate::settings_panels::reread();
 }
@@ -83,6 +86,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     munrel_tray::set_dock_icon(include_bytes!("../assets/munrel-dictate.icns"));
     first_run::install();
     notch::install()?;
+    suggestion_popup::install()?;
     notch::on_start(start_take);
     notch::on_open(|id, _raw| {
         main_window::open_tab(false);
@@ -129,6 +133,18 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // The launch check (opt-in) may already have answered.
     backend::updates::set_listener(|state| backend::ui(move || on_update_state(state)));
     on_update_state(backend::updates::state());
+    backend::ai::set_summary_listener(|summary| {
+        backend::ui(move || {
+            settings_window::set_account_summary(&summary);
+            main_window::refresh_status();
+        });
+    });
+    // Handle any `munrel-dictate://` deep link passed on the command line (Windows/Linux/launch).
+    for arg in std::env::args().skip(1) {
+        if arg.starts_with("munrel-dictate://") {
+            let _ = backend::ai::handle_deep_link(&arg);
+        }
+    }
     // The upsell card never shows in the first minute: look again after it.
     slint::Timer::single_shot(
         crate::core::upsell::QUIET_START + Duration::from_secs(1),
@@ -139,6 +155,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // quit, from applicationShouldTerminate: for a system one (⌘Q, Dock).
     munrel_tray::exit_cleanup::set(|| {
         notch::hide();
+        preset_quick_ask::hide();
+        suggestion_popup::hide();
         dictation::shutdown();
         shortcuts::stop();
         TRAY.with(|tray| tray.borrow_mut().take());
@@ -252,7 +270,7 @@ fn on_update_state(state: crate::core::updates::UpdateState) {
 
 /// « Passer à Munrel » of the popover footer.
 pub(crate) fn upgrade_url() -> String {
-    backend::upsell::clicked(Surface::Popover).to_owned()
+    backend::upsell::clicked(Surface::Popover)
 }
 
 // ---------------------------------------------------------------- account
@@ -284,10 +302,12 @@ pub(crate) fn on_signed_in() {
         });
     }
     if first_run::finish_if_account_only() {
+        backend::ai::refresh_account_summary();
         main_window::set_notice("");
         popover::refresh();
         return;
     }
+    backend::ai::refresh_account_summary();
     settings_window::refresh();
     main_window::refresh_all();
     main_window::set_notice("");
@@ -315,6 +335,7 @@ fn verify_session() {
                     let _ = backend.store_session(&session);
                 }
                 munrel_first_run::host::set_signed_in(Some(session.masked_email()));
+                backend::ai::refresh_account_summary();
                 settings_window::refresh();
             }
             Verification::Rejected | Verification::SignedOut => require_account(),
@@ -363,10 +384,32 @@ fn start_shortcuts() {
             shortcuts::Action::RecordStop => backend::ui(dictation::stop),
             shortcuts::Action::RecordCancel => backend::ui(dictation::cancel),
             shortcuts::Action::Pause => backend::ui(dictation::toggle_pause),
+            shortcuts::Action::ModeMenu => backend::ui(cycle_preset_notice),
             _ => {}
         },
         |message| backend::ui(move || main_window::set_notice(&message)),
     );
+}
+
+/// Cycle the active formatting/AI preset (quick switcher shortcut or notch)
+/// and show the active preset and service name.
+pub(crate) fn cycle_preset_notice() {
+    announce_preset(backend::ai::cycle_preset());
+}
+
+/// The notch list picked the preset `id`.
+pub(crate) fn choose_preset_notice(id: &str) {
+    announce_preset(backend::ai::select_preset(id));
+}
+
+fn announce_preset(next: Option<munrel_live::presets::Preset>) {
+    if let Some(next) = next {
+        let service = backend::ai::active_service_label(&settings());
+        main_window::set_notice(&crate::tr!("Preset : {} · {}", next.title, service));
+        main_window::refresh_status();
+        notch::refresh_preset();
+        settings_window::refresh();
+    }
 }
 
 /// A take, from a button, the popover, the notch or the shortcut. Without an
@@ -405,7 +448,9 @@ fn on_take_event(event: dictation::Ui) {
                 shortcuts::arm_pause(false);
             }
         }
-        dictation::Ui::Cleaning => main_window::refresh_status(),
+        dictation::Ui::Transcribed | dictation::Ui::Cleaning | dictation::Ui::Applying => {
+            main_window::refresh_status()
+        }
         dictation::Ui::Level(value) => settings_window::set_level(*value),
         dictation::Ui::Partial(_) => {}
         dictation::Ui::Warning(message) => {

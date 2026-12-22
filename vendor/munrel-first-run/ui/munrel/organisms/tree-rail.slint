@@ -52,6 +52,9 @@ component TreeRow inherits Rectangle {
     in property <bool> accepts-drop;
     in property <bool> section-menus;
     in property <bool> command-opens-tab;
+    // TreeRail's archive-ids and restore-ids.
+    in property <string> archive-ids;
+    in property <string> restore-ids;
 
     callback activated();
     callback new-tab();
@@ -113,19 +116,24 @@ component TreeRow inherits Rectangle {
     property <bool> item-chev-hovered;
     property <bool> more-hovered;
     property <bool> new-hovered;
-    property <bool> hovered: touch.has-hover || root.chev-hovered || root.item-chev-hovered || root.more-hovered || root.new-hovered || root.actions-hovered;
+    property <bool> quick-hovered;
+    property <bool> hovered: touch.has-hover || root.chev-hovered || root.item-chev-hovered || root.more-hovered || root.new-hovered || (root.quick != "" && root.quick-hovered) || root.actions-hovered;
     property <bool> actions-hovered;
     property <bool> grip-hovered: touch.has-hover && touch.mouse-x < 20px;
     property <bool> show-dot: root.is-item && root.node.dot != "" && !root.hovered;
     property <bool> show-more: root.has-more && root.is-item
         && (root.hovered || (root.primary-selected && root.node.dot == "" && root.node.device == ""));
-    property <bool> show-device: root.is-item && root.node.device != "" && root.node.dot == "" && !root.hovered;
+    property <bool> show-device: root.is-item && root.node.device != "" && !root.show-more;
     // A type group makes its own kind in one click; templates and databases
     // have several ways in, left to their menu.
     property <bool> show-new: root.show-more && root.section-menus && root.node.id.starts-with("grp:")
         && root.node.id.replace-all(":template", "") == root.node.id
         && root.node.id.replace-all(":database", "") == root.node.id;
     property <color> item-icon-tint: Icons.harness-tint(root.node.icon);
+    // The one-click action next to « ··· » ("archive" | "restore" | "").
+    property <string> quick: root.restore-ids.replace-all("," + root.node.id + ",", "") != root.restore-ids ? "restore"
+        : root.archive-ids.replace-all("," + root.node.id + ",", "") != root.archive-ids ? "archive" : "";
+    property <bool> show-quick: root.show-more && root.hovered && root.quick != "";
 
     property <length> anim-shift: root.shift-y;
     animate anim-shift { duration: 180ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
@@ -488,7 +496,7 @@ component TreeRow inherits Rectangle {
 
             // Item « ··· » button (and a group's New button) on hover / selection.
             if !root.is-header : Rectangle {
-                width: root.show-more ? Theme.space-s + (root.show-new ? 44px : 22px)
+                width: root.show-more ? Theme.space-s + (root.show-new || root.show-quick ? 44px : 22px)
                     : root.show-device ? Theme.space-s + 22px
                     : root.is-item && root.has-more ? Theme.space-s : 0px;
                 height: 22px;
@@ -512,8 +520,18 @@ component TreeRow inherits Rectangle {
                     changed hovered => { root.new-hovered = self.hovered; }
                     clicked => { root.section-action("new"); }
                 }
+                if root.quick != "" : IconButton {
+                    x: Theme.space-s;
+                    visible: root.show-quick;
+                    size: 22px;
+                    icon-size: 13px;
+                    icon: root.quick == "restore" ? Icons.rotate-ccw : Icons.archive;
+                    label: root.quick == "restore" ? @tr("Restaurer") : @tr("Archiver");
+                    changed hovered => { root.quick-hovered = self.hovered; }
+                    clicked => { root.section-action(root.quick); }
+                }
                 more := IconButton {
-                    x: Theme.space-s + (root.show-new ? 22px : 0px);
+                    x: Theme.space-s + (root.show-new || root.show-quick ? 22px : 0px);
                     visible: root.show-more;
                     size: 22px;
                     icon-size: 13px;
@@ -550,6 +568,8 @@ component VirtualTreeList inherits Rectangle {
     in property <string> selected-id;
     in property <string> multi-ids;
     in property <bool> has-more;
+    in property <string> archive-ids;
+    in property <string> restore-ids;
     in property <bool> section-menus;
     in property <bool> meta-accent;
     in property <[MenuAction]> section-actions;
@@ -613,6 +633,8 @@ component VirtualTreeList inherits Rectangle {
             meta-accent: root.meta-accent;
             section-actions: root.section-actions;
             badge-slot: root.badge-slot;
+            archive-ids: root.archive-ids;
+            restore-ids: root.restore-ids;
             select-request => { root.row-select(i, n.id); }
             context-select => { root.row-context-select(i, n.id); }
             multi-click(mode) => { root.row-multi(i, n.id, mode); }
@@ -649,6 +671,9 @@ export component TreeRail inherits Rectangle {
     in property <[MenuAction]> node-actions;
     in property <[MenuAction]> alt-node-actions;
     in property <string> alt-ids;
+    // Rows offering one-click « Archiver » / « Restaurer » on hover (",id,id,").
+    in property <string> archive-ids;
+    in property <string> restore-ids;
     in property <bool> dynamic-menus;
     in property <[MenuAction]> dynamic-actions;
     callback menu-requested(string /* row id */, string /* "" | picked action */) -> bool;
@@ -961,6 +986,8 @@ export component TreeRail inherits Rectangle {
                     meta-accent: root.meta-accent;
                     section-actions: root.section-actions;
                     badge-slot: root.badge-slot;
+                    archive-ids: root.archive-ids;
+                    restore-ids: root.restore-ids;
                     filtering: root.filtering;
                     query: root.query;
                     pointer-hover: hover.has-hover;
@@ -1020,6 +1047,8 @@ export component TreeRail inherits Rectangle {
                                 meta-accent: root.meta-accent;
                                 section-actions: root.section-actions;
                                 badge-slot: root.badge-slot;
+                                archive-ids: root.archive-ids;
+                                restore-ids: root.restore-ids;
                                 drag-y: root.block-dragging ? clamp(root.drag-y, 0px, max(0px, drag-col.height - 1px)) : root.drag-y;
                                 accepts-drop: root.takes-drop(i);
                                 select-request => { root.row-select(i, n.id); }

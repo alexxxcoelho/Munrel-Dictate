@@ -36,6 +36,8 @@
 //! * [`notch`] — what the dictation notch shows for a take (faces, clock, pasted card);
 //! * [`capture`] — a history record as the shared record page shows it;
 //! * [`dashboard`] — the texts of the weekly dashboard (figures, week);
+//! * [`model_plan`] — the models ticked in the onboarding, their download and
+//!   when the app is released;
 //! * [`tour`] — the feature tips: anchors, step on screen, window glue;
 //! * `chrome` (feature `chrome`) — the window frame drawn where the OS draws
 //!   none (Windows): drag, « – » « □ » « × », native window attributes;
@@ -47,6 +49,8 @@ pub mod i18n;
 pub mod picker;
 
 pub mod account;
+#[cfg(feature = "ai-models")]
+pub mod ai_models;
 pub mod capture;
 pub mod capture_text;
 #[cfg(feature = "chrome")]
@@ -56,8 +60,12 @@ pub mod dashboard;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod hotkey;
+pub mod model_plan;
 pub mod notch;
 pub mod permissions;
+pub mod preset_quick_ask;
+#[cfg(feature = "presets")]
+pub mod presets;
 pub mod steps;
 pub mod tour;
 

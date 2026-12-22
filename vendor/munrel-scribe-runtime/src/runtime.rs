@@ -280,6 +280,48 @@ impl ScribeRuntime {
         })
     }
 
+    /// One tiny completion right after loading, with the same system prompt
+    /// and control line as a take: the server builds its pipelines and keeps
+    /// the prompt prefix, so the first dictation does not pay for a cold
+    /// start. The output is thrown away. Blocking: worker threads only, and
+    /// before the runtime is shared.
+    pub fn warm_up(&self, language: &str) -> Result<(), ScribeError> {
+        const WARM_UP_TIMEOUT: Duration = Duration::from_secs(30);
+        let request = ChatRequest {
+            model: MODEL_ALIAS,
+            messages: [
+                ChatMessage {
+                    role: "system",
+                    content: SYSTEM_PROMPT.to_owned(),
+                },
+                ChatMessage {
+                    role: "user",
+                    content: crate::warm_up_request(language).user_prompt(),
+                },
+            ],
+            temperature: 0.0,
+            top_k: 1,
+            max_tokens: 8,
+            stream: false,
+            reasoning_effort: "none",
+            chat_template_kwargs: ChatTemplateKwargs {
+                enable_thinking: false,
+            },
+        };
+        reqwest::blocking::Client::builder()
+            .timeout(WARM_UP_TIMEOUT)
+            .build()
+            .map_err(http_error)?
+            .post(format!("{}/v1/chat/completions", self.process.endpoint()))
+            .bearer_auth(self.process.api_key())
+            .json(&request)
+            .send()
+            .map_err(http_error)?
+            .error_for_status()
+            .map_err(http_error)?;
+        Ok(())
+    }
+
     /// Normalize one chunk ahead of Stop, so that [`Self::normalize`] finds it
     /// in the cache. `request.input` must be a chunk that `request_chunks`
     /// keeps whole (see [`crate::stable_chunks`]); the outcome is only filed,

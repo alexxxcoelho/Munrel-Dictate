@@ -39,6 +39,21 @@ pub struct ScribeCleanup {
     pub language: Option<String>,
 }
 
+impl ScribeCleanup {
+    /// Whether this cleanup may clean a take spoken in `language`. An unknown
+    /// language (`auto`) or a model without one accepts anything.
+    pub fn serves(&self, language: &str) -> bool {
+        language_matches(self.language.as_deref(), language)
+    }
+}
+
+fn language_matches(model: Option<&str>, spoken: &str) -> bool {
+    match (model, canonical_language(spoken).as_str()) {
+        (_, "" | "auto") | (None, _) => true,
+        (Some(model), spoken) => canonical_language(model) == spoken,
+    }
+}
+
 /// One processing step, as stored in the entry's `processingSteps`.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -530,6 +545,17 @@ impl ScribeHost {
         let runtime = ScribeRuntime::load(ScribeRuntimeConfig::new(server, &model.path))
             .map_err(|e| e.to_string())?;
         tracing::info!(model_id = %model.id, load_ms = started.elapsed().as_millis(), "[Scribe] runtime loaded");
+        // Still holding the slot: a take that asks now waits for a warm model.
+        let warming = std::time::Instant::now();
+        match runtime.warm_up(model.language.as_deref().unwrap_or("fr")) {
+            Ok(()) => tracing::info!(
+                warm_ms = warming.elapsed().as_millis(),
+                "[Scribe] runtime warmed up"
+            ),
+            Err(error) => {
+                tracing::warn!(%error, "[Scribe] warm-up failed; the first pass will be slower")
+            }
+        }
         let runtime = Arc::new(runtime);
         *slot = Some((model.id.clone(), Arc::clone(&runtime)));
         Ok(runtime)
@@ -624,6 +650,16 @@ mod selection_tests {
             Some("scribe-en")
         );
         assert_eq!(model_for_language(&models, "de", "fr"), None);
+    }
+
+    #[test]
+    fn a_cleanup_serves_only_its_own_language() {
+        assert!(language_matches(Some("fr"), "fr-CH"));
+        assert!(!language_matches(Some("fr"), "en"));
+        assert!(!language_matches(Some("fr"), "de"));
+        // Nothing known about the take, or about the model: keep it.
+        assert!(language_matches(Some("fr"), "auto"));
+        assert!(language_matches(None, "en"));
     }
 
     #[test]

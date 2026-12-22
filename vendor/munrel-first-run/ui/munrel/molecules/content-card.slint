@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// ContentCard: a padded Surface whose children stack with the card rhythm
+// (login, onboarding, plan cards). Rule: padding and gap come from Theme; `highlighted` draws the accent border.
+import { Theme } from "../tokens/theme.slint";
+import { Surface } from "../atoms/surface.slint";
+
+export component ContentCard inherits Surface {
+    in property <bool> highlighted;
+    in property <length> inset: Theme.space-xl;
+    in property <length> gap: Theme.space-l;
+
+    border-color: root.highlighted ? Theme.accent : Theme.hairline;
+
+    VerticalLayout {
+        padding: root.inset;
+        spacing: root.gap;
+        @children
+    }
+}

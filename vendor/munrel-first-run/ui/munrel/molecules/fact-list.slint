@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// FactList: read-only key/value rows for a detail panel: 12px text-tertiary
+// label on the left, 12/500 text-primary value on the right, elided.
+// Rule: data in, nothing else.
+import { Theme } from "../tokens/theme.slint";
+import { Small } from "../atoms/text.slint";
+
+export struct KeyValue {
+    label: string,
+    detail: string,
+}
+
+export component FactList inherits VerticalLayout {
+    in property <[KeyValue]> items;
+    alignment: start;
+
+    for kv in root.items : HorizontalLayout {
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        spacing: Theme.space-m;
+        Small {
+            text: kv.label;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: @tr("{} : {}", kv.label, kv.detail);
+        }
+        Small {
+            horizontal-stretch: 1;
+            text: kv.detail;
+            color: Theme.text-primary;
+            font-weight: 500;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}

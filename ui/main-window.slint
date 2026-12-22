@@ -18,6 +18,7 @@ import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
 import { RowLabel, Small } from "@munrel-first-run/munrel/atoms/text.slint";
 import { ItemSurface } from "@munrel-first-run/munrel/atoms/item-surface.slint";
 import { IconButton } from "@munrel-first-run/munrel/atoms/icon-button.slint";
+import { Segmented } from "@munrel-first-run/munrel/atoms/segmented.slint";
 import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
 import { Kbd } from "@munrel-first-run/munrel/atoms/kbd.slint";
 import { VCenter, HCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
@@ -33,6 +34,8 @@ import { WindowChrome, WindowControls, WindowDragArea } from "@munrel-first-run/
 import { RetranscribePanel } from "@munrel-first-run/spaces/capture/retranscribe-panel.slint";
 import { TutorialDialog } from "@munrel-first-run/munrel/organisms/tour-overlay.slint";
 import { Tour, TourTarget } from "@munrel-first-run/munrel/molecules/tour.slint";
+import { SharedPresetsView, PresetAsk, PresetQuestionDialog } from "@munrel-first-run/spaces/presets.slint";
+import { PresetMarketplaceData, PresetMarketplaceToolbar, PresetMarketplacePage, PresetMarketplaceDialogs } from "@munrel-first-run/spaces/preset-marketplace.slint";
 import { PickerLayerHost } from "@munrel-first-run/munrel/organisms/picker-layer-host.slint";
 
 
@@ -67,11 +70,18 @@ component UpsellCard inherits Rectangle {
 export component MainWindow inherits Window {
     // What the centre shows: "week" or a record id (the rail's selection).
     in-out property <string> doc: "week";
+    // The view: "dictate" (the dictations), "automate" (the AI presets) or "marketplace" (preset catalogue).
+    in-out property <string> space: "dictate";
     in-out property <bool> rail-open: true;
     in-out property <length> rail-width: Theme.rail-width;
+    in-out property <bool> marketplace-rail-open: true;
+    in-out property <length> marketplace-rail-width: Theme.rail-width;
     in-out property <string> query;
     // The rail rows (Rust: « Ma semaine », the groups, their dictations).
     in property <[TreeNode]> nodes;
+    // The marketplace rail rows (Rust: Presets, categories, Installés).
+    in property <[TreeNode]> marketplace-nodes;
+    in-out property <string> marketplace-selected: "all";
     // The rail's multi-selection (",a,b,"; "" = none).
     in-out property <string> rail-multi;
     // « Cette semaine ».
@@ -102,6 +112,9 @@ export component MainWindow inherits Window {
     callback select-range(int, int);
     callback delete-many(string /* ",id,id," */);
     callback open-settings(string /* section */);
+    // The view changed (Rust refreshes what the new one shows).
+    callback space-changed(string /* "dictate" | "automate" | "marketplace" */);
+    callback marketplace-open-row(string);
     callback status-action(string /* item id */);
     callback status-chosen(string /* item id */, string /* choice id */);
     callback upsell-discover();
@@ -127,6 +140,13 @@ export component MainWindow inherits Window {
     default-font-family: Theme.font;
 
     property <bool> record: root.doc != "week";
+    property <bool> dictate: root.space == "dictate";
+    property <bool> automate: root.space == "automate";
+    property <bool> marketplace: root.space == "marketplace";
+    // A switch made by Rust (« Gérer les presets… ») moves the control too.
+    changed space => {
+        views.current-index = root.space == "marketplace" ? 2 : root.space == "automate" ? 1 : 0;
+    }
     // The rail's header, as Capture's: « Importer un fichier », « Plus ».
     property <[MenuAction]> rail-actions: [
         { id: "import", label: @tr("Importer un fichier"), icon: Icons.upload, shortcut: [], danger: false, enabled: true, checked: false, separator: false, section: "" },
@@ -135,15 +155,26 @@ export component MainWindow inherits Window {
 
     VerticalLayout {
         // ── c1 · top bar ──
-        // On macOS, AppKit's native titlebar is 28px tall (+ 1px hairline = 29px),
-        // so matching it keeps the traffic lights, the OS title, and the settings
-        // wheel on the exact same vertical centerline. Windows (no system frame,
-        // as every Munrel app): 40px, the wheel on the left, the title after it,
+        // The same 40px bar as Munrel's AppFrame on every platform. On macOS the
+        // OS draws the traffic lights and the title over it. Windows (no system
+        // frame, as every Munrel app): the wheel on the left, the title after it,
         // « – » « □ » « × » at the right; the whole bar moves the window.
         Rectangle {
-            height: root.mac ? 29px : Theme.topbar-height;
+            height: Theme.topbar-height;
             background: Theme.bg-base;
             WindowDragArea { maximizable: true; }
+            // The views, centred on the whole bar as Munrel's space tabs.
+            views := Segmented {
+                width: self.preferred-width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - 1px - self.height) / 2;
+                options: [@tr("Dictate"), @tr("Automate"), @tr("Marketplace")];
+                current-index: root.space == "marketplace" ? 2 : root.space == "automate" ? 1 : 0;
+                changed-index(i) => {
+                    root.space = i == 2 ? "marketplace" : i == 1 ? "automate" : "dictate";
+                    root.space-changed(root.space);
+                }
+            }
             HorizontalLayout {
                 padding-left: WindowChrome.custom ? Theme.space-s : Theme.space-l;
                 padding-right: WindowChrome.custom ? Theme.space-xs : Theme.space-s;
@@ -166,7 +197,7 @@ export component MainWindow inherits Window {
                 if !WindowChrome.custom : VCenter {
                     IconButton {
                         icon: Icons.settings;
-                        size: root.mac ? 24px : Theme.item-height;
+                        size: Theme.item-height;
                         label: @tr("Réglages");
                         clicked => { root.open-settings("general"); }
                     }
@@ -194,7 +225,7 @@ export component MainWindow inherits Window {
             RailPane {
                 side: "left";
                 pane-width <=> root.rail-width;
-                shown: root.rail-open;
+                shown: root.rail-open && root.dictate;
                 TreeRail {
                     vertical-stretch: 1;
                     title: "Munrel Dictate";
@@ -217,11 +248,25 @@ export component MainWindow inherits Window {
                     delete-requested(ids) => { root.delete-many(ids); }
                 }
             }
+            RailPane {
+                side: "left";
+                pane-width <=> root.marketplace-rail-width;
+                shown: root.marketplace-rail-open && root.marketplace;
+                TreeRail {
+                    vertical-stretch: 1;
+                    title: @tr("Marketplace");
+                    nodes: root.marketplace-nodes;
+                    selected-id <=> root.marketplace-selected;
+                    show-search: false;
+                    activated(id) => { root.marketplace-open-row(id); }
+                    opened-in-new-tab(id) => { root.marketplace-open-row(id); }
+                }
+            }
             // ── centre ──
             VerticalLayout {
                 horizontal-stretch: 1;
                 // A dictation: show / hide the rail, previous, next.
-                if root.record : HorizontalLayout {
+                if root.record && root.dictate : HorizontalLayout {
                     height: Theme.toolbar-height;
                     padding-left: Theme.space-l;
                     spacing: Theme.space-xs;
@@ -230,7 +275,7 @@ export component MainWindow inherits Window {
                     VCenter { IconButton { icon: Icons.arrow-left; label: @tr("Précédent"); clicked => { root.back(); } } }
                     VCenter { IconButton { icon: Icons.arrow-right; label: @tr("Suivant"); clicked => { root.forward(); } } }
                 }
-                if root.record : CapturePage {
+                if root.record && root.dictate : CapturePage {
                     vertical-stretch: 1;
                     doc-id: root.doc;
                     import-file => { root.import-file(); }
@@ -239,7 +284,7 @@ export component MainWindow inherits Window {
                 }
                 // An import started from the dashboard: its progress (the record
                 // page shows its own).
-                if root.doc == "week" && LiveCapture.import-status != "" : HorizontalLayout {
+                if root.doc == "week" && root.dictate && LiveCapture.import-status != "" : HorizontalLayout {
                     alignment: center;
                     padding-top: Theme.space-l;
                     ImportProgress {
@@ -247,7 +292,23 @@ export component MainWindow inherits Window {
                         cancel => { LiveCapture.cancel-import(); }
                     }
                 }
-                if root.doc == "week" : Flickable {
+                // Automate: the AI presets (installed, edited, the catalogue), the
+                // shared editor of Munrel's Automate › Presets IA.
+                if root.automate : SharedPresetsView {
+                    vertical-stretch: 1;
+                    list-width: 280px;
+                }
+                // Marketplace: AI presets from the public catalogue only.
+                if root.marketplace : TourTarget {
+                    tips: "dictate.marketplace";
+                    PresetMarketplaceToolbar {
+                        rail-open <=> root.marketplace-rail-open;
+                    }
+                }
+                if root.marketplace : PresetMarketplacePage {
+                    vertical-stretch: 1;
+                }
+                if root.doc == "week" && root.dictate : Flickable {
                     vertical-stretch: 1;
                     HorizontalLayout {
                         padding-top: Theme.space-xxxl;
@@ -285,7 +346,10 @@ export component MainWindow inherits Window {
                         for item[i] in root.status-items : TourTarget {
                             tips: item.id == "record" ? "dictate.record"
                                 : item.id == "model" ? "dictate.model"
-                                : item.id == "clean" ? "dictate.clean" : "";
+                                : item.id == "clean" ? "dictate.clean"
+                                : item.id == "preset" ? "dictate.preset"
+                                : item.id == "ai-model" ? "dictate.ai-model"
+                                : item.id == "decision" ? "dictate.decision" : "";
                             StatusMenuItem {
                                 item: item;
                                 menu: root.status-menus[i];
@@ -307,7 +371,7 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height;
         anchor-x: max(Theme.space-l, root.width - 340px - Theme.space-xxxl);
-        anchor-y: root.mac ? 125px : 136px;
+        anchor-y: 136px;
         timed: false;
         done(value) => {
             let id = root.retranscribe-id;
@@ -317,7 +381,19 @@ export component MainWindow inherits Window {
         cancel => { root.retranscribe-id = ""; }
     }
 
+    if PresetAsk.open : PresetQuestionDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
     PickerLayerHost {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    if PresetMarketplaceData.uninstall-dialog >= 0 : PresetMarketplaceDialogs {
         x: 0px;
         y: 0px;
         width: root.width;

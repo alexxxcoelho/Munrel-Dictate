@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// PreviewCard: a card led by a picture of what the item gives (catalogue
+// cards, featured rows), then its title, subtitle, two lines of text and a
+// meta line (dot + text, trailing value at the right). `large`: the picture
+// grows, the title is a Title and the trailing value and one action sit at the
+// right. No title and no meta = the picture alone (a detail page's preview).
+// Rule: the picture is either one of the stock looks below or the children.
+//   steps    boxes joined by a line (the first one labelled `preview-label`)
+//   page     a printed page rising from the bottom (`preview-title` in serif,
+//            `preview-caption` over it)
+//   quote    `preview-text`, then an accent bar and `preview-title`
+//   tables   three small tables with a tinted head
+//   command  `/` + `preview-title` in mono, `preview-caption` under it
+import { Theme } from "../tokens/theme.slint";
+import { Body, Small, Caption, Title, Mono, Typeface } from "../atoms/text.slint";
+import { Button } from "../atoms/button.slint";
+import { ItemSurface } from "../atoms/item-surface.slint";
+
+export component PreviewCard inherits ItemSurface {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> text;
+    in property <string> meta;
+    in property <color> meta-color: Theme.text-secondary;
+    in property <string> trailing;
+    // "neutral" | "success"
+    in property <string> trailing-tone: "neutral";
+    in property <bool> large;
+    // "" (children) | "steps" | "page" | "quote" | "tables" | "command"
+    in property <string> preview;
+    in property <color> preview-accent: Theme.accent;
+    in property <string> preview-title;
+    in property <string> preview-text;
+    in property <string> preview-caption;
+    in property <string> preview-label;
+    // `large` only: the primary button at the right ("" = none).
+    in property <string> action-text;
+    in property <bool> action-enabled: true;
+    callback action();
+
+    property <bool> has-text: root.title != "" || root.meta != "";
+    property <color> trailing-color: root.trailing-tone == "success" ? Theme.success : Theme.text-secondary;
+    property <int> steps: root.large ? 4 : 3;
+    property <length> link: root.large ? 24px : 14px;
+    property <length> step-w: min(root.large ? 150px : 64px, (frame.width - 2 * Theme.space-l - (root.steps - 1) * root.link) / root.steps);
+    property <length> table-w: min(root.large ? 120px : 72px, (frame.width - 2 * Theme.space-l - 2 * Theme.space-s) / 3);
+
+    border-radius: Theme.radius-surface;
+    selected-background: Theme.bg-hover;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.title;
+
+    VerticalLayout {
+        padding: root.has-text ? Theme.space-xs : 0px;
+        spacing: Theme.space-m;
+
+        frame := Rectangle {
+            vertical-stretch: 1;
+            border-radius: Theme.radius-surface;
+            border-width: 1px;
+            border-color: root.selected ? Theme.accent : root.hovered ? Theme.border : Theme.hairline;
+            background: Theme.bg-well;
+            clip: true;
+
+            if root.preview == "steps" : HorizontalLayout {
+                padding-left: Theme.space-l;
+                padding-right: Theme.space-l;
+                alignment: center;
+                for n in root.steps : HorizontalLayout {
+                    alignment: center;
+                    if n > 0 : VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: root.link; height: 1px; background: root.preview-accent; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: root.step-w;
+                            height: root.large ? 64px : 40px;
+                            border-radius: Theme.radius-control;
+                            border-width: 1px;
+                            border-color: n == 0 ? root.preview-accent : Theme.border;
+                            background: n == root.steps - 1 ? Theme.bg-elevated : Theme.bg-control;
+                            VerticalLayout {
+                                padding: Theme.space-s;
+                                spacing: 5px;
+                                alignment: center;
+                                if root.large && n == 0 && root.preview-label != "" : Caption {
+                                    text: root.preview-label;
+                                    color: root.preview-accent;
+                                    font-weight: 400;
+                                }
+                                for l in 2 : Rectangle {
+                                    width: l == 0 ? root.step-w - 2 * Theme.space-s : (root.step-w - 2 * Theme.space-s) * 0.6;
+                                    height: 3px;
+                                    border-radius: 1.5px;
+                                    background: Theme.border;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.preview == "page" : Rectangle {
+                x: frame.width * 0.2;
+                y: frame.height * 0.24;
+                width: frame.width * 0.6;
+                height: frame.height * 0.76 + 2px;
+                border-radius: Theme.radius-small;
+                background: Theme.bg-elevated;
+                VerticalLayout {
+                    padding: Theme.space-m;
+                    spacing: Theme.space-s;
+                    alignment: start;
+                    Caption { text: root.preview-caption; font-weight: 400; overflow: elide; }
+                    Body {
+                        text: root.preview-title;
+                        font-family: Typeface.serif;
+                        font-size: root.large ? Theme.font-body : Theme.font-caption;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        max-height: root.large ? 44px : 30px;
+                    }
+                    for l in 3 : Rectangle {
+                        width: l == 2 ? (frame.width * 0.6 - 2 * Theme.space-m) * 0.6 : frame.width * 0.6 - 2 * Theme.space-m;
+                        height: 3px;
+                        border-radius: 1.5px;
+                        background: Theme.border;
+                    }
+                }
+            }
+
+            if root.preview == "quote" : VerticalLayout {
+                padding: Theme.space-l;
+                spacing: Theme.space-s;
+                alignment: center;
+                Small {
+                    text: root.preview-text;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-height: root.large ? 56px : 28px;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Rectangle { width: 2px; background: root.preview-accent; }
+                    Body { text: root.preview-title; font-weight: 500; overflow: elide; }
+                }
+            }
+
+            if root.preview == "tables" : HorizontalLayout {
+                padding: Theme.space-l;
+                spacing: Theme.space-s;
+                alignment: center;
+                for n in 3 : VerticalLayout {
+                    padding-top: n == 1 ? Theme.space-l : 0px;
+                    alignment: center;
+                    Rectangle {
+                        width: root.table-w;
+                        height: root.large ? 96px : 62px;
+                        border-radius: Theme.radius-small;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        background: Theme.bg-control;
+                        VerticalLayout {
+                            spacing: 5px;
+                            Rectangle {
+                                height: 14px;
+                                border-radius: Theme.radius-small;
+                                background: root.preview-accent.with-alpha(0.25);
+                            }
+                            for l in 3 : HorizontalLayout {
+                                padding-left: Theme.space-xs;
+                                padding-right: Theme.space-xs;
+                                Rectangle { height: 3px; border-radius: 1.5px; background: Theme.border; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.preview == "command" : VerticalLayout {
+                padding: Theme.space-l;
+                spacing: Theme.space-s;
+                alignment: center;
+                HorizontalLayout {
+                    Mono { text: "/"; color: root.preview-accent; font-size: Theme.font-label; }
+                    Mono { text: root.preview-title; color: Theme.text-primary; font-size: Theme.font-label; overflow: elide; }
+                }
+                Caption { text: root.preview-caption; font-weight: 400; }
+            }
+
+            @children
+        }
+
+        // The card: title, subtitle, text, then the meta line.
+        if root.has-text && !root.large : VerticalLayout {
+            padding-left: Theme.space-xs;
+            padding-right: Theme.space-xs;
+            padding-bottom: Theme.space-xs;
+            spacing: Theme.space-xs;
+            Body { text: root.title; font-size: Theme.font-label; font-weight: 600; overflow: elide; }
+            if root.subtitle != "" : Caption { text: root.subtitle; font-weight: 400; overflow: elide; }
+            if root.text != "" : Small {
+                text: root.text;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+                overflow: elide;
+                height: 32px;
+                vertical-alignment: top;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-xs;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 6px; height: 6px; border-radius: 1.5px; background: root.meta-color; }
+                }
+                Caption { text: root.meta; font-weight: 400; horizontal-stretch: 1; overflow: elide; }
+                if root.trailing != "" : Caption { text: root.trailing; color: root.trailing-color; font-weight: 600; }
+            }
+        }
+
+        // `large`: meta over the title, text and subtitle; trailing and action at the right.
+        if root.has-text && root.large : HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-l;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.space-xs;
+                HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: 6px; height: 6px; border-radius: 1.5px; background: root.meta-color; }
+                    }
+                    Caption { text: root.meta; font-weight: 400; horizontal-stretch: 1; overflow: elide; }
+                }
+                Title { text: root.title; font-weight: 700; overflow: elide; }
+                if root.text != "" : Small {
+                    max-width: 560px;
+                    text: root.text;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    height: 32px;
+                    vertical-alignment: top;
+                }
+                if root.subtitle != "" : Caption { text: root.subtitle; font-weight: 500; color: Theme.text-secondary; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: end;
+                spacing: Theme.space-s;
+                if root.trailing != "" : Title { text: root.trailing; font-weight: 700; horizontal-alignment: right; }
+                if root.action-text != "" : Button {
+                    kind: "primary";
+                    text: root.action-text;
+                    enabled: root.action-enabled;
+                    clicked => { root.action(); }
+                }
+            }
+        }
+    }
+}

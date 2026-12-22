@@ -319,6 +319,26 @@ pub async fn install_language(id: &str) -> String {
     }
 }
 
+/// Start downloading a language; `Err` says why it could not start.
+pub async fn start_install(id: &str) -> Result<(), String> {
+    let Some(service) = crate::backend::models::service() else {
+        return Err(crate::tr!(
+            "Le service des modèles démarre, réessayez dans un instant."
+        ));
+    };
+    let name = service
+        .descriptor(id)
+        .map(|d| d.display_name)
+        .unwrap_or_else(|| id.to_owned());
+    match munrel_model_install::peer::install(&service, id).await {
+        Ok(_) => Ok(()),
+        Err(error) => {
+            tracing::warn!(%id, %error, "Scribe language not installed");
+            Err(crate::tr!("{} n’a pas pu être installé : {}", name, error))
+        }
+    }
+}
+
 /// Delete a language (the runtime is stopped first). The message to show.
 pub async fn remove_language(id: &str) -> String {
     let Some(service) = crate::backend::models::service() else {

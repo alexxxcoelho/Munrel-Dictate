@@ -194,6 +194,9 @@ pub(crate) fn finalize(
     mark("scribe");
 
     if decoded.kind == CaptureKind::Dictation && !diarized && !text.trim().is_empty() {
+        if post.transform.is_some() {
+            emit(LiveEvent::Applying);
+        }
         let started = std::time::Instant::now();
         let done = post.transform.as_ref().and_then(|run| run(&text));
         if let Some(done) = done.filter(|done| !done.output.trim().is_empty()) {

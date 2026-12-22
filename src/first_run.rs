@@ -9,7 +9,8 @@
 //! and their poll, microphone lists and test, the account step's sign-in).
 //! What remains here: the step list ([`DICTATE_FLOW`]), the settings trait on
 //! `core/settings.rs` ([`DictateSettings`]), the sign-in on this app's
-//! gateway client ([`DictateAccount`]) and the model card (the bundled model).
+//! gateway client ([`DictateAccount`]) and the model steps (what is offered,
+//! installing what was ticked).
 //!
 //! The account is required: the account step offers no « Passer », the
 //! onboarding cannot end without it, and while nobody is signed in no take
@@ -22,6 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use munrel_first_run::account::{AccountPort, SignInError};
 use munrel_first_run::config::{OnboardingSettings, keys};
 use munrel_first_run::host::{self, Hooks, HostPort};
+use munrel_first_run::model_plan::{self, Kind, Offer, Plan};
 use munrel_first_run::steps::{Flow, StepId};
 use munrel_live::devices;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
@@ -42,6 +44,7 @@ pub const DICTATE_FLOW: &[StepId] = &[
     StepId::Accessibility,
     StepId::Hotkey,
     StepId::Model,
+    StepId::Cleanup,
     StepId::Ready,
 ];
 
@@ -95,6 +98,7 @@ impl OnboardingSettings for DictateSettings {
             keys::DICTATION_LANGUAGE => Some(s.language),
             keys::AUTO_PASTE => Some(flag(s.auto_paste)),
             keys::AUTO_COPY => Some(flag(s.auto_copy)),
+            keys::CONTEXT => Some(flag(s.transcription_context_enabled)),
             keys::ANALYTICS_OPTED_OUT => Some(flag(!s.telemetry_opt_in)),
             keys::ONBOARDING_COMPLETED => Some(flag(s.onboarded)),
             keys::INPUT_DEVICE => Some(s.input_device.unwrap_or_default()),
@@ -136,13 +140,14 @@ impl OnboardingSettings for DictateSettings {
                 keys::DICTATION_LANGUAGE => s.language = value,
                 keys::AUTO_PASTE => s.auto_paste = on,
                 keys::AUTO_COPY => s.auto_copy = on,
+                keys::CONTEXT => s.transcription_context_enabled = on,
                 keys::ANALYTICS_OPTED_OUT => s.telemetry_opt_in = !on,
                 keys::ONBOARDING_COMPLETED => s.onboarded = on,
                 keys::INPUT_DEVICE => {
                     s.input_device = Some(devices::clean_stored(&value)).filter(|id| !id.is_empty())
                 }
                 keys::LANGUAGE_UI => s.ui_language = value,
-                // An installed card picked on the model step: it is the model now.
+                // The speech model picked in a shared panel: it is the model now.
                 keys::ACTIVE_MODEL if !value.is_empty() => {
                     s.model_id = Some(value);
                     s.imported_model = None;
@@ -530,30 +535,46 @@ fn close() {
         let _ = w.hide();
     });
     host::close_steps_view();
+    // The next opening starts its model choice afresh.
+    MODEL_POLL.with(|p| p.borrow_mut().take());
+    PLAN.with(|p| *p.borrow_mut() = Plan::default());
     crate::app::note_window_hidden("onboarding");
     WINDOW.with(|w| w.borrow_mut().take());
 }
 
 thread_local! {
-    /// Refreshes the model step while the onboarding is open.
+    /// Refreshes the model steps and the summary while the onboarding is open.
     static MODEL_POLL: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
-    /// The catalogue model being installed from the model step: it becomes
-    /// the model once its install ends.
-    static PENDING_MODEL: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// The catalogue was fetched once by the onboarding (errors are not retried
-    /// in a loop; the status says what happened).
+    /// The models ticked and asked for (`munrel_first_run::model_plan`).
+    static PLAN: RefCell<Plan> = RefCell::new(Plan::default());
+    /// What the window shows: rows are only replaced when they change (a
+    /// rebuilt list loses the hover, and a click in flight).
+    static SHOWN: RefCell<Option<model_plan::View>> = const { RefCell::new(None) };
+    /// Each catalogue is fetched once by the onboarding (errors are not
+    /// retried in a loop; the status says what happened).
     static CATALOGUE_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LANGUAGES_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Why the last install could not start ("" = nothing).
+    static INSTALL_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// The model step: the catalogue's speech models. No model ships with the
-/// app; Parakeet v3 (`assets/models/default-model.json`) is the recommended
-/// row. The catalogue needs the account, which comes first in the flow.
+/// The model steps: the catalogue's speech models and Scribe's clean-up
+/// languages, several of each may be ticked; the summary's button installs
+/// them. No model ships with the app; Cohere Transcribe is the recommended
+/// row. The catalogues need the account, which comes first in the flow.
 fn wire_model_card(g: ModelsData<'_>) {
     g.set_live(true);
+    SHOWN.with(|s| s.borrow_mut().take());
     g.on_action(|id, arg| {
-        if id.as_str() == "install_model" {
-            install_model(arg.to_string());
+        match id.as_str() {
+            "onboarding_toggle" => PLAN.with(|p| p.borrow_mut().toggle(Kind::Speech, &arg)),
+            "onboarding_toggle_cleanup" => {
+                PLAN.with(|p| p.borrow_mut().toggle(Kind::Cleanup, &arg))
+            }
+            "onboarding_download" => download_ticked(),
+            _ => return,
         }
+        refresh_model_card();
     });
     refresh_model_card();
     let timer = slint::Timer::default();
@@ -572,97 +593,178 @@ fn is_recommended(row: &models::ModelRow) -> bool {
         || row.name.to_lowercase().contains("cohere")
 }
 
-fn refresh_model_card() {
-    let Some(backend) = backend::get() else {
+fn size_text(bytes: u64) -> String {
+    if bytes > 0 {
+        format!("{:.1} GB", bytes as f64 / 1e9)
+    } else {
+        String::new()
+    }
+}
+
+/// The speech models the onboarding offers (an imported one counts as there).
+fn speech_offers() -> Vec<Offer> {
+    models::rows()
+        .into_iter()
+        .filter(|r| r.kind == "stt" || r.kind == "imported")
+        .map(|r| Offer {
+            size: size_text(r.size_bytes),
+            size_bytes: r.size_bytes,
+            recommended: is_recommended(&r),
+            installed: r.installed,
+            busy: r.busy,
+            percent: r.percent,
+            failed: models::install_failed(&r.id),
+            language: String::new(),
+            id: r.id,
+            name: r.name,
+        })
+        .collect()
+}
+
+/// Scribe's clean-up languages; none when this build cannot run Scribe.
+fn cleanup_offers() -> Vec<Offer> {
+    use munrel_model_install::peer::RowState;
+    if !backend::scribe::available() {
+        return Vec::new();
+    }
+    backend::scribe::rows()
+        .into_iter()
+        .filter(|r| r.state != RowState::Unavailable)
+        .map(|r| {
+            let language = r.languages.first().cloned().unwrap_or_default();
+            let (busy, percent) = match r.state {
+                RowState::Busy { percent, .. } => (true, percent.unwrap_or(0.0).round() as i32),
+                _ => (false, 0),
+            };
+            Offer {
+                name: model_plan::language_name(&language)
+                    .map_or_else(|| r.name.clone(), str::to_owned),
+                size: size_text(r.size_bytes),
+                size_bytes: r.size_bytes,
+                recommended: false,
+                installed: r.state == RowState::Installed,
+                busy,
+                percent,
+                failed: matches!(r.state, RowState::Failed { .. }),
+                language,
+                id: r.id,
+            }
+        })
+        .collect()
+}
+
+/// Both catalogues, once, as soon as someone is signed in.
+fn fetch_catalogues(backend: &'static backend::Backend) {
+    if !backend.signed_in() {
         return;
-    };
-    let signed_in = backend.signed_in();
-    if signed_in
-        && !models::refreshed_this_session()
+    }
+    if !models::refreshed_this_session()
         && !models::is_refreshing()
-        && !CATALOGUE_ASKED.with(|a| a.get())
+        && !CATALOGUE_ASKED.with(|a| a.replace(true))
     {
-        CATALOGUE_ASKED.with(|a| a.set(true));
         backend.spawn(async {
             if let Err(error) = models::refresh_catalog().await {
                 tracing::warn!(%error, "catalogue not fetched for the onboarding");
             }
         });
     }
-    let rows: Vec<models::ModelRow> = models::rows()
-        .into_iter()
-        .filter(|r| r.kind == "stt")
-        .collect();
-    // The install started here ended: that model is the one now.
-    let done = PENDING_MODEL
-        .with(|p| p.borrow().clone())
-        .filter(|id| rows.iter().any(|r| &r.id == id && r.installed));
-    if let Some(id) = done {
-        PENDING_MODEL.with(|p| p.borrow_mut().take());
-        let chosen = id.clone();
-        if let Err(error) = backend.update_settings(move |s| {
-            s.model_id = Some(chosen);
-            s.imported_model = None;
-        }) {
-            tracing::warn!(%error, "model not activated");
-        }
-        backend::dictation::warm_engine();
+    if backend::scribe::available() && !LANGUAGES_ASKED.with(|a| a.replace(true)) {
+        // The next tick shows the rows.
+        backend::scribe::refresh_catalog(|| {});
     }
-    let default = rows
-        .iter()
-        .position(|r| r.active)
-        .or_else(|| rows.iter().position(|r| r.installed))
-        .or_else(|| rows.iter().position(is_recommended))
-        .unwrap_or(0);
-    let choices: Vec<ModelChoice> = rows
-        .iter()
-        .map(|r| ModelChoice {
-            id: r.id.as_str().into(),
-            name: r.name.as_str().into(),
-            meta: (if r.size_bytes > 0 {
-                format!("{:.1} GB", r.size_bytes as f64 / 1e9)
-            } else {
-                String::new()
-            })
-            .into(),
-            recommended: is_recommended(r),
-            installed: r.installed,
-            busy: r.busy,
-            percent: r.percent,
-        })
-        .collect();
-    let status = if !signed_in {
+}
+
+fn refresh_model_card() {
+    let Some(backend) = backend::get() else {
+        return;
+    };
+    fetch_catalogues(backend);
+    let speech = speech_offers();
+    let cleanup = cleanup_offers();
+    let language = crate::i18n::resolve(&backend.settings().ui_language);
+    let view = PLAN.with(|p| p.borrow_mut().refresh(&speech, &cleanup, &language));
+    use_first_installed(backend, &speech);
+    let error = INSTALL_ERROR.with(|e| e.borrow().clone());
+    let status = if !error.is_empty() {
+        error
+    } else if !backend.signed_in() {
         crate::tr!("Connectez-vous à l’étape Compte pour télécharger un modèle.")
-    } else if models::is_refreshing() || (rows.is_empty() && !models::refreshed_this_session()) {
+    } else if models::is_refreshing() || (speech.is_empty() && !models::refreshed_this_session()) {
         crate::tr!("Chargement du catalogue…")
-    } else if rows.is_empty() {
+    } else if speech.is_empty() {
         crate::tr!("Aucun modèle de dictée disponible pour cet ordinateur.")
     } else {
         String::new()
     };
     with_window(|w| {
         let g = w.global::<ModelsData>();
-        g.set_choices(ModelRc::new(VecModel::from(choices)));
-        g.set_choice_default(default as i32);
+        if SHOWN.with(|s| s.borrow().as_ref() != Some(&view)) {
+            munrel_first_run::apply_model_plan!(ModelChoice, &g, &view);
+            SHOWN.with(|s| *s.borrow_mut() = Some(view));
+        }
         g.set_status(status.into());
     });
 }
 
-/// « Télécharger » on the model step.
-fn install_model(id: String) {
+/// The first speech model and the first clean-up language to land become the
+/// ones in use (a working choice already made is kept).
+fn use_first_installed(backend: &'static backend::Backend, speech: &[Offer]) {
+    if let Some(first) = PLAN.with(|p| p.borrow_mut().take_first_speech()) {
+        let settings = backend.settings();
+        let usable = settings.imported_model.is_some()
+            || speech
+                .iter()
+                .any(|o| o.installed && settings.model_id.as_deref() == Some(o.id.as_str()));
+        if !usable {
+            if let Err(error) = backend.update_settings(move |s| {
+                s.model_id = Some(first.id);
+                s.imported_model = None;
+            }) {
+                tracing::warn!(%error, "model not activated");
+            }
+        }
+        backend::dictation::warm_engine();
+    }
+    let completed = backend.settings().onboarded;
+    if let Some(first) = PLAN.with(|p| p.borrow_mut().take_first_cleanup(completed)) {
+        if let Err(error) = backend.update_settings(move |s| {
+            s.scribe_enabled = true;
+            // With the language on « automatique », Scribe starts on this one.
+            if s.last_spoken_language.is_none() && !first.language.is_empty() {
+                s.last_spoken_language = Some(first.language);
+            }
+        }) {
+            tracing::warn!(%error, "Scribe not enabled");
+        }
+        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        backend::scribe::warm();
+    }
+}
+
+/// « Télécharger et installer » on the summary.
+fn download_ticked() {
     let Some(backend) = backend::get() else {
         return;
     };
-    PENDING_MODEL.with(|p| *p.borrow_mut() = Some(id.clone()));
-    backend.spawn(async move {
-        let result = models::install(&id).await;
-        backend::ui(move || {
+    INSTALL_ERROR.with(|e| e.borrow_mut().clear());
+    let (speech, cleanup) = (speech_offers(), cleanup_offers());
+    let wanted = PLAN.with(|p| p.borrow_mut().start(&speech, &cleanup));
+    let count = |kind| wanted.iter().filter(|(k, _)| *k == kind).count();
+    backend::telemetry::onboarding_download_started(count(Kind::Speech), count(Kind::Cleanup));
+    for (kind, id) in wanted {
+        backend.spawn(async move {
+            let result = match kind {
+                Kind::Speech => models::install(&id).await,
+                Kind::Cleanup => backend::scribe::start_install(&id).await,
+            };
             if let Err(error) = result {
-                PENDING_MODEL.with(|p| p.borrow_mut().take());
-                with_window(|w| w.global::<ModelsData>().set_status(error.into()));
+                backend::ui(move || {
+                    PLAN.with(|p| p.borrow_mut().refuse(kind, &id));
+                    INSTALL_ERROR.with(|e| *e.borrow_mut() = error);
+                });
             }
         });
-    });
+    }
 }
 
 #[cfg(test)]

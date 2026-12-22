@@ -60,6 +60,19 @@ pub fn update_installed(from_version: String) {
     }
 }
 
+/// « Télécharger et installer » on the onboarding's summary.
+pub fn onboarding_download_started(speech_models: usize, cleanup_languages: usize) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::OnboardingDownloadStarted {
+                speech_models,
+                cleanup_languages,
+            },
+        );
+    }
+}
+
 /// A feature tip came on screen.
 pub fn tip_viewed(step: String) {
     if let Some(backend) = get() {
@@ -71,6 +84,88 @@ pub fn tip_viewed(step: String) {
 pub fn tips_skipped(steps: usize) {
     if let Some(backend) = get() {
         send(&backend.settings(), Event::TipsSkipped { steps });
+    }
+}
+
+/// A preset was saved or deleted (which of the two only).
+pub fn ai_preset_changed(change: String) {
+    if let Some(backend) = get() {
+        send(&backend.settings(), Event::AiPresetChanged { change });
+    }
+}
+
+/// User switched active formatting/AI preset (kind and source only).
+pub fn ai_preset_selected(preset_kind: String, source: String) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::AiPresetSelected {
+                preset_kind,
+                source,
+            },
+        );
+    }
+}
+
+/// Optional AI text transformation completed or fell back locally.
+pub fn ai_transform_completed(
+    preset_kind: String,
+    source: String,
+    used_fallback: bool,
+    speak_to_edit: bool,
+) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::AiTransformCompleted {
+                preset_kind,
+                source,
+                used_fallback,
+                speak_to_edit,
+            },
+        );
+    }
+}
+
+/// Decision model route changed (`off` | `managed` | `custom`).
+pub fn decision_route_changed(mode: &str) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::DecisionRouteChanged {
+                mode: mode.to_owned(),
+            },
+        );
+    }
+}
+
+/// A preset suggestion card was shown.
+pub fn preset_suggestion_shown(preset_kind: String) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::PresetSuggestionShown { preset_kind },
+        );
+    }
+}
+
+/// A preset suggestion card was accepted.
+pub fn preset_suggestion_accepted(preset_kind: String) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::PresetSuggestionAccepted { preset_kind },
+        );
+    }
+}
+
+/// A preset suggestion card was dismissed.
+pub fn preset_suggestion_dismissed(preset_kind: String) {
+    if let Some(backend) = get() {
+        send(
+            &backend.settings(),
+            Event::PresetSuggestionDismissed { preset_kind },
+        );
     }
 }
 

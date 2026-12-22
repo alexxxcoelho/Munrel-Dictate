@@ -1,0 +1,54 @@
+[package]
+name = "munrel-context"
+version = "0.1.0"
+edition = "2021"
+description = "Shared, privacy-bounded application context for Munrel products"
+
+license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
+[dependencies]
+anyhow = "1"
+image = { version = "0.25", default-features = false }
+serde = { version = "1", features = ["derive"] }
+screenpipe-accessibility = { path = "../screenpipe-accessibility" }
+tokio = { version = "1", features = ["rt"] }
+
+[features]
+default = []
+# OCR Apple Vision (macOS). Disabled by default so desktop builds only opt in
+# when needed; Vision is a public system framework.
+ocr-vision = [
+    "dep:objc2",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-graphics",
+    "dep:objc2-foundation",
+    "dep:objc2-vision",
+]
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Shared objc2 generation across desktop crates (0.6 / 0.3).
+objc2 = { version = "0.6", optional = true, features = ["exception"] }
+objc2-core-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "CFCGTypes", "CFData"] }
+objc2-core-graphics = { version = "0.3", optional = true, default-features = false, features = ["std", "CGColorSpace", "CGDataProvider", "CGImage"] }
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSString"] }
+objc2-vision = { version = "0.3", optional = true, default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+    "VNObservation",
+    "VNRecognizeTextRequest",
+    "VNRequest",
+    "VNRequestHandler",
+    "VNTypes",
+] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.101", features = [
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Win32_System_WinRT",
+] }

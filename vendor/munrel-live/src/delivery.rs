@@ -175,6 +175,20 @@ impl Saved {
     }
 }
 
+/// The text on the clipboard; empty without one, and on phones.
+pub fn clipboard_text() -> String {
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    {
+        arboard::Clipboard::new()
+            .and_then(|mut c| c.get_text())
+            .unwrap_or_default()
+    }
+    #[cfg(any(target_os = "ios", target_os = "android"))]
+    {
+        String::new()
+    }
+}
+
 /// Put `text` on the clipboard (no paste). Any thread.
 pub fn copy_text(text: &str) -> Result<(), String> {
     #[cfg(target_os = "ios")]

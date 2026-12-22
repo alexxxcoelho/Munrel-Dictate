@@ -297,7 +297,7 @@ impl UnifiedSttEngine {
                 target_os = "android"
             ))]
             Self::TranscribeCpp(engine) => engine.warmup(),
-            _ => Ok(()),
+            Self::Nemotron(engine) => engine.warmup(),
         };
         if let Err(error) = warmed {
             tracing::warn!(%error, engine = self.engine_type(), "STT warmup failed");

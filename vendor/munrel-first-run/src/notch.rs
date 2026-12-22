@@ -22,6 +22,8 @@ pub enum Face {
     Transcribing,
     /// The Scribe cleanup is running.
     Cleaning,
+    /// The AI preset or workflow of the dictation is running.
+    Applying,
     Pasted,
     NoVoice,
     Cancelled,
@@ -35,6 +37,7 @@ impl Face {
             Face::HandsFree => "hands-free",
             Face::Transcribing => "transcribing",
             Face::Cleaning => "cleaning",
+            Face::Applying => "applying",
             Face::Pasted => "pasted",
             Face::NoVoice => "no-voice",
             Face::Cancelled => "cancelled",
@@ -61,6 +64,7 @@ pub enum TakeState {
     },
     Transcribing,
     Cleaning,
+    Applying,
     /// The take ended: text pasted or copied (`delivered`), or nothing heard.
     Done {
         heard: bool,
@@ -77,6 +81,7 @@ pub fn face(state: TakeState) -> Face {
         TakeState::Recording { held: false } => Face::HandsFree,
         TakeState::Transcribing => Face::Transcribing,
         TakeState::Cleaning => Face::Cleaning,
+        TakeState::Applying => Face::Applying,
         TakeState::Done { heard: false, .. } => Face::NoVoice,
         TakeState::Done {
             delivered: true, ..
@@ -127,6 +132,7 @@ mod tests {
         assert_eq!(face(TakeState::Recording { held: false }), Face::HandsFree);
         assert_eq!(face(TakeState::Transcribing), Face::Transcribing);
         assert_eq!(face(TakeState::Cleaning), Face::Cleaning);
+        assert_eq!(face(TakeState::Applying), Face::Applying);
         assert_eq!(
             face(TakeState::Done {
                 heard: true,
@@ -160,6 +166,7 @@ mod tests {
             Face::HandsFree,
             Face::Transcribing,
             Face::Cleaning,
+            Face::Applying,
             Face::Pasted,
             Face::NoVoice,
             Face::Cancelled,

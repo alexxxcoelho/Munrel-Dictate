@@ -22,6 +22,7 @@ pub use device::{
     auto_device, choose_device, dedicated_memory_bytes, parse_device_list, AdapterMemory,
     LlamaDevice,
 };
+pub(crate) use dictation::warm_up_request;
 pub use dictation::{dictation_request, guard_accepts, DICTATION_CONTROL};
 pub use embed::{
     embedding_server_args, l2_normalize, parse_embeddings, EmbeddingError, EmbeddingServer,

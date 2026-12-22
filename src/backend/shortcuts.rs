@@ -62,6 +62,7 @@ fn refusals(errors: &[(Slot, ShortcutError)]) -> Option<String> {
             tracing::warn!(?slot, %error, "shortcut not bound");
             let which = match slot {
                 Slot::Pause => "Raccourci de pause",
+                Slot::ModeMenu => "Raccourci de preset",
                 _ => "Raccourci de dictée",
             };
             format!("{which} : {}", sentence(error.clone()))
@@ -75,7 +76,7 @@ fn bindings(settings: &crate::core::settings::Settings) -> Bindings {
     Bindings {
         record: settings.hotkey.clone(),
         activation_mode: activation_mode(&settings.activation_mode),
-        mode_menu: String::new(),
+        mode_menu: settings.ai_transform_hotkey.clone(),
         ask: String::new(),
         annotation: String::new(),
         snip: String::new(),
@@ -114,6 +115,14 @@ pub fn check(chord: &str) -> Result<(), String> {
 /// Validate a candidate pause chord.
 pub fn check_pause(chord: &str) -> Result<(), String> {
     check_slot(&Slot::Pause, chord)
+}
+
+/// Validate a candidate quick preset switcher chord (empty allowed to unbind).
+pub fn check_preset_hotkey(chord: &str) -> Result<(), String> {
+    if chord.trim().is_empty() {
+        return Ok(());
+    }
+    check_slot(&Slot::ModeMenu, chord)
 }
 
 fn check_slot(slot: &Slot, chord: &str) -> Result<(), String> {

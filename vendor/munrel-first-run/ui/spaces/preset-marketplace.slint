@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Presets-only Marketplace view (`PresetMarketplaceToolbar`,
+// `PresetMarketplacePage`, `PresetMarketplaceDialogs`) and its shared global
+// `PresetMarketplaceData`. Every brick comes from the shared `munrel/` library.
+
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Body, Small, Caption, Title } from "../munrel/atoms/text.slint";
+import { Button } from "../munrel/atoms/button.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { IconButton } from "../munrel/atoms/icon-button.slint";
+import { TextField } from "../munrel/atoms/text-field.slint";
+import { Avatar } from "../munrel/atoms/avatar.slint";
+import { Spinner } from "../munrel/atoms/spinner.slint";
+import { Divider } from "../munrel/atoms/divider.slint";
+import { Surface } from "../munrel/atoms/surface.slint";
+import { VCenter } from "../munrel/atoms/layout.slint";
+import { SegmentTabs } from "../munrel/molecules/segment-tabs.slint";
+import { EmptyMessage } from "../munrel/molecules/empty-message.slint";
+import { Paragraph, TitleBlock, PageSection } from "../munrel/molecules/text-blocks.slint";
+import { Select } from "../munrel/molecules/select.slint";
+import { FactList, KeyValue } from "../munrel/molecules/fact-list.slint";
+import { ContentCard } from "../munrel/molecules/content-card.slint";
+import { ObjectRow } from "../munrel/molecules/object-list.slint";
+import { Banner } from "../munrel/molecules/feedback.slint";
+import { PreviewCard } from "../munrel/molecules/preview-card.slint";
+import { ModalDialog, ModalContent, ModalFooter } from "../munrel/organisms/modal-overlay.slint";
+
+export struct PresetMarketItem {
+    id: string,
+    name: string,
+    description: string,
+    version: string,
+    publisher: string,
+    created: string,
+    category: string,
+    category-label: string,
+    picture: image,
+    has-picture: bool,
+}
+
+export global PresetMarketplaceData {
+    // Active rail view: "all" | "installed" | "category".
+    in-out property <string> view: "all";
+    in-out property <string> view-category;
+    in-out property <string> view-category-label;
+    in-out property <string> query;
+    // 0: Tout, 1: Installés, 2: À installer.
+    in-out property <int> install-filter;
+    // 0: Par défaut, 1: Plus récents, 2: A–Z.
+    in-out property <int> sort;
+    in-out property <int> rev;
+
+    in-out property <[PresetMarketItem]> items: [];
+    in-out property <[bool]> installed: [];
+    in-out property <[int]> slots: [];
+    in-out property <int> shown-count;
+    in-out property <bool> loading;
+    in-out property <string> notice;
+    in-out property <string> error;
+    in-out property <bool> busy;
+
+    // Full-page detail view (-1 = grid).
+    in-out property <int> detail: -1;
+    in-out property <bool> detail-loading;
+    in-out property <string> detail-error;
+    in-out property <string> detail-prompt;
+    in-out property <[int]> detail-same: [];
+    in-out property <int> detail-publisher-count;
+    in-out property <string> detail-initials;
+
+    // Uninstall confirmation modal (-1 = closed).
+    in-out property <int> uninstall-dialog: -1;
+
+    callback layout();
+    callback refresh();
+    callback open-detail(int);
+    callback install(string /* recipe id */);
+    callback uninstall(string /* recipe id */);
+    callback open-installed(string /* recipe id */);
+
+    public pure function view-title() -> string {
+        return view == "installed" ? @tr("Installés")
+            : view == "category" ? view-category-label
+            : @tr("Presets");
+    }
+
+    public pure function view-hint() -> string {
+        return view == "installed" ? @tr("Les presets installés depuis le marketplace.")
+            : view == "category" ? @tr("Presets de cette catégorie.")
+            : @tr("Votre dictée, réécrite comme il faut : un ton, un format, une langue. Un preset s'applique en un geste, juste après la dictée.");
+    }
+
+    public pure function item-meta(item: PresetMarketItem) -> string {
+        return @tr("Preset") + (item.category-label == "" ? "" : "  ·  " + item.category-label);
+    }
+
+    public pure function slot(i: int) -> int {
+        return i >= 0 && i < slots.length ? slots[i] : -1;
+    }
+
+    public pure function shown(i: int) -> bool {
+        return slot(i) >= 0;
+    }
+
+    public function open-row(id: string) {
+        detail = -1;
+        detail-loading = false;
+        error = "";
+        if (id == "all" || id == "installed") {
+            view = id;
+            view-category = "";
+        } else {
+            view = "category";
+            view-category = id;
+        }
+        layout();
+    }
+
+    public function close-detail() {
+        detail = -1;
+        detail-loading = false;
+        error = "";
+    }
+
+    public function request-uninstall(i: int) {
+        if (i >= 0 && !busy) {
+            error = "";
+            uninstall-dialog = i;
+        }
+    }
+
+    public function cancel-uninstall() {
+        uninstall-dialog = -1;
+    }
+
+    public function confirm-uninstall() {
+        if (uninstall-dialog >= 0 && uninstall-dialog < items.length) {
+            let id = items[uninstall-dialog].id;
+            uninstall-dialog = -1;
+            busy = true;
+            error = "";
+            uninstall(id);
+        }
+    }
+}
+
+export component PresetMarketplaceToolbar inherits Rectangle {
+    in-out property <bool> rail-open: true;
+    height: Theme.toolbar-height;
+    background: Theme.bg-base;
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+
+        VCenter {
+            IconButton {
+                icon: Icons.sidebar-left;
+                label: @tr("Afficher ou masquer la liste");
+                clicked => { root.rail-open = !root.rail-open; }
+            }
+        }
+        VCenter {
+            TextField {
+                width: 260px;
+                dense: true;
+                icon: Icons.search;
+                placeholder: @tr("Rechercher dans le marketplace");
+                text <=> PresetMarketplaceData.query;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VCenter {
+            SegmentTabs {
+                options: [@tr("Tout"), @tr("Installés"), @tr("À installer")];
+                current-index <=> PresetMarketplaceData.install-filter;
+            }
+        }
+        VCenter {
+            IconButton {
+                icon: Icons.refresh;
+                label: @tr("Actualiser le catalogue");
+                enabled: !PresetMarketplaceData.loading;
+                clicked => { PresetMarketplaceData.refresh(); }
+            }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border-subtle; }
+}
+
+export component PresetMarketplacePage inherits Rectangle {
+    property <int> count: PresetMarketplaceData.shown-count;
+    property <length> gap: Theme.space-l;
+    property <length> inner: max(0px, root.width - 2 * Theme.space-l);
+    property <int> columns: max(1, floor((root.inner + root.gap) / (230px + root.gap)));
+    property <length> card-w: (root.inner - (root.columns - 1) * root.gap) / root.columns;
+    property <length> card-h: 290px;
+
+    property <PresetMarketItem> fiche-item: PresetMarketplaceData.items[max(0, PresetMarketplaceData.detail)];
+    property <bool> fiche-installed: PresetMarketplaceData.detail >= 0
+        && PresetMarketplaceData.detail < PresetMarketplaceData.installed.length
+        && PresetMarketplaceData.installed[max(0, PresetMarketplaceData.detail)];
+    property <length> fiche-side: min(340px, root.width * 0.36);
+
+    property <string> view-key: PresetMarketplaceData.view + "\n"
+        + PresetMarketplaceData.query + "\n"
+        + PresetMarketplaceData.install-filter + "\n"
+        + PresetMarketplaceData.sort + "\n"
+        + PresetMarketplaceData.rev + "\n"
+        + PresetMarketplaceData.view-category;
+    changed view-key => { PresetMarketplaceData.layout(); }
+    init => { PresetMarketplaceData.layout(); }
+
+    property <string> search-query: PresetMarketplaceData.query;
+    changed search-query => { PresetMarketplaceData.close-detail(); }
+
+    background: Theme.bg-base;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Marketplace");
+
+    // ── Detail view (fiche) ──
+    if PresetMarketplaceData.detail >= 0 : Flickable {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: fiche.preferred-height;
+        mouse-drag-pan-enabled: false;
+
+        fiche := VerticalLayout {
+            width: root.width;
+            padding: Theme.space-l;
+            padding-bottom: Theme.space-xl;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-xxs;
+                alignment: start;
+                SmallButton {
+                    kind: "ghost";
+                    text: @tr("Marketplace");
+                    clicked => { PresetMarketplaceData.open-row("all"); }
+                }
+                Caption { text: "›"; vertical-alignment: center; }
+                SmallButton {
+                    kind: "ghost";
+                    text: @tr("Presets");
+                    clicked => { PresetMarketplaceData.open-row("all"); }
+                }
+                Caption { text: "›"; vertical-alignment: center; }
+                Small {
+                    text: root.fiche-item.name;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-xl;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    PreviewCard {
+                        height: 340px;
+                        large: true;
+                        enabled: false;
+                        dim-disabled: false;
+                        disabled-cursor: MouseCursor.default;
+                        preview: root.fiche-item.has-picture ? "" : "quote";
+                        preview-accent: Theme.accent;
+                        preview-title: root.fiche-item.name;
+                        preview-text: root.fiche-item.description;
+                        preview-caption: root.fiche-item.category-label;
+                        if root.fiche-item.has-picture : Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.fiche-item.picture;
+                            image-fit: contain;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    width: root.fiche-side;
+                    spacing: Theme.space-m;
+                    alignment: start;
+                    TitleBlock {
+                        title: root.fiche-item.name;
+                        hint: PresetMarketplaceData.item-meta(root.fiche-item);
+                    }
+                    Paragraph { text: root.fiche-item.description; muted: true; }
+                    Divider { }
+                    if root.fiche-item.publisher != "" : HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Avatar { initials: PresetMarketplaceData.detail-initials; size: 32px; }
+                        VerticalLayout {
+                            alignment: center;
+                            Body { text: root.fiche-item.publisher; font-weight: 600; overflow: elide; }
+                            Caption {
+                                text: @tr("{n} preset au catalogue" | "{n} presets au catalogue" % PresetMarketplaceData.detail-publisher-count);
+                                font-weight: 400;
+                            }
+                        }
+                    }
+                    ContentCard {
+                        inset: Theme.space-l;
+                        gap: Theme.space-s;
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            alignment: start;
+                            Title { text: root.fiche-installed ? @tr("Installé") : @tr("Gratuit"); font-weight: 700; }
+                            Caption {
+                                text: root.fiche-installed ? @tr("Dans vos presets IA") : @tr("mises à jour comprises");
+                                font-weight: 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        Button {
+                            kind: "primary";
+                            full-width: true;
+                            text: root.fiche-installed ? @tr("Ouvrir") : @tr("Installer");
+                            enabled: !PresetMarketplaceData.busy;
+                            clicked => {
+                                if (root.fiche-installed) {
+                                    PresetMarketplaceData.open-installed(root.fiche-item.id);
+                                } else {
+                                    PresetMarketplaceData.busy = true;
+                                    PresetMarketplaceData.error = "";
+                                    PresetMarketplaceData.install(root.fiche-item.id);
+                                }
+                            }
+                        }
+                        if root.fiche-installed : Button {
+                            full-width: true;
+                            text: @tr("Désinstaller");
+                            enabled: !PresetMarketplaceData.busy;
+                            clicked => { PresetMarketplaceData.request-uninstall(PresetMarketplaceData.detail); }
+                        }
+                        Caption {
+                            text: @tr("Vous pouvez le désinstaller à tout moment.");
+                            font-weight: 400;
+                            wrap: word-wrap;
+                        }
+                        if PresetMarketplaceData.error != "" : Banner { tone: "error"; text: PresetMarketplaceData.error; }
+                    }
+                    FactList {
+                        items: [
+                            { label: @tr("Version"), detail: root.fiche-item.created == "" ? "v" + root.fiche-item.version : "v" + root.fiche-item.version + " · " + root.fiche-item.created },
+                            { label: @tr("Type"), detail: @tr("Preset") },
+                            { label: @tr("Catégorie"), detail: root.fiche-item.category-label == "" ? "—" : root.fiche-item.category-label },
+                            { label: @tr("Éditeur"), detail: root.fiche-item.publisher == "" ? "—" : root.fiche-item.publisher },
+                        ];
+                    }
+                }
+            }
+
+            Divider { }
+
+            HorizontalLayout {
+                spacing: Theme.space-xl;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Theme.space-l;
+                    alignment: start;
+                    if PresetMarketplaceData.detail-loading : HorizontalLayout {
+                        spacing: Theme.space-s;
+                        alignment: start;
+                        Spinner { }
+                        Small { text: @tr("Lecture de l'élément…"); vertical-alignment: center; }
+                    }
+                    if PresetMarketplaceData.detail-error != "" : Banner { tone: "error"; text: PresetMarketplaceData.detail-error; }
+                    if PresetMarketplaceData.detail-prompt != "" : PageSection {
+                        title: @tr("Ce que fait ce preset");
+                        Paragraph { text: PresetMarketplaceData.detail-prompt; muted: true; }
+                    }
+                }
+                if PresetMarketplaceData.detail-same.length > 0 : VerticalLayout {
+                    width: root.fiche-side;
+                    alignment: start;
+                    PageSection {
+                        title: @tr("Du même créateur");
+                        for i in PresetMarketplaceData.detail-same : ObjectRow {
+                            title: PresetMarketplaceData.items[i].name;
+                            meta: PresetMarketplaceData.item-meta(PresetMarketplaceData.items[i]);
+                            clicked => { PresetMarketplaceData.open-detail(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Grid view ──
+    if PresetMarketplaceData.detail < 0 : Flickable {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        content-width: root.width;
+        content-height: col.preferred-height;
+        mouse-drag-pan-enabled: false;
+
+        col := VerticalLayout {
+            width: root.width;
+            padding: Theme.space-l;
+            padding-bottom: Theme.space-xl;
+            spacing: Theme.space-m;
+            alignment: start;
+
+            TitleBlock {
+                title: PresetMarketplaceData.view-title();
+                hint: PresetMarketplaceData.view-hint();
+            }
+            HorizontalLayout {
+                alignment: end;
+                Select {
+                    width: 200px;
+                    options: [@tr("Trier : par défaut"), @tr("Trier : plus récents"), @tr("Trier : A–Z")];
+                    current-index <=> PresetMarketplaceData.sort;
+                }
+            }
+            if PresetMarketplaceData.notice != "" : Caption {
+                text: PresetMarketplaceData.notice;
+                font-weight: 400;
+                color: Theme.text-tertiary;
+                wrap: word-wrap;
+            }
+            if PresetMarketplaceData.error != "" : Banner { tone: "error"; text: PresetMarketplaceData.error; }
+
+            if PresetMarketplaceData.loading : Rectangle {
+                height: Math.ceil(4 / root.columns) * (150px + root.gap);
+                for n in 4 : Surface {
+                    x: Math.mod(n, root.columns) * (root.card-w + root.gap);
+                    y: floor(n / root.columns) * (150px + root.gap);
+                    width: root.card-w;
+                    height: 150px;
+                    opacity: 0.75 + 0.25 * Math.cos(animation-tick() / 2s * 360deg);
+                    accessible-role: AccessibleRole.progress-indicator;
+                }
+            }
+
+            if !PresetMarketplaceData.loading && root.count == 0 : EmptyMessage {
+                height: 220px;
+                icon: Icons.store;
+                title: PresetMarketplaceData.query != ""
+                    ? @tr("Aucun preset ne correspond à « {} ».", PresetMarketplaceData.query)
+                    : PresetMarketplaceData.install-filter != 0 || PresetMarketplaceData.view == "installed"
+                        ? @tr("Aucun preset ne correspond à ces filtres.")
+                        : @tr("Aucun preset disponible pour le moment.");
+            }
+
+            if !PresetMarketplaceData.loading && root.count > 0 : Rectangle {
+                height: Math.ceil(root.count / root.columns) * (root.card-h + root.gap);
+                for entry[i] in PresetMarketplaceData.items : PreviewCard {
+                    property <int> card-slot: PresetMarketplaceData.slot(i);
+                    visible: PresetMarketplaceData.shown(i);
+                    x: Math.mod(max(0, self.card-slot), root.columns) * (root.card-w + root.gap);
+                    y: floor(max(0, self.card-slot) / root.columns) * (root.card-h + root.gap);
+                    width: root.card-w;
+                    height: root.card-h;
+                    title: entry.name;
+                    subtitle: entry.publisher;
+                    text: entry.description;
+                    meta: PresetMarketplaceData.item-meta(entry);
+                    meta-color: Theme.accent;
+                    trailing: (i < PresetMarketplaceData.installed.length && PresetMarketplaceData.installed[i]) ? @tr("Installé") : @tr("Gratuit");
+                    trailing-tone: (i < PresetMarketplaceData.installed.length && PresetMarketplaceData.installed[i]) ? "neutral" : "success";
+                    preview: entry.has-picture ? "" : "quote";
+                    preview-accent: Theme.accent;
+                    preview-title: entry.name;
+                    preview-text: entry.description;
+                    preview-caption: entry.category-label;
+                    clicked => { PresetMarketplaceData.open-detail(i); }
+                    if entry.has-picture : Image {
+                        width: 100%;
+                        height: 100%;
+                        source: entry.picture;
+                        image-fit: contain;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PresetMarketplaceDialogs inherits Rectangle {
+    property <int> idx: PresetMarketplaceData.uninstall-dialog;
+    property <PresetMarketItem> entry: PresetMarketplaceData.items[max(0, root.idx)];
+
+    if root.idx >= 0 : ModalDialog {
+        title: @tr("Désinstaller « {} » ?", root.entry.name);
+        description: @tr("Le preset est retiré de vos presets IA. Une copie est gardée sur cet appareil.");
+        close => { PresetMarketplaceData.cancel-uninstall(); }
+        submit => { PresetMarketplaceData.confirm-uninstall(); }
+
+        ModalContent { }
+        ModalFooter {
+            SmallButton { text: @tr("Annuler"); clicked => { PresetMarketplaceData.cancel-uninstall(); } }
+            SmallButton { kind: "danger"; text: @tr("Désinstaller"); clicked => { PresetMarketplaceData.confirm-uninstall(); } }
+        }
+    }
+}

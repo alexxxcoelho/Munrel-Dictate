@@ -169,6 +169,11 @@ export global CaptureBackend {
     in-out property <[string]> stt-model-ids;
     in-out property <[string]> stt-model-names;
     in-out property <int> stt-model-current;
+    // « Re-transcrire… » panel: optional preset applied after transcription
+    // (same order in both lists; index 0 is « Aucun » / id ""). Empty = hidden.
+    in-out property <[string]> retranscribe-preset-ids;
+    in-out property <[string]> retranscribe-preset-names;
+    in-out property <int> retranscribe-preset-current;
     // « Appliquer »: every transformation the host offers, grouped.
     in-out property <[PickerOption]> run-options;
     // Applies option `candidate` to version `version` of `record`: a new version.

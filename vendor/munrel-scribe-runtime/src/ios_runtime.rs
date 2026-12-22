@@ -41,6 +41,21 @@ impl ScribeRuntime {
     pub fn process_id(&self) -> Option<u32> {
         None
     }
+    /// One tiny generation right after loading, so the first dictation does
+    /// not pay for a cold start. The output is thrown away. Blocking.
+    pub fn warm_up(&self, language: &str) -> Result<(), ScribeError> {
+        let mut slot = self.engine.lock().map_err(|_| ScribeError::ServerStopped)?;
+        let engine = slot.as_mut().ok_or(ScribeError::ServerStopped)?;
+        let never = Arc::new(AtomicBool::new(false));
+        // Stopping on the token budget is expected here.
+        let _ = engine.generate(
+            &qwen3_prompt(&crate::warm_up_request(language)),
+            8,
+            Instant::now() + Duration::from_secs(30),
+            &never,
+        );
+        Ok(())
+    }
     pub fn is_running(&self) -> bool {
         !self.cancelled.load(Ordering::SeqCst)
     }

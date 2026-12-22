@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Toast (floating, transient) and Banner (inline in a pane) notices, tinted by tone.
+import { Theme } from "../tokens/theme.slint";
+import { Icons } from "../tokens/icons.slint";
+import { Body, Hint } from "../atoms/text.slint";
+import { Button } from "../atoms/button.slint";
+import { Floating } from "../atoms/surface.slint";
+import { RowLayout, VCenter } from "../atoms/layout.slint";
+import { Tone, ToneIcon } from "../atoms/tone.slint";
+
+component NoticeBody inherits RowLayout {
+    in property <string> tone;
+    in property <string> title;
+    in property <string> text;
+    in property <string> message;
+    in property <string> action-text;
+    in property <bool> icon-on-top;
+    callback action();
+    spacing: Theme.space-s;
+
+    VerticalLayout {
+        alignment: root.icon-on-top ? LayoutAlignment.start : LayoutAlignment.center;
+        ToneIcon { tone: root.tone; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: Theme.space-xxs;
+        alignment: center;
+        if root.title != "" : Body { text: root.title; font-weight: 600; wrap: word-wrap; }
+        if root.text != "" : Body { text: root.text; wrap: word-wrap; vertical-alignment: center; }
+        if root.message != "" : Hint { text: root.message; color: Theme.text-secondary; }
+    }
+    if root.action-text != "" : VCenter {
+        Button { kind: "ghost"; text: root.action-text; clicked => { root.action(); } }
+    }
+    @children
+}
+
+export component Toast inherits Floating {
+    in property <string> tone: "info";
+    in property <string> title;
+    in property <string> message;
+    in property <string> action-text;
+    callback action();
+    callback dismissed();
+
+    width: 340px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title != "" ? @tr("{}. {}", root.title, root.message) : root.message;
+
+    NoticeBody {
+        inset: Theme.space-m;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        icon-on-top: true;
+        tone: root.tone;
+        title: root.title;
+        message: root.message;
+        action-text: root.action-text;
+        action => { root.action(); }
+        VerticalLayout {
+            alignment: start;
+            Button {
+                kind: "ghost";
+                icon: Icons.close;
+                accessible-label: @tr("Fermer");
+                clicked => { root.dismissed(); }
+            }
+        }
+    }
+}
+
+export component Banner inherits Rectangle {
+    in property <string> tone: "info";
+    in property <string> text;
+    in property <string> action-text;
+    callback action();
+
+    min-height: 40px;
+    border-radius: Theme.radius-control;
+    background: Tone.tint(root.tone, Tone.color(root.tone, Theme.text-tertiary));
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    NoticeBody {
+        inset: Theme.space-m;
+        padding-right: Theme.space-s;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        tone: root.tone;
+        text: root.text;
+        action-text: root.action-text;
+        action => { root.action(); }
+    }
+}

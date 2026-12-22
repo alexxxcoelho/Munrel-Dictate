@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// SectionCaption atom: 11px uppercase secondary caption for form/panel sections.
+import { Theme } from "../tokens/theme.slint";
+import { Caption } from "text.slint";
+
+export component SectionCaption inherits Caption {
+    font-weight: 600;
+    color: Theme.text-secondary;
+    letter-spacing: 0.4px;
+}

@@ -17,8 +17,8 @@ use serde_json::{json, Value};
 
 use crate::error::{api_error, AuthError};
 use crate::types::{
-    LoginResponse, MeResponse, OAuthInitiateResponse, OAuthPollOutcome, OAuthPollResult,
-    OAuthPollWire, RefreshResponse, User,
+    AccountSummary, AiTransformRequest, AiTransformResponse, LoginResponse, MeResponse,
+    OAuthInitiateResponse, OAuthPollOutcome, OAuthPollResult, OAuthPollWire, RefreshResponse, User,
 };
 
 /// Whole-request timeout of a client built by [`AuthApi::new`].
@@ -413,6 +413,30 @@ impl AuthApi {
             .await?;
         authed_json(resp).await
     }
+
+    /// `GET /api/account/summary`: current offer, managed AI status, fractional
+    /// Wallet balance, ZDR flags, storage usage, and optional status banner.
+    pub async fn account_summary(&self, access_token: &str) -> Result<AccountSummary, AuthError> {
+        self.get_json("/api/account/summary", access_token).await
+    }
+
+    /// `POST /api/ai/transform`: run a text transformation using the user's
+    /// Munrel account (Wallet or included Munrel AI). Sends only text
+    /// and instructions, never voice audio.
+    pub async fn ai_transform(
+        &self,
+        access_token: &str,
+        request: &AiTransformRequest,
+    ) -> Result<AiTransformResponse, AuthError> {
+        let resp = self
+            .http
+            .post(self.url("/api/ai/transform"))
+            .bearer_auth(access_token)
+            .json(request)
+            .send()
+            .await?;
+        authed_json(resp).await
+    }
 }
 
 fn parse<T: DeserializeOwned>(body: &str) -> Result<T, AuthError> {
@@ -674,5 +698,60 @@ mod tests {
             Err(AuthError::Api { status: 410, .. })
         ));
         assert_eq!(server.requests()[0].path, "/oauth/poll/s");
+    }
+
+    #[tokio::test]
+    async fn account_summary_and_ai_transform_preserve_fractional_credits() {
+        let server = TestServer::start(vec![
+            Reply::json(
+                200,
+                r#"{"offer_id":"wallet","offer_name":"Wallet","includes_managed_ai":false,"balance_credits":4.625,"usage_percent":null,"zdr_enabled":true,"zdr_org_locked":false,"storage_used_bytes":10,"storage_quota_bytes":100}"#,
+            ),
+            Reply::json(
+                200,
+                r#"{"text":"Formatted email.","model":"default","balance_credits":4.5,"usage_percent":null,"source":"wallet"}"#,
+            ),
+            Reply::json(402, r#"{"error":"insufficient_credits","message":"Empty balance"}"#),
+        ])
+        .await;
+        let api = AuthApi::new(&server.url(), None);
+        let summary = api.account_summary("tok").await.unwrap();
+        assert_eq!(summary.offer_id, "wallet");
+        assert!((summary.balance_credits - 4.625).abs() < f64::EPSILON);
+        assert!(summary.zdr_enabled);
+
+        let req = AiTransformRequest {
+            text: "bonjour".into(),
+            system_prompt: "Format as email".into(),
+            preset_id: "email".into(),
+            model: None,
+            target_language: None,
+        };
+        let transformed = api.ai_transform("tok", &req).await.unwrap();
+        assert_eq!(transformed.text, "Formatted email.");
+        assert_eq!(transformed.balance_credits, Some(4.5));
+
+        match api.ai_transform("tok", &req).await {
+            Err(AuthError::Api {
+                status: 402,
+                message,
+            }) => assert_eq!(message, "Empty balance"),
+            other => panic!("expected 402, got {other:?}"),
+        }
+
+        let seen = server.requests();
+        assert_eq!(
+            (seen[0].method.as_str(), seen[0].path.as_str()),
+            ("GET", "/api/account/summary")
+        );
+        assert_eq!(
+            (seen[1].method.as_str(), seen[1].path.as_str()),
+            ("POST", "/api/ai/transform")
+        );
+        assert_eq!(seen[1].authorization.as_deref(), Some("Bearer tok"));
+        let sent: Value = serde_json::from_str(&seen[1].body).unwrap();
+        assert_eq!(sent["text"], "bonjour");
+        assert_eq!(sent["preset_id"], "email");
+        assert!(sent.get("audio").is_none());
     }
 }

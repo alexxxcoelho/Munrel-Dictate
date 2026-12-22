@@ -1343,8 +1343,14 @@ fn wire_settings(window: &MobileWindow) {
 fn handle_dictation_event(event: dictation::Ui) {
     match event {
         dictation::Ui::Phase(phase) => set_phase(&phase),
+        dictation::Ui::Transcribed => {
+            with_state(|st| st.window.set_phase_label("Fin de la transcription".into()));
+        }
         dictation::Ui::Cleaning => {
             with_state(|st| st.window.set_phase_label("Nettoyage Scribe".into()));
+        }
+        dictation::Ui::Applying => {
+            with_state(|st| st.window.set_phase_label("Application du preset IA".into()));
         }
         dictation::Ui::Level(level) => {
             with_state(|st| {

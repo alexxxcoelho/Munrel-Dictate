@@ -3,7 +3,8 @@
 //! The main window (`ui/main-window.slint`): Munrel's rail (the shared
 //! TreeRail, as Capture: groups, multi-selection), the weekly dashboard, a dictation's page (the shared
 //! capture page, filled through `CaptureBackend`), the file import, and the
-//! status bar.
+//! status bar. A second view, Automate, holds the AI presets (the shared
+//! presets editor), switched from the top bar.
 //!
 //! The history is the account's (`backend::history`); the record page's
 //! conversion and the dashboard texts are the shared crate's
@@ -136,10 +137,25 @@ pub fn open_import() {
     import_file();
 }
 
+enum PendingAskAction {
+    Apply {
+        record: String,
+        version: String,
+        preset_id: String,
+    },
+    Retranscribe {
+        id: String,
+        value_prefix: String,
+        preset_id: String,
+    },
+}
+
 thread_local! {
     static NOTICE_ACTION: RefCell<Option<fn()>> = const { RefCell::new(None) };
     /// The dictations « Supprimer » asked for, waiting for its confirmation.
     static PENDING_DELETE: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    /// One-shot preset question waiting to run on a history record.
+    static PENDING_ASK_ACTION: RefCell<Option<PendingAskAction>> = const { RefCell::new(None) };
 }
 
 /// A message under the top bar ("" clears it).
@@ -168,8 +184,128 @@ pub fn show_record(id: &str) {
 
 // ---------------------------------------------------------------- refresh
 
+/// Separator between a preset id and its chosen option in run/step ids.
+const CHOICE_SEP: char = '\x1f';
+const SCRIBE_CANDIDATE: &str = "scribe";
+const SUGGEST_CANDIDATE: &str = "suggest";
+const PRESET_PREFIX: &str = "preset:";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PresetOption {
+    id: String,
+    label: String,
+    description: String,
+    group: String,
+}
+
+fn excerpt(text: &str, max: usize) -> String {
+    let mut chars = text.chars();
+    let head: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
+fn build_apply_options(
+    _settings: &crate::core::settings::Settings,
+    store_presets: &[munrel_first_run::presets::PresetEntry],
+) -> Vec<PresetOption> {
+    let presets_group = crate::tr!("Presets");
+    let mut out = vec![
+        PresetOption {
+            id: SCRIBE_CANDIDATE.to_owned(),
+            label: crate::tr!("Nettoyer avec Scribe"),
+            description: crate::tr!("Nettoyage Scribe, sur cet ordinateur"),
+            group: crate::tr!("Scribe"),
+        },
+        PresetOption {
+            id: SUGGEST_CANDIDATE.to_owned(),
+            label: crate::tr!("Suggérer…"),
+            description: crate::tr!("Demande au modèle de décision quel preset appliquer"),
+            group: crate::tr!("Décision"),
+        },
+    ];
+
+    for p in store_presets {
+        let description = if p.description.trim().is_empty() {
+            let line = p.prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+            excerpt(&line, 72)
+        } else {
+            p.description.trim().to_owned()
+        };
+        out.push(PresetOption {
+            id: format!("{PRESET_PREFIX}{}", p.id),
+            label: p.name.clone(),
+            description,
+            group: presets_group.clone(),
+        });
+    }
+
+    out
+}
+
+fn build_retranscribe_presets(
+    settings: &crate::core::settings::Settings,
+    store_presets: &[munrel_first_run::presets::PresetEntry],
+) -> (Vec<String>, Vec<String>) {
+    let mut ids = vec![String::new()];
+    let mut names = vec![crate::tr!("Aucun")];
+    for opt in build_apply_options(settings, store_presets) {
+        if let Some(id) = opt.id.strip_prefix(PRESET_PREFIX) {
+            ids.push(id.to_owned());
+            names.push(opt.label);
+        }
+    }
+    (ids, names)
+}
+
+fn parse_retranscribe_payload(value: &str) -> (String, bool, bool, Option<String>, Option<String>) {
+    let mut parts = value.splitn(5, '|');
+    let requested_lang = parts.next().unwrap_or("auto").trim().to_owned();
+    let diarize = parts.next() == Some("1");
+    let scribe = parts.next() == Some("1");
+    let chosen_model = parts
+        .next()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned);
+    let chosen_preset = parts
+        .next()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned);
+    (requested_lang, diarize, scribe, chosen_model, chosen_preset)
+}
+
+fn refresh_run_options(w: &MainWindow) {
+    let settings = crate::app::settings();
+    let store_presets = munrel_first_run::presets::listed();
+    let icons = w.global::<Icons>();
+    let options: Vec<PickerOption> = build_apply_options(&settings, &store_presets)
+        .into_iter()
+        .map(|opt| PickerOption {
+            id: opt.id.into(),
+            icon: icons.get_sparkles(),
+            label: opt.label.into(),
+            description: opt.description.into(),
+            group: opt.group.into(),
+            ..Default::default()
+        })
+        .collect();
+    w.global::<CaptureBackend>()
+        .set_run_options(ModelRc::new(VecModel::from(options)));
+}
+
 /// Everything the window shows (after a take, a setting, the language).
 pub fn refresh_all() {
+    with_window(|w| {
+        presets_glue::refresh(w);
+        sync_active_preset(w);
+        refresh_run_options(w);
+        backend::marketplace::refresh_on_language_change(w);
+    });
     refresh_rail();
     refresh_week();
     refresh_status();
@@ -291,6 +427,26 @@ fn render_status(w: &MainWindow, bar: &StatusBar) {
         menu_action("on", &crate::tr!("Actif"), bar.scribe, ""),
         menu_action("off", &crate::tr!("Inactif"), !bar.scribe, ""),
     ];
+    let settings = crate::app::settings();
+    let presets = backend::ai::all_presets(&settings);
+    let active_preset = backend::ai::active_preset(&settings);
+    let mut preset_menu: Vec<crate::MenuAction> = vec![menu_action(
+        "preset-quick",
+        &crate::tr!("Saisie rapide…"),
+        false,
+        "",
+    )];
+    preset_menu.extend(
+        presets
+            .iter()
+            .map(|p| menu_action(&p.id, &p.title, p.id == active_preset.id, "")),
+    );
+    preset_menu.push(menu_action(
+        "preset-settings",
+        &crate::tr!("Gérer les presets et l’IA…"),
+        false,
+        &crate::tr!("Service : {}", backend::ai::active_service_label(&settings)),
+    ));
     let model_label = match bar.active() {
         Some(m) => m.name.clone(),
         None if bar.models.is_empty() => crate::tr!("Aucun modèle prêt"),
@@ -311,13 +467,104 @@ fn render_status(w: &MainWindow, bar: &StatusBar) {
     } else {
         crate::tr!("Sans nettoyage")
     };
+    let preset_label = if active_preset.uses_ai() {
+        active_preset.title.clone()
+    } else {
+        crate::tr!("Local")
+    };
+    let ai_snap = munrel_providers::snapshot(backend::providers::host()).ok();
+    let mut ai_menu: Vec<crate::MenuAction> = Vec::new();
+    let mut ai_label = crate::tr!("Modèle IA");
+    if let Some(snap) = &ai_snap {
+        for c in &snap.choices {
+            ai_menu.push(menu_action(&c.value, &c.label, c.value == snap.value, ""));
+            if c.value == snap.value && !c.label.is_empty() {
+                let short: String = c.label.chars().take(18).collect();
+                ai_label = if c.label.chars().count() > 18 {
+                    format!("{short}…")
+                } else {
+                    short
+                };
+            }
+        }
+    }
+    ai_menu.push(menu_action(
+        "ai-model-settings",
+        &crate::tr!("Gérer les modèles…"),
+        false,
+        &crate::tr!("Modèle IA"),
+    ));
+    let decision_route = munrel_providers::load_decision_route(backend::providers::host());
+    let managed_decision_models = backend::providers::cached_decision_models();
+    let managed_decision_details = backend::providers::cached_decision_details();
+    let free_word = crate::tr!("Gratuit");
+    let mut decision_menu: Vec<crate::MenuAction> = vec![menu_action(
+        "off",
+        &crate::tr!("Désactivée"),
+        matches!(decision_route, munrel_providers::DecisionRoute::Off),
+        "",
+    )];
+    let active_managed = match &decision_route {
+        munrel_providers::DecisionRoute::Managed { model } => Some(model.as_str()),
+        _ => None,
+    };
+    for id in &managed_decision_models {
+        let label = munrel_providers::decision_model_display_label(
+            id,
+            &managed_decision_details,
+            &free_word,
+        );
+        let checked = active_managed == Some(id.as_str());
+        decision_menu.push(menu_action(&format!("managed:{id}"), &label, checked, ""));
+    }
+    decision_menu.push(menu_action(
+        "custom-settings",
+        &crate::tr!("Point d’accès personnalisé…"),
+        matches!(
+            decision_route,
+            munrel_providers::DecisionRoute::Custom { .. }
+        ),
+        &crate::tr!("Décision"),
+    ));
+    let decision_label = match &decision_route {
+        munrel_providers::DecisionRoute::Off => crate::tr!("Déc. : off"),
+        munrel_providers::DecisionRoute::Managed { model } => {
+            if model.is_empty() {
+                crate::tr!("Décision")
+            } else {
+                let name = munrel_providers::decision_model_name(model, &managed_decision_details);
+                let short: String = name.chars().take(18).collect();
+                if name.chars().count() > 18 {
+                    format!("Déc. : {short}…")
+                } else {
+                    format!("Déc. : {short}")
+                }
+            }
+        }
+        munrel_providers::DecisionRoute::Custom { model, .. } => {
+            let tail = model.rsplit('/').next().unwrap_or(model.as_str());
+            let short: String = tail.chars().take(16).collect();
+            format!("Déc. : {short}")
+        }
+    };
     let items = vec![
         menu_action("lang", &lang::language_label(&bar.language), false, ""),
         menu_action("model", &model_label, false, ""),
         menu_action("clean", &clean_label, false, ""),
+        menu_action("preset", &preset_label, false, ""),
+        menu_action("ai-model", &ai_label, false, ""),
+        menu_action("decision", &decision_label, false, ""),
         record,
     ];
-    let menus = vec![language, model, clean, Vec::new()];
+    let menus = vec![
+        language,
+        model,
+        clean,
+        preset_menu,
+        ai_menu,
+        decision_menu,
+        Vec::new(),
+    ];
     let heights: Vec<f32> = menus.iter().map(|m| menu_height(m)).collect();
     w.set_status_items(ModelRc::new(VecModel::from(items)));
     w.set_status_menus(ModelRc::new(VecModel::from(
@@ -359,6 +606,58 @@ fn status_chosen(item: &str, choice: &str) {
             "echo.scribe_enabled",
             if choice == "on" { "true" } else { "false" },
         ),
+        "ai-model" if choice == "ai-model-settings" => crate::app::open_settings("models"),
+        "ai-model" => {
+            if let Err(err) = munrel_providers::choose(backend::providers::host(), choice) {
+                tracing::warn!(%err, "failed to switch AI model from status bar");
+            }
+            crate::settings_window::refresh_ai_settings();
+            refresh_status();
+        }
+        "decision" if choice == "custom-settings" => crate::app::open_settings("models"),
+        "decision" if choice == "off" => {
+            if munrel_providers::save_decision_route(
+                backend::providers::host(),
+                &munrel_providers::DecisionRoute::Off,
+            )
+            .is_ok()
+            {
+                backend::telemetry::decision_route_changed("off");
+            }
+            crate::settings_window::refresh_ai_settings();
+            refresh_status();
+        }
+        "decision" if choice.starts_with("managed:") => {
+            let model = choice.trim_start_matches("managed:").to_owned();
+            if munrel_providers::save_decision_route(
+                backend::providers::host(),
+                &munrel_providers::DecisionRoute::Managed { model },
+            )
+            .is_ok()
+            {
+                backend::telemetry::decision_route_changed("managed");
+            }
+            crate::settings_window::refresh_ai_settings();
+            refresh_status();
+        }
+        "preset" if choice == "preset-settings" => show_automate(),
+        "preset" if choice == "preset-quick" => crate::preset_quick_ask::open(None),
+        "preset" => {
+            let chosen = choice.to_owned();
+            let settings = crate::app::settings();
+            let preset = backend::ai::preset_by_id(&settings, &chosen);
+            let preset_id = preset.id.clone();
+            let preset_kind = preset.kind.as_str().to_owned();
+            let source = backend::ai::active_source().as_str().to_owned();
+            crate::app::save(move |s| s.ai_transform = preset_id);
+            backend::telemetry::ai_preset_selected(preset_kind, source);
+            crate::notch::refresh_preset();
+            crate::settings_window::refresh();
+            PENDING_ASK_ACTION.with(|p| *p.borrow_mut() = None);
+            with_window(|w| {
+                let _ = crate::preset_ask::ask(w.global::<crate::PresetAsk>(), &chosen);
+            });
+        }
         _ => return,
     }
     refresh_status();
@@ -592,7 +891,160 @@ pub fn refresh_week() {
 
 // ---------------------------------------------------------------- wiring
 
+/// Automate is the shared presets editor (`munrel_first_run::presets`); here
+/// one preset also runs on every dictation.
+mod presets_glue {
+    use crate::{AutoPreset, AutoPresetVar, MainWindow, PresetsData, SpecialItem, TokenInsert};
+    munrel_first_run::presets_glue!(MainWindow);
+}
+
+/// Switches the window to Automate (the AI presets), showing it if needed.
+pub fn show_automate() {
+    open();
+    with_window(|w| {
+        w.set_space("automate".into());
+        presets_glue::refresh(w);
+        sync_active_preset(w);
+    });
+}
+
+/// Switches the window to Automate and selects the given preset (by local id or recipe id).
+pub fn show_automate_preset(id: &str) {
+    open();
+    let target = id.to_owned();
+    with_window(|w| {
+        w.set_space("automate".into());
+        presets_glue::refresh_and_open(w, target);
+        sync_active_preset(w);
+    });
+}
+
+/// Refreshes preset surfaces after a preset was installed or uninstalled.
+pub fn notify_presets_changed() {
+    with_window(|w| {
+        presets_glue::refresh(w);
+        sync_active_preset(w);
+        refresh_run_options(w);
+    });
+    crate::notch::refresh_preset();
+    crate::settings_window::refresh_ai_settings();
+    refresh_status();
+}
+
+fn sync_active_preset(w: &MainWindow) {
+    let active = crate::app::settings().ai_transform;
+    w.global::<crate::PresetsData>()
+        .set_active_preset_id(active.as_str().into());
+}
+
+fn install_presets(w: &MainWindow) {
+    presets_glue::install(w);
+    let g = w.global::<crate::PresetsData>();
+    g.set_show_activate(true);
+    g.on_activate_preset(|id| {
+        let s = crate::app::settings();
+        let chosen = backend::ai::preset_by_id(&s, &id);
+        let source = backend::ai::active_source().as_str().to_owned();
+        let kind = chosen.kind.as_str().to_owned();
+        crate::app::save(move |st| st.ai_transform = chosen.id);
+        backend::telemetry::ai_preset_selected(kind, source);
+        crate::notch::refresh_preset();
+        crate::settings_window::refresh_ai_settings();
+        PENDING_ASK_ACTION.with(|p| *p.borrow_mut() = None);
+        with_window(|w| {
+            sync_active_preset(w);
+            let _ = crate::preset_ask::ask(
+                w.global::<crate::PresetAsk>(),
+                &crate::app::settings().ai_transform,
+            );
+        });
+        refresh_status();
+    });
+    g.on_notify(|_, _, change| {
+        backend::telemetry::ai_preset_changed(change.into());
+        with_window(refresh_run_options);
+        crate::notch::refresh_preset();
+        crate::settings_window::refresh_ai_settings();
+        refresh_status();
+    });
+    g.on_quick_ask(|id| {
+        crate::preset_quick_ask::open(Some(&id));
+    });
+    g.on_open_marketplace(|| {
+        with_window(|w| {
+            w.set_space("marketplace".into());
+            backend::marketplace::ensure_loaded(w);
+        });
+    });
+    w.on_space_changed(|space| {
+        if space == "automate" {
+            with_window(|w| {
+                presets_glue::refresh(w);
+                sync_active_preset(w);
+            });
+        } else if space == "marketplace" {
+            with_window(backend::marketplace::ensure_loaded);
+        }
+    });
+}
+
 fn wire(w: &MainWindow) {
+    install_presets(w);
+    backend::marketplace::install(w);
+    w.global::<crate::PresetAsk>().on_answer(|index| {
+        let pending = PENDING_ASK_ACTION.with(|p| p.borrow_mut().take());
+        match pending {
+            Some(PendingAskAction::Apply {
+                record,
+                version,
+                preset_id,
+            }) => {
+                let mut picked = None;
+                with_window(|w| {
+                    picked = crate::preset_ask::take_choice(
+                        w.global::<crate::PresetAsk>(),
+                        &preset_id,
+                        index,
+                    );
+                });
+                if let Some(choice) = picked {
+                    run_option(
+                        record,
+                        format!("{PRESET_PREFIX}{preset_id}{CHOICE_SEP}{choice}"),
+                        version,
+                    );
+                }
+            }
+            Some(PendingAskAction::Retranscribe {
+                id,
+                value_prefix,
+                preset_id,
+            }) => {
+                let mut picked = None;
+                with_window(|w| {
+                    picked = crate::preset_ask::take_choice(
+                        w.global::<crate::PresetAsk>(),
+                        &preset_id,
+                        index,
+                    );
+                });
+                if let Some(choice) = picked {
+                    retranscribe(
+                        id,
+                        format!("{value_prefix}|{preset_id}{CHOICE_SEP}{choice}"),
+                    );
+                }
+            }
+            None => {
+                with_window(|w| {
+                    crate::preset_ask::answer(w.global::<crate::PresetAsk>(), index);
+                    sync_active_preset(w);
+                });
+                crate::settings_window::refresh();
+                refresh_status();
+            }
+        }
+    });
     w.window().on_close_requested(|| {
         crate::backend::dictation::MAIN_FOCUSED.store(false, std::sync::atomic::Ordering::Relaxed);
         crate::app::note_window_hidden("main");
@@ -604,6 +1056,9 @@ fn wire(w: &MainWindow) {
             if let WindowEvent::Focused(focused) = event {
                 crate::backend::dictation::MAIN_FOCUSED
                     .store(*focused, std::sync::atomic::Ordering::Relaxed);
+                if *focused {
+                    backend::ai::refresh_account_summary_if_stale();
+                }
             }
             EventResult::Propagate
         });
@@ -639,7 +1094,7 @@ fn wire(w: &MainWindow) {
     w.on_status_chosen(|item, choice| status_chosen(&item, &choice));
     w.on_upsell_discover(|| {
         let url = backend::upsell::clicked(crate::core::upsell::Surface::Dashboard);
-        crate::app::open_url(url);
+        crate::app::open_url(&url);
     });
     w.on_upsell_dismiss(|| {
         backend::upsell::refuse_card();
@@ -681,17 +1136,10 @@ fn wire(w: &MainWindow) {
     capture.on_set_type(|_, _| {});
     capture.on_play(|record, at, rate| play(record.into(), at as f64, rate as f64));
     capture.on_stop(|| work(|| player().stop()));
-    capture.on_run(|record, _candidate, version| clean(record.into(), version.into()));
-    // The only transformation this app offers: the Scribe correction, on the
-    // version on screen (a new version).
-    let icons = w.global::<Icons>();
-    capture.set_run_options(ModelRc::new(VecModel::from(vec![PickerOption {
-        id: "scribe".into(),
-        icon: icons.get_sparkles(),
-        label: crate::tr!("Appliquer la correction Scribe").into(),
-        description: crate::tr!("Nettoyage Scribe, sur cet ordinateur").into(),
-        ..Default::default()
-    }])));
+    capture.on_run(|record, candidate, version| {
+        run_option(record.into(), candidate.into(), version.into())
+    });
+    refresh_run_options(w);
     // « Appliquer » is a Picker: its list is laid out by munrel_first_run::picker,
     // wired on every window (without it the list is always empty).
     munrel_first_run::install_picker_text!(w; PickerText, PickerOption, PickerLayout, PickerSlot, RollGlyph);
@@ -768,6 +1216,7 @@ fn load_record(id: String) {
             return;
         };
         *OPEN.lock().unwrap_or_else(|p| p.into_inner()) = Some(record.clone());
+        let suggestion = record.suggestion.clone();
         backend::ui(move || {
             let model = munrel_first_run::capture_record!(
                 record,
@@ -779,11 +1228,68 @@ fn load_record(id: String) {
             with_window(|w| {
                 if w.get_doc().as_str() == model.id.as_str() {
                     let capture = w.global::<CaptureBackend>();
+                    let rec_id = model.id.to_string();
                     capture.set_record(model);
                     capture.set_loading(false);
+                    show_suggestion(&capture, &rec_id, suggestion.as_ref());
                 }
             });
         });
+    });
+}
+
+fn show_suggestion(
+    capture: &CaptureBackend,
+    record_id: &str,
+    suggestion: Option<&munrel_history::Suggestion>,
+) {
+    match suggestion {
+        Some(s) => {
+            capture.set_suggestion_id(s.candidate_id.as_str().into());
+            capture.set_suggestion_label(s.label.as_str().into());
+            capture.set_suggestion_text(s.transformation.as_str().into());
+            capture.set_suggestion_record(record_id.into());
+        }
+        None => {
+            if capture.get_suggestion_record().as_str() == record_id {
+                capture.set_suggestion_record(SharedString::new());
+            }
+        }
+    }
+}
+
+/// Reloads the record on screen if a suggestion was just stored for it.
+pub fn suggestion_stored(record: &str) {
+    let record = record.to_owned();
+    backend::ui(move || {
+        if SHOWN.with(|s| *s.borrow() == record) {
+            load_record(record);
+        }
+    });
+}
+
+/// Clears a stored suggestion from the UI and `history.db`.
+pub fn forget_suggestion(record: String) {
+    {
+        let record = record.clone();
+        backend::ui(move || {
+            with_window(|w| {
+                let capture = w.global::<CaptureBackend>();
+                if capture.get_suggestion_record().as_str() == record {
+                    capture.set_suggestion_record(SharedString::new());
+                }
+            });
+        });
+    }
+    work(move || {
+        if let Some(db) = history::open() {
+            let _ = db.clear_suggestion(&record);
+        }
+        if let Ok(mut open) = OPEN.lock() {
+            if let Some(r) = open.as_mut().filter(|r| r.id == record) {
+                r.suggestion = None;
+            }
+        }
     });
 }
 
@@ -853,7 +1359,7 @@ fn record_action(id: &str, action: &str) {
     }
 }
 
-/// Opens the « Re-transcrire… » popover with the installed speech models.
+/// Opens the « Re-transcrire… » popover with the installed speech models and available presets.
 fn open_retranscribe(id: &str) {
     let installed: Vec<models::ModelRow> = models::rows()
         .into_iter()
@@ -862,11 +1368,21 @@ fn open_retranscribe(id: &str) {
     let ids: Vec<SharedString> = installed.iter().map(|r| r.id.as_str().into()).collect();
     let names: Vec<SharedString> = installed.iter().map(|r| r.name.as_str().into()).collect();
     let current = installed.iter().position(|r| r.active).unwrap_or(0) as i32;
+    let (preset_ids, preset_names) = build_retranscribe_presets(
+        &crate::app::settings(),
+        &munrel_first_run::presets::listed(),
+    );
+    let preset_ids: Vec<SharedString> = preset_ids.into_iter().map(SharedString::from).collect();
+    let preset_names: Vec<SharedString> =
+        preset_names.into_iter().map(SharedString::from).collect();
     with_window(|w| {
         let capture = w.global::<CaptureBackend>();
         capture.set_stt_model_ids(ModelRc::new(VecModel::from(ids)));
         capture.set_stt_model_names(ModelRc::new(VecModel::from(names)));
         capture.set_stt_model_current(current);
+        capture.set_retranscribe_preset_ids(ModelRc::new(VecModel::from(preset_ids)));
+        capture.set_retranscribe_preset_names(ModelRc::new(VecModel::from(preset_names)));
+        capture.set_retranscribe_preset_current(0);
         w.set_retranscribe_id(id.into());
     });
 }
@@ -905,20 +1421,38 @@ fn plain_audio(record: &Record, scratch: &std::path::Path) -> Result<Vec<PathBuf
     Ok(paths)
 }
 
-/// Re-transcribes entry `id` in place from `RetranscribePanel` (`"language|diarize|scribe|model id"`).
+/// Re-transcribes entry `id` in place from `RetranscribePanel` (`"language|diarize|scribe|model id|preset id"`).
 fn retranscribe(id: String, value: String) {
     if IMPORT_CANCEL.lock().map(|c| c.is_some()).unwrap_or(true) {
         return toast(crate::tr!("Un import est déjà en cours."));
     }
-    let mut parts = value.splitn(4, '|');
-    let requested_lang = parts.next().unwrap_or("auto").trim().to_owned();
-    let _diarize = parts.next() == Some("1");
-    let scribe = parts.next() == Some("1");
-    let chosen_model = parts
-        .next()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-        .map(str::to_owned);
+    let (requested_lang, diarize, scribe, chosen_model, chosen_preset) =
+        parse_retranscribe_payload(&value);
+    if let Some(preset_id) = chosen_preset.as_deref()
+        && !preset_id.contains(CHOICE_SEP)
+    {
+        let mut asked = false;
+        with_window(|w| {
+            asked = crate::preset_ask::ask(w.global::<crate::PresetAsk>(), preset_id);
+        });
+        if asked {
+            let value_prefix = format!(
+                "{requested_lang}|{}|{}|{}",
+                if diarize { "1" } else { "0" },
+                if scribe { "1" } else { "0" },
+                chosen_model.as_deref().unwrap_or("")
+            );
+            PENDING_ASK_ACTION.with(|p| {
+                *p.borrow_mut() = Some(PendingAskAction::Retranscribe {
+                    id,
+                    value_prefix,
+                    preset_id: preset_id.to_owned(),
+                });
+            });
+            return;
+        }
+    }
+    let _diarize = diarize;
 
     work(move || {
         let Some(db) = history::open() else {
@@ -1047,11 +1581,15 @@ fn retranscribe(id: String, value: String) {
         if let Ok(mut slot) = IMPORT_CANCEL.lock() {
             *slot = None;
         }
-        backend::ui(|| with_window(|w| w.global::<LiveCapture>().set_import_status("".into())));
 
         let fresh = match decoded {
             Ok(fresh) => fresh,
-            Err(message) => return toast(message),
+            Err(message) => {
+                backend::ui(|| {
+                    with_window(|w| w.global::<LiveCapture>().set_import_status("".into()))
+                });
+                return toast(message);
+            }
         };
         let outcome = munrel_history::Retranscription {
             raw_text: fresh.raw_text.clone().unwrap_or_else(|| fresh.text.clone()),
@@ -1065,8 +1603,55 @@ fn retranscribe(id: String, value: String) {
             speakers: None,
         };
         match db.apply_retranscription(&id, &outcome) {
-            Ok(_) => {
-                toast(crate::tr!("Enregistrement re-transcrit"));
+            Ok(new_text) => {
+                let mut preset_error: Option<(String, String)> = None;
+                let ran_preset = chosen_preset.is_some();
+                if let Some(spec) = chosen_preset
+                    && let Some((preset, choice, mode_id, mode_name)) =
+                        resolve_preset_spec(&settings, &spec)
+                {
+                    let status = crate::tr!("Application de « {} »…", mode_name);
+                    let status_name = mode_name.clone();
+                    backend::ui(move || {
+                        with_window(|w| w.global::<LiveCapture>().set_import_status(status.into()))
+                    });
+                    let started = std::time::Instant::now();
+                    match backend::ai::run_preset_blocking(
+                        &settings,
+                        &preset,
+                        choice.as_deref(),
+                        &new_text,
+                    ) {
+                        Ok(output) => {
+                            let took = started.elapsed().as_millis() as u64;
+                            if let Err(err) = db.append_applied_timed(
+                                &id,
+                                &mode_id,
+                                &mode_name,
+                                &new_text,
+                                &output,
+                                Some(took),
+                            ) {
+                                preset_error = Some((
+                                    status_name,
+                                    crate::tr!("Version non enregistrée : {}", err),
+                                ));
+                            }
+                        }
+                        Err(err) => preset_error = Some((status_name, err)),
+                    }
+                }
+                if !ran_preset {
+                    dictation::spawn_suggestion_for_record(id.clone(), new_text);
+                }
+                backend::ui(|| {
+                    with_window(|w| w.global::<LiveCapture>().set_import_status("".into()))
+                });
+                if let Some((mode_name, err)) = preset_error {
+                    show_preset_error(&mode_name, &err);
+                } else {
+                    toast(crate::tr!("Enregistrement re-transcrit"));
+                }
                 backend::ui(move || {
                     refresh_rail();
                     with_window(|w| {
@@ -1076,7 +1661,12 @@ fn retranscribe(id: String, value: String) {
                     });
                 });
             }
-            Err(e) => toast(e.to_string()),
+            Err(e) => {
+                backend::ui(|| {
+                    with_window(|w| w.global::<LiveCapture>().set_import_status("".into()))
+                });
+                toast(e.to_string());
+            }
         }
     });
 }
@@ -1142,6 +1732,9 @@ fn fix_word(
 
 /// Copies, exports, and version actions of the version on screen.
 fn act(record: String, action: String, version: String) {
+    if action == "dismiss-suggestion" {
+        return forget_suggestion(record);
+    }
     if let Some(index) = version
         .strip_prefix("step-")
         .and_then(|i| i.parse::<usize>().ok())
@@ -1185,9 +1778,39 @@ fn act(record: String, action: String, version: String) {
                                 }
                             });
                         }
-                        Ok(Some(_)) | Ok(None) => {
-                            toast(crate::tr!("Cette version ne peut pas être relancée."))
+                        Ok(Some((mode, input))) => {
+                            let settings = crate::app::settings();
+                            if let Some((preset, choice, mode_id, mode_name)) =
+                                resolve_preset_spec(&settings, &mode)
+                            {
+                                backend::ui(move || {
+                                    if input.trim().is_empty() {
+                                        apply_preset(
+                                            record,
+                                            "raw".to_owned(),
+                                            None,
+                                            preset,
+                                            choice,
+                                            mode_id,
+                                            mode_name,
+                                        );
+                                    } else {
+                                        apply_preset(
+                                            record,
+                                            String::new(),
+                                            Some(input),
+                                            preset,
+                                            choice,
+                                            mode_id,
+                                            mode_name,
+                                        );
+                                    }
+                                });
+                            } else {
+                                toast(crate::tr!("Le preset de cette version n’existe plus."));
+                            }
                         }
+                        Ok(None) => toast(crate::tr!("Cette version ne peut pas être relancée.")),
                         Err(e) => toast(e),
                     }
                 });
@@ -1285,6 +1908,323 @@ fn is_applying(record: &str) -> bool {
         busy = w.global::<CaptureBackend>().get_applying_record().as_str() == record;
     });
     busy
+}
+
+fn resolve_preset_spec(
+    settings: &crate::core::settings::Settings,
+    spec: &str,
+) -> Option<(munrel_live::presets::Preset, Option<String>, String, String)> {
+    let raw = spec.strip_prefix(PRESET_PREFIX).unwrap_or(spec);
+    let (preset_id, choice) = match raw.split_once(CHOICE_SEP) {
+        Some((id, val)) if !val.trim().is_empty() => (id.trim(), Some(val.trim().to_owned())),
+        Some((id, _)) => (id.trim(), None),
+        None => (raw.trim(), None),
+    };
+    let preset = backend::ai::all_presets(settings)
+        .into_iter()
+        .find(|p| p.id == preset_id && p.uses_ai())?;
+    let mode_id = match &choice {
+        Some(c) => format!("{preset_id}{CHOICE_SEP}{c}"),
+        None => preset_id.to_owned(),
+    };
+    let mode_name = match &choice {
+        Some(c) if preset.kind == munrel_live::presets::PresetKind::Translation => {
+            format!(
+                "{} → {}",
+                preset.title,
+                munrel_live::presets::target_language_label(c)
+            )
+        }
+        Some(c) => format!("{} → {c}", preset.title),
+        None => preset.title.clone(),
+    };
+    Some((preset, choice, mode_id, mode_name))
+}
+
+fn run_option(record: String, candidate: String, version: String) {
+    if candidate == SCRIBE_CANDIDATE {
+        return clean(record, version);
+    }
+    if candidate == SUGGEST_CANDIDATE {
+        return suggest_for_record(record, version);
+    }
+    let raw = candidate
+        .strip_prefix(PRESET_PREFIX)
+        .or_else(|| candidate.strip_prefix("snippet:"))
+        .unwrap_or(&candidate);
+    let normalized_candidate = if candidate.starts_with("snippet:") {
+        format!("{PRESET_PREFIX}{raw}")
+    } else {
+        candidate.clone()
+    };
+    if !raw.contains(CHOICE_SEP) {
+        let preset_id = raw.trim();
+        let mut asked = false;
+        with_window(|w| {
+            asked = crate::preset_ask::ask(w.global::<crate::PresetAsk>(), preset_id);
+        });
+        if asked {
+            PENDING_ASK_ACTION.with(|p| {
+                *p.borrow_mut() = Some(PendingAskAction::Apply {
+                    record,
+                    version,
+                    preset_id: preset_id.to_owned(),
+                });
+            });
+            return;
+        }
+    }
+    let settings = crate::app::settings();
+    let Some((preset, choice, mode_id, mode_name)) =
+        resolve_preset_spec(&settings, &normalized_candidate)
+    else {
+        return toast(crate::tr!("Ce preset n’existe plus."));
+    };
+    apply_preset(record, version, None, preset, choice, mode_id, mode_name);
+}
+
+fn suggest_for_record(record: String, version: String) {
+    if is_applying(&record) {
+        return;
+    }
+    let Some(backend) = backend::get() else {
+        return toast(crate::tr!("Service IA indisponible."));
+    };
+    set_notice("");
+    set_applying(&record, &crate::tr!("Suggestion…"));
+    backend.spawn(async move {
+        let text = {
+            let rec = record.clone();
+            let ver = version.clone();
+            tokio::task::spawn_blocking(move || {
+                history::open()
+                    .and_then(|db| db.record(&rec).ok().flatten())
+                    .and_then(|r| {
+                        r.versions
+                            .iter()
+                            .find(|v| v.id == ver)
+                            .or_else(|| r.versions.first())
+                            .map(|v| v.text.clone())
+                    })
+                    .unwrap_or_default()
+            })
+            .await
+            .unwrap_or_default()
+        };
+        if text.trim().is_empty() {
+            let rec = record.clone();
+            backend::ui(move || clear_applying(&rec));
+            toast(crate::tr!("Cette version est vide"));
+            return;
+        }
+        let result = backend::dictation::suggest_for_text(text).await;
+        {
+            let rec = record.clone();
+            backend::ui(move || clear_applying(&rec));
+        }
+        match result {
+            Ok(Some((candidate_id, label, transformation))) => {
+                let stored = munrel_history::Suggestion {
+                    candidate_id,
+                    label: label.clone(),
+                    transformation,
+                    suggested_at: chrono::Utc::now().to_rfc3339(),
+                };
+                let rec = record.clone();
+                let saved = tokio::task::spawn_blocking(move || {
+                    history::open()
+                        .ok_or_else(|| crate::tr!("Historique introuvable."))
+                        .and_then(|db| db.set_suggestion(&rec, &stored).map_err(|e| e.to_string()))
+                })
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r);
+                match saved {
+                    Ok(()) => {
+                        suggestion_stored(&record);
+                        toast(crate::tr!("Suggestion : « {} »", label));
+                    }
+                    Err(e) => toast(crate::tr!("Suggestion non enregistrée : {}", e)),
+                }
+            }
+            Ok(None) => toast(crate::tr!(
+                "Aucun preset pertinent suggéré pour cette dictée."
+            )),
+            Err(why) => toast(crate::tr!("Modèle de décision indisponible : {}", why)),
+        }
+    });
+}
+
+/// Opens the diagnostic log file with the system default handler.
+fn open_log_file() {
+    let path = backend::ai::log_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if !path.exists() {
+        let _ = std::fs::write(&path, "");
+    }
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(&path).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", ""])
+        .arg(&path)
+        .spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = std::process::Command::new("xdg-open").arg(&path).spawn();
+}
+
+/// Shows a persistent top notice for a preset failure with an « Ouvrir le journal » action.
+fn show_preset_error(mode_name: &str, error: &str) {
+    let message = crate::tr!("Échec de « {} » : {}", mode_name, error);
+    backend::ui(move || {
+        set_notice_with_action(&message, &crate::tr!("Ouvrir le journal"), open_log_file);
+    });
+}
+
+fn apply_preset(
+    record: String,
+    version: String,
+    explicit_source: Option<String>,
+    preset: munrel_live::presets::Preset,
+    choice: Option<String>,
+    mode_id: String,
+    mode_name: String,
+) {
+    if is_applying(&record) {
+        return;
+    }
+    let cached = open_record().filter(|r| r.id == record);
+    let source = explicit_source.or_else(|| {
+        cached.as_ref().and_then(|rec| {
+            rec.versions
+                .iter()
+                .find(|v| v.id == version)
+                .or(rec.versions.first())
+                .map(|v| v.text.clone())
+        })
+    });
+    if let Some(ref text) = source
+        && text.trim().is_empty()
+    {
+        return toast(crate::tr!("Cette version est vide"));
+    }
+    let versions: Vec<(String, String)> = cached
+        .map(|rec| {
+            rec.versions
+                .into_iter()
+                .map(|v| (v.label, v.text))
+                .collect()
+        })
+        .unwrap_or_default();
+    set_notice("");
+    set_applying(&record, &mode_name);
+    work(move || {
+        apply_preset_worker(
+            record, version, source, versions, preset, choice, mode_id, mode_name,
+        )
+    });
+}
+
+fn apply_preset_worker(
+    record: String,
+    version: String,
+    resolved_source: Option<String>,
+    resolved_versions: Vec<(String, String)>,
+    preset: munrel_live::presets::Preset,
+    choice: Option<String>,
+    mode_id: String,
+    mode_name: String,
+) {
+    let clear = |id: &str| {
+        let id = id.to_owned();
+        backend::ui(move || clear_applying(&id));
+    };
+    let db = match history::open() {
+        Some(db) => db,
+        None => {
+            clear(&record);
+            return show_preset_error(&mode_name, &crate::tr!("Historique introuvable."));
+        }
+    };
+    let (source, versions) = match resolved_source {
+        Some(text) if !resolved_versions.is_empty() => (text, resolved_versions),
+        other => match db.record(&record) {
+            Ok(Some(rec)) => {
+                let text = other.unwrap_or_else(|| {
+                    rec.versions
+                        .iter()
+                        .find(|v| v.id == version)
+                        .or(rec.versions.first())
+                        .map(|v| v.text.clone())
+                        .unwrap_or_default()
+                });
+                let vers = rec
+                    .versions
+                    .into_iter()
+                    .map(|v| (v.label, v.text))
+                    .collect();
+                (text, vers)
+            }
+            Ok(None) => {
+                clear(&record);
+                return show_preset_error(&mode_name, &crate::tr!("Cette dictée n’existe plus."));
+            }
+            Err(e) => {
+                clear(&record);
+                return show_preset_error(&mode_name, &crate::tr!("Lecture impossible : {}", e));
+            }
+        },
+    };
+    if source.trim().is_empty() {
+        clear(&record);
+        return toast(crate::tr!("Cette version est vide"));
+    }
+    let settings = crate::app::settings();
+    let started = std::time::Instant::now();
+    let outcome = backend::ai::run_preset_blocking(&settings, &preset, choice.as_deref(), &source);
+    let took = started.elapsed().as_millis() as u64;
+    clear(&record);
+    let output = match outcome {
+        Ok(text) => text,
+        Err(error) => return show_preset_error(&mode_name, &error),
+    };
+    if let Some((label, _)) = versions.iter().find(|(_, t)| t.trim() == output.trim()) {
+        return toast(crate::tr!(
+            "Ce résultat existe déjà : version « {} »",
+            label
+        ));
+    }
+    match db.append_applied_timed(&record, &mode_id, &mode_name, &source, &output, Some(took)) {
+        Ok(()) => {
+            toast(crate::tr!("Nouvelle version ajoutée"));
+            let applied_id = preset.id.clone();
+            backend::ui(move || {
+                let mut clear_sug = false;
+                with_window(|w| {
+                    let capture = w.global::<CaptureBackend>();
+                    let sid = capture.get_suggestion_id().to_string();
+                    let sid = sid
+                        .strip_prefix(PRESET_PREFIX)
+                        .or_else(|| sid.strip_prefix("snippet:"))
+                        .unwrap_or(&sid);
+                    clear_sug =
+                        capture.get_suggestion_record().as_str() == record && sid == applied_id;
+                });
+                if clear_sug {
+                    forget_suggestion(record.clone());
+                }
+                refresh_rail();
+                with_window(|w| {
+                    if w.get_doc().as_str() == record.as_str() {
+                        load_record(record);
+                    }
+                });
+            });
+        }
+        Err(error) => show_preset_error(&mode_name, &error.to_string()),
+    }
 }
 
 /// « Nettoyer »: the Scribe clean-up on the version on screen, kept as a
@@ -1483,6 +2423,7 @@ pub fn import_file() {
                     },
                 );
                 let _ = imports::save(&imports_path(), &list);
+                dictation::spawn_suggestion_for_record(record.id.clone(), record.text.clone());
                 Ok(record.id)
             }
             Err(message) => Err(message),
@@ -1622,5 +2563,94 @@ mod tests {
     fn rail_time_is_local_hours() {
         assert_eq!(local_time("not a date"), "");
         assert_eq!(local_time("2026-12-03T14:30:00Z").len(), 5);
+    }
+
+    fn custom_entry(
+        id: &str,
+        name: &str,
+        description: &str,
+        prompt: &str,
+        variables: Vec<munrel_presets::list::PresetVariable>,
+    ) -> munrel_first_run::presets::PresetEntry {
+        munrel_first_run::presets::PresetEntry {
+            id: id.into(),
+            name: name.into(),
+            description: description.into(),
+            prompt: prompt.into(),
+            variables,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn apply_options_lists_scribe_builtins_custom_and_choices() {
+        let settings = crate::core::settings::Settings::default();
+        let store = vec![
+            custom_entry(
+                "plain_1",
+                "Notes",
+                "Structure les notes",
+                "Fais des points.",
+                vec![],
+            ),
+            custom_entry(
+                "tone_1",
+                "Reformuler",
+                "Change le ton",
+                "Reformule en {{ton}}.",
+                vec![munrel_presets::list::PresetVariable {
+                    name: "ton".into(),
+                    label: "Ton".into(),
+                    options: vec!["Formel".into(), "Amical".into()],
+                    default: "Formel".into(),
+                }],
+            ),
+        ];
+
+        let opts = build_apply_options(&settings, &store);
+        assert_eq!(opts[0].id, SCRIBE_CANDIDATE);
+        let ids: Vec<&str> = opts.iter().map(|o| o.id.as_str()).collect();
+        assert!(ids.contains(&"preset:plain_1"));
+        assert!(ids.contains(&"preset:tone_1"));
+        assert!(!ids.contains(&"preset:local_clean"));
+        assert!(!ids.contains(&"preset:email"));
+        assert!(!ids.iter().any(|id| id.contains('\x1f')));
+        assert_eq!(ids.iter().filter(|id| **id == "preset:tone_1").count(), 1);
+    }
+
+    #[test]
+    fn retranscribe_presets_start_with_none_and_exclude_local_clean() {
+        let settings = crate::core::settings::Settings::default();
+        let store = vec![custom_entry("plain_1", "Notes", "", "Prompt", vec![])];
+        let (ids, names) = build_retranscribe_presets(&settings, &store);
+        assert_eq!(ids[0], "");
+        assert_eq!(names[0], crate::tr!("Aucun"));
+        assert_eq!(ids.len(), names.len());
+        assert!(ids.contains(&"plain_1".to_owned()));
+        assert!(!ids.contains(&"local_clean".to_owned()));
+        assert!(!ids.contains(&"email".to_owned()));
+        assert!(!ids.iter().any(|id| id.contains('\x1f')));
+    }
+
+    #[test]
+    fn retranscribe_payload_handles_four_and_five_fields() {
+        assert_eq!(
+            parse_retranscribe_payload("fr|0|1|cohere|summary"),
+            (
+                "fr".into(),
+                false,
+                true,
+                Some("cohere".into()),
+                Some("summary".into())
+            )
+        );
+        assert_eq!(
+            parse_retranscribe_payload("fr|1|0|cohere|"),
+            ("fr".into(), true, false, Some("cohere".into()), None)
+        );
+        assert_eq!(
+            parse_retranscribe_payload("auto|0|1|cohere"),
+            ("auto".into(), false, true, Some("cohere".into()), None)
+        );
     }
 }

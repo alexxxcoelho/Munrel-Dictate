@@ -33,6 +33,8 @@ pub struct TakeOptions {
     pub input_device: Option<String>,
     /// « Égaliser le niveau du micro »: speech normalization on.
     pub normalize_level: bool,
+    /// Optional selected text captured before dictation for Speak-to-Edit.
+    pub selected_text: Option<String>,
 }
 
 /// What the engine produced.
@@ -214,6 +216,7 @@ mod tests {
             target_app: Some("Mail".into()),
             input_device: None,
             normalize_level: true,
+            selected_text: None,
         }
     }
 

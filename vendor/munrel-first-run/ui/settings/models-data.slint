@@ -47,6 +47,12 @@ export struct ModelChoice {
     busy: bool,
     // 0-100 while busy.
     percent: int,
+    // Ticked in the onboarding.
+    checked: bool,
+    // Its install, asked for in the onboarding, ended in an error.
+    failed: bool,
+    // A clean-up language, else a speech model.
+    cleanup: bool,
 }
 
 export global ModelsData {
@@ -76,9 +82,18 @@ export global ModelsData {
     // "auto", each detected GPU's index, "cpu".
     in property <[string]> compute-values: ["auto", "cpu"];
     in property <[string]> compute-names: [@tr("Automatique"), @tr("CPU seulement")];
+    // ── Onboarding (munrel_first_run::model_plan) ──
+    // Speech models and clean-up languages offered, several may be ticked
+    // (actions onboarding_toggle / onboarding_toggle_cleanup, arg = model id).
     in property <[ModelChoice]> choices;
-    // Index in `choices` the onboarding opens on (installed model, else recommended).
-    in property <int> choice-default;
+    in property <[ModelChoice]> cleanup-choices;
+    // The ticked ones of both, as the summary lists them.
+    in property <[ModelChoice]> downloads;
+    // choose | downloading | ready | failed (action onboarding_download).
+    in property <string> onboarding-phase: "choose";
+    in property <bool> speech-picked;
+    // Still to download, formatted ("" = nothing).
+    in property <string> download-size;
     callback action(string /* id */, string /* arg */);
 
     // ── Audio devices (munrel_live::devices) ──

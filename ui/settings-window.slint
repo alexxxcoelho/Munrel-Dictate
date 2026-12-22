@@ -15,14 +15,18 @@ import { TutorialDialog } from "@munrel-first-run/munrel/organisms/tour-overlay.
 import { Tour } from "@munrel-first-run/munrel/molecules/tour.slint";
 import { PickerLayerHost } from "@munrel-first-run/munrel/organisms/picker-layer-host.slint";
 import { SettingsData } from "settings/settings-data.slint";
+import { PresetAsk, PresetQuestionDialog } from "@munrel-first-run/spaces/presets.slint";
 import { WindowChrome } from "@munrel-first-run/munrel/molecules/window-chrome.slint";
 // Réglages › Dictée is Munrel's panel itself (shared crate): model select with
 // speed / accuracy, the models table, audio, Avancé.
 import { SettingsDictationSection } from "@munrel-first-run/settings/section-dictation.slint";
 import {
     GeneralSection, TextSection, DictionaryPage, DataSection,
-    AccountSection, AboutSection,
+    AccountSection, AboutSection, ModelChoiceSection, DecisionSection,
 } from "settings/sections.slint";
+// Réglages › Modèles: the pages of the providers and their models (shared crate).
+import { ProvidersPageB, ProviderModelsPageB, AddEndpointModal } from "@munrel-first-run/settings/ai-providers.slint";
+import { SettingsNav } from "@munrel-first-run/settings/settings-nav.slint";
 
 export component SettingsWindow inherits Window {
     default-font-family: Theme.font;
@@ -38,6 +42,7 @@ export component SettingsWindow inherits Window {
         { id: "general", label: @tr("Général"), icon: Icons.settings, badge: "", section: "" },
         { id: "dictation", label: @tr("Dictée"), icon: Icons.mic, badge: "", section: "" },
         { id: "text", label: @tr("Texte"), icon: Icons.type, badge: "", section: "" },
+        { id: "models", label: @tr("Modèles"), icon: Icons.brain, badge: "", section: "" },
         { id: "data", label: @tr("Données"), icon: Icons.database, badge: "", section: "data" },
         { id: "account", label: @tr("Compte"), icon: Icons.user, badge: "", section: "account" },
         { id: "about", label: @tr("À propos"), icon: Icons.info, badge: "", section: "" },
@@ -47,6 +52,7 @@ export component SettingsWindow inherits Window {
         return id == "general" ? @tr("Général")
             : id == "dictation" ? @tr("Dictée")
             : id == "text" ? @tr("Texte")
+            : id == "models" ? @tr("Modèles")
             : id == "data" ? @tr("Données")
             : id == "account" ? @tr("Compte")
             : @tr("À propos");
@@ -56,7 +62,11 @@ export component SettingsWindow inherits Window {
     changed section => {
         flick.content-y = 0px;
         SettingsData.subpage = "";
+        SettingsNav.reset();
     }
+    // A provider's model table, opened from its gear.
+    property <bool> model-table: root.section == "models" && SettingsNav.subpage == "provider-models";
+    changed model-table => { flick.content-y = 0px; }
     property <string> subpage: SettingsData.subpage;
     changed subpage => { flick.content-y = 0px; }
 
@@ -76,11 +86,16 @@ export component SettingsWindow inherits Window {
                 height: SettingsLook.header-height;
                 HorizontalLayout {
                     SettingsHeader {
-                        title: SettingsData.subpage == "dictionary" ? @tr("Dictionnaire") : root.title-of(SettingsData.section);
-                        parent: SettingsData.subpage == "dictionary" ? root.title-of(SettingsData.section) : "";
+                        title: SettingsData.subpage == "dictionary" ? @tr("Dictionnaire")
+                            : root.model-table ? SettingsNav.subpage-title
+                            : root.title-of(SettingsData.section);
+                        parent: SettingsData.subpage == "dictionary" || root.model-table ? root.title-of(SettingsData.section) : "";
                         show-refresh: SettingsData.section == "dictation" && SettingsData.subpage == "";
                         refreshing: SettingsData.models-refreshing;
-                        back => { SettingsData.subpage = ""; }
+                        back => {
+                            SettingsData.subpage = "";
+                            SettingsNav.reset();
+                        }
                         refresh => { SettingsData.action("catalog_refresh", ""); }
                     }
                 }
@@ -117,6 +132,13 @@ export component SettingsWindow inherits Window {
                         if SettingsData.section == "dictation" : SettingsDictationSection { }
                         if SettingsData.section == "text" && SettingsData.subpage == "" : TextSection { }
                         if SettingsData.section == "text" && SettingsData.subpage == "dictionary" : DictionaryPage { }
+                        if SettingsData.section == "models" && !root.model-table : VerticalLayout {
+                            spacing: SettingsLook.section-gap;
+                            ModelChoiceSection { }
+                            DecisionSection { }
+                            ProvidersPageB { }
+                        }
+                        if root.model-table : ProviderModelsPageB { }
                         if SettingsData.section == "data" : DataSection { }
                         if SettingsData.section == "account" : AccountSection { }
                         if SettingsData.section == "about" : AboutSection { }
@@ -130,6 +152,18 @@ export component SettingsWindow inherits Window {
     Rectangle {
         border-width: SettingsLook.window-border;
         border-color: SettingsLook.window-border-color;
+    }
+    if PresetAsk.open : PresetQuestionDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    if SettingsNav.modal == "add-endpoint" : AddEndpointModal {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
     }
     // The selects unfold here, over everything (never a PopupWindow).
     PickerLayerHost {

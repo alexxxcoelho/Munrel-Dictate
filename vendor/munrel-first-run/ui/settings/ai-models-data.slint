@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// AiModelsData: the providers and models of Settings › IA and its « Fournisseurs »
+// sub-page. `live` stays false without a backend; indexes are computed in Rust.
+// Secrets travel only through save-keyed / save-endpoint / save-local-key, never logged.
+
+import { PickerOption } from "../munrel/molecules/picker.slint";
+
+// A model of a provider's table (checkbox column) or of a search result.
+export struct AiModelRowB {
+    id: string,
+    label: string,
+    checked: bool,
+    // Munrel AI catalogue: cost level, credits of a typical request, weekly requests.
+    cost: string,
+    credits: string,
+    requests: string,
+    // True when the model guarantees Zero Data Retention (Confidential Mode).
+    zdr: bool,
+}
+
+// A provider connected with the user's own API key (zai, anthropic, deepseek,
+// openrouter, gemini, mistral, xai, groq).
+export struct AiKeyedB {
+    id: string,
+    name: string,
+    conn-id: string,
+    connected: bool,
+    enabled: bool,
+    model: string,
+    keys-url: string,
+}
+
+// A user-configured local or custom endpoint.
+export struct AiConnectionB {
+    id: string,
+    name: string,
+    detail: string,
+    url: string,
+    model: string,
+    // openai | anthropic
+    api-type: string,
+    enabled: bool,
+}
+
+export global AiModelsData {
+    in property <bool> live;
+    in property <[string]> conversation-labels: [@tr("Même modèle que la session")];
+    in property <int> conversation-index: 0;
+    in property <bool> busy;
+    in property <string> provider: "managed";
+    in property <int> provider-index: 0;
+    in property <[string]> provider-ids: ["managed", "local"];
+    in property <[string]> provider-labels: [@tr("IA managée Munrel"), @tr("Modèle local")];
+    in property <[string]> model-values;
+    in property <[string]> model-labels;
+    in property <int> model-index: -1;
+    in property <[AiKeyedB]> keyed;
+    in property <[AiConnectionB]> endpoints;
+    in property <bool> managed-enabled: true;
+    in property <bool> openai-enabled: true;
+    in property <bool> openai-connected;
+    in property <bool> openai-pending;
+    in property <[PickerOption]> choice-items;
+    in property <[string]> choice-labels;
+    in property <int> choice-index: -1;
+    in property <string> gear-key;
+    in property <[AiModelRowB]> gear-rows;
+    in property <bool> gear-loading;
+    in property <bool> gear-more;
+    in property <bool> gear-paging;
+    in-out property <string> gear-query;
+    in property <[string]> search-ids: ["ollama", "lm_studio", "vllm", "omlx", "custom"];
+    in property <[string]> search-labels: ["Ollama", "LM Studio", "vLLM", "oMLX", @tr("Endpoint personnalisé")];
+    in property <bool> searching;
+    in property <bool> search-done;
+    in property <[AiModelRowB]> found;
+    in property <bool> scanning;
+    in property <string> done-tag;
+    in property <int> done-serial;
+    in property <string> error-tag;
+    in property <string> error;
+    in property <string> status;
+    in property <bool> zdr-enabled;
+    in property <bool> zdr-org-locked;
+    in property <string> zdr-summary;
+    callback action(string /* id */, string /* arg */);
+    callback save-keyed(string /* keyed provider id */, string /* api key ("" = check the saved one) */);
+    callback save-endpoint(string /* connection id, "" = new */, string /* openai | anthropic | custom */,
+        string /* url */, string /* model id */, string /* api key ("" = keep / none) */);
+    callback save-local-key(string /* provider */, string /* api key */);
+}

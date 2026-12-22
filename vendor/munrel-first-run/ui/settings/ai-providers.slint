@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Shared AI provider sub-pages for Munrel apps (Settings › IA › Fournisseurs,
+// the per-provider model selection table, and the « Ajouter un serveur » modal).
+// Pure presentation over `AiModelsData` and `SettingsNav`.
+
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Label, Small, RowLabel } from "../munrel/atoms/text.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { Checkbox } from "../munrel/atoms/checkbox.slint";
+import { Button } from "../munrel/atoms/button.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { Select } from "../munrel/molecules/select.slint";
+import { DialogField } from "../munrel/molecules/dialog-field.slint";
+import { TourTarget, TourProbe } from "../munrel/molecules/tour.slint";
+import { ModalDialog, ModalContent, ModalFooter } from "../munrel/organisms/modal-overlay.slint";
+import { SettingsNav } from "settings-nav.slint";
+import { AiModelsData } from "ai-models-data.slint";
+import {
+    SettingsLook, SettingsPage, SettingsSection, SettingsCard, SettingsRow,
+    SettingsButton, SettingsStatus, SettingsInput, SettingsValueSelect, SettingsTable, SettingsTableRow,
+} from "settings-kit.slint";
+import { SettingsIconActionB, SettingsEmptyLineB } from "settings-kit-b.slint";
+
+component ProviderEditLineB inherits Rectangle {
+    in property <string> label;
+    in property <string> submit-text;
+    in property <bool> submit-enabled: true;
+    in property <string> error;
+    callback cancel();
+    callback submit();
+    min-height: SettingsLook.row-height;
+    VerticalLayout {
+        padding-left: SettingsLook.row-inset;
+        padding-right: SettingsLook.row-inset;
+        padding-top: 6px;
+        padding-bottom: 7px;
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            spacing: SettingsLook.control-gap;
+            RowLabel { horizontal-stretch: 1; text: root.label; color: Theme.text-primary; font-weight: 500; }
+            @children
+            VerticalLayout {
+                alignment: center;
+                Button { kind: "ghost"; text: @tr("Annuler"); text-size: Theme.font-label; clicked => { root.cancel(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: "primary";
+                    text: root.submit-text;
+                    text-size: Theme.font-label;
+                    enabled: root.submit-enabled;
+                    clicked => { root.submit(); }
+                }
+            }
+        }
+        if root.error != "" : Small { text: root.error; color: Theme.error; }
+    }
+    Rectangle { x: 0px; y: root.height - 1px; width: root.width; height: 1px; background: SettingsLook.row-line; }
+}
+
+component EndpointEditB inherits VerticalLayout {
+    in property <string> conn-id;
+    in property <string> title: @tr("Serveur compatible OpenAI");
+    in property <string> url;
+    in property <string> model;
+    in property <string> api-type: "openai";
+    callback cancel();
+    property <[string]> types: ["openai", "anthropic", "custom"];
+    property <string> tag: "endpoint:" + (root.conn-id == "" ? "new" : root.conn-id);
+
+    ProviderEditLineB {
+        label: root.title;
+        submit-text: @tr("Connecter");
+        submit-enabled: !AiModelsData.busy && ep-url.text != "" && ep-model.text != "";
+        error: AiModelsData.error-tag == root.tag ? AiModelsData.error : "";
+        cancel => { root.cancel(); }
+        submit => {
+            AiModelsData.save-endpoint(root.conn-id, root.types[max(0, ep-type.current-index)],
+                ep-url.text, ep-model.text, ep-key.text);
+        }
+        VerticalLayout {
+            alignment: center;
+            ep-type := SettingsValueSelect {
+                label: @tr("Type d'API");
+                options: [@tr("Compatible OpenAI"), "Anthropic", @tr("Personnalisé")];
+                enabled: root.conn-id == "";
+                current-index: root.api-type == "anthropic" ? 1 : 0;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            ep-url := SettingsInput { label: @tr("URL du serveur"); box-width: 200px; placeholder: "http://localhost:8000/v1"; text: root.url; }
+        }
+        VerticalLayout {
+            alignment: center;
+            ep-model := SettingsInput { label: @tr("ID du modèle"); box-width: 130px; placeholder: @tr("ID du modèle"); text: root.model; }
+        }
+        VerticalLayout {
+            alignment: center;
+            ep-key := SettingsInput { label: @tr("Clé API (facultative)"); box-width: 130px; placeholder: @tr("Clé API (facultative)"); password: true; }
+        }
+    }
+}
+
+component ProviderSwitchB inherits VerticalLayout {
+    in property <bool> on;
+    in property <string> label;
+    callback toggled(bool);
+    alignment: center;
+    Switch {
+        checked: root.on;
+        accessible-label: root.label;
+        property <bool> real: root.on;
+        changed real => { self.checked = self.real; }
+        toggled(value) => {
+            root.toggled(value);
+            self.checked = root.on;
+        }
+    }
+}
+
+component ProviderGearB inherits VerticalLayout {
+    in property <string> key;
+    in property <string> name;
+    alignment: center;
+    SettingsIconActionB {
+        icon: Icons.settings;
+        label: @tr("Modèles de {}", root.name);
+        clicked => {
+            AiModelsData.action("gear_open", root.key);
+            SettingsNav.open-subpage("provider-models", root.name);
+        }
+    }
+}
+
+export component ProvidersPageB inherits SettingsPage {
+    property <string> edit;
+
+    function open(tag: string) {
+        AiModelsData.action("clear", "");
+        root.edit = tag;
+    }
+
+    property <int> done: AiModelsData.done-serial;
+    changed done => {
+        if (AiModelsData.done-tag == root.edit) {
+            root.edit = "";
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        SettingsIconActionB {
+            icon: Icons.refresh;
+            label: @tr("Actualiser les modèles");
+            enabled: !AiModelsData.scanning;
+            clicked => { AiModelsData.action("refresh", ""); }
+        }
+    }
+
+    SettingsSection {
+        title: @tr("Cloud");
+        SettingsRow {
+            label: @tr("IA managée Munrel");
+            ProviderGearB { key: "managed"; name: @tr("IA managée Munrel"); }
+            ProviderSwitchB {
+                label: @tr("IA managée Munrel");
+                on: AiModelsData.managed-enabled;
+                toggled(value) => { AiModelsData.action("toggle_provider", "managed:" + (value ? "true" : "false")); }
+            }
+        }
+        TourTarget {
+            tips: "settings.ai.openai-connection";
+            SettingsRow {
+                label: @tr("OpenAI (abonnement ChatGPT)");
+                description: AiModelsData.openai-pending ? @tr("Connexion dans le navigateur…") : "";
+                if AiModelsData.openai-pending : VerticalLayout {
+                    alignment: center;
+                    SettingsButton { text: @tr("Annuler"); clicked => { AiModelsData.action("openai_cancel", ""); } }
+                }
+                if AiModelsData.openai-connected : ProviderGearB { key: "openai"; name: @tr("OpenAI (abonnement ChatGPT)"); }
+                ProviderSwitchB {
+                    label: @tr("OpenAI (abonnement ChatGPT)");
+                    on: AiModelsData.openai-enabled && (AiModelsData.openai-connected || AiModelsData.openai-pending);
+                    toggled(value) => { AiModelsData.action("toggle_provider", "openai:" + (value ? "true" : "false")); }
+                }
+            }
+        }
+        for provider[n] in AiModelsData.keyed : VerticalLayout {
+            if n == 0 : TourProbe { tips: "settings.ai.provider-connection"; }
+            if root.edit != provider.id : SettingsRow {
+                label: provider.name;
+                description: provider.connected ? @tr("Connecté · {}", provider.model) : @tr("Aucune clé");
+                if !(provider.connected && provider.enabled) : VerticalLayout {
+                    alignment: center;
+                    SettingsButton { text: @tr("Modifier"); clicked => { root.open(provider.id); } }
+                }
+                if provider.connected : ProviderGearB { key: provider.id; name: provider.name; }
+                if provider.connected : VerticalLayout {
+                    alignment: center;
+                    SettingsIconActionB {
+                        icon: Icons.trash;
+                        label: @tr("Supprimer {}", provider.name);
+                        danger: true;
+                        clicked => { AiModelsData.action("remove", provider.conn-id); }
+                    }
+                }
+                ProviderSwitchB {
+                    label: provider.name;
+                    on: provider.connected && provider.enabled;
+                    toggled(value) => {
+                        if (value && !provider.connected) {
+                            root.open(provider.id);
+                        } else {
+                            AiModelsData.action("toggle_provider", provider.id + ":" + (value ? "true" : "false"));
+                        }
+                    }
+                }
+            }
+            if root.edit == provider.id : ProviderEditLineB {
+                label: provider.name;
+                submit-text: @tr("Vérifier");
+                submit-enabled: !AiModelsData.busy && (provider-key.text != "" || provider.connected);
+                error: AiModelsData.error-tag == provider.id ? AiModelsData.error : "";
+                cancel => { root.edit = ""; }
+                submit => { AiModelsData.save-keyed(provider.id, provider-key.text); }
+                VerticalLayout {
+                    alignment: center;
+                    provider-key := SettingsInput {
+                        label: @tr("Clé API");
+                        box-width: 240px;
+                        password: true;
+                        placeholder: provider.connected ? @tr("Clé enregistrée") : @tr("Clé API · {}", provider.keys-url);
+                    }
+                }
+            }
+        }
+        if AiModelsData.status != "" : SettingsRow {
+            label: "";
+            SettingsStatus { text: AiModelsData.status; tone: "error"; }
+        }
+    }
+
+    VerticalLayout {
+        spacing: SettingsLook.caption-gap;
+        HorizontalLayout {
+            padding-left: Theme.space-xxs;
+            alignment: stretch;
+            Label {
+                height: 28px;
+                text: @tr("Serveurs locaux");
+                color: Theme.text-tertiary;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            SettingsIconActionB {
+                icon: Icons.more;
+                label: @tr("Ajouter un serveur ou un endpoint");
+                clicked => { SettingsNav.open-modal("add-endpoint", -1); }
+            }
+        }
+        SettingsCard {
+            if AiModelsData.endpoints.length == 0 : SettingsEmptyLineB { text: @tr("Aucun serveur ajouté."); }
+            for endpoint in AiModelsData.endpoints : VerticalLayout {
+                if root.edit != "endpoint:" + endpoint.id : SettingsRow {
+                    label: endpoint.name;
+                    ProviderSwitchB {
+                        label: endpoint.name;
+                        on: endpoint.enabled;
+                        toggled(value) => { AiModelsData.action("toggle_provider", endpoint.id + ":" + (value ? "true" : "false")); }
+                    }
+                    ProviderGearB { key: endpoint.id; name: endpoint.name; }
+                    VerticalLayout {
+                        alignment: center;
+                        SettingsButton { text: @tr("Modifier"); clicked => { root.open("endpoint:" + endpoint.id); } }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        SettingsIconActionB {
+                            icon: Icons.trash;
+                            label: @tr("Supprimer {}", endpoint.name);
+                            danger: true;
+                            clicked => { AiModelsData.action("remove", endpoint.id); }
+                        }
+                    }
+                }
+                if root.edit == "endpoint:" + endpoint.id : EndpointEditB {
+                    conn-id: endpoint.id;
+                    title: endpoint.name;
+                    url: endpoint.url;
+                    model: endpoint.model;
+                    api-type: endpoint.api-type;
+                    cancel => { root.edit = ""; }
+                }
+            }
+        }
+    }
+}
+
+export component ProviderModelsPageB inherits SettingsPage {
+    HorizontalLayout {
+        spacing: SettingsLook.control-gap;
+        SettingsInput {
+            fill: true;
+            icon: Icons.search;
+            label: @tr("Rechercher un modèle");
+            placeholder: @tr("Rechercher un modèle");
+            text: AiModelsData.gear-query;
+            edited(t) => { AiModelsData.action("gear_search", t); }
+        }
+        SettingsButton { text: @tr("Tout sélectionner"); clicked => { AiModelsData.action("gear_all", "true"); } }
+        SettingsButton { text: @tr("Tout désélectionner"); clicked => { AiModelsData.action("gear_all", "false"); } }
+    }
+    property <bool> managed: AiModelsData.gear-key == "managed";
+    SettingsTable {
+        columns: root.managed ? ["", @tr("Modèle"), @tr("Coût estimé"), @tr("Requêtes")] : ["", @tr("Modèle")];
+        fractions: root.managed ? [0.08, 0.52, 0.24, 0.16] : [0.08, 0.92];
+        rest: 0.0;
+        empty-text: AiModelsData.gear-loading ? @tr("Chargement…") : (AiModelsData.gear-rows.length == 0 ? @tr("Aucun modèle") : "");
+        for entry in AiModelsData.gear-rows : SettingsTableRow {
+            Rectangle {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.08;
+                HorizontalLayout {
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Checkbox {
+                            checked: entry.checked;
+                            accessible-label: entry.label;
+                            toggled(value) => { AiModelsData.action("gear_toggle", entry.id); }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: root.managed ? 0.52 : 0.92;
+                RowLabel { text: entry.label; color: Theme.text-primary; overflow: elide; vertical-alignment: center; }
+            }
+            if root.managed : Rectangle {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.24;
+                RowLabel {
+                    text: entry.credits == "" ? entry.cost : entry.cost + " · " + entry.credits;
+                    color: Theme.text-secondary;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+            }
+            if root.managed : Rectangle {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 0.16;
+                RowLabel { text: entry.requests; color: Theme.text-secondary; overflow: elide; vertical-alignment: center; }
+            }
+        }
+    }
+    if root.managed && AiModelsData.gear-more : HorizontalLayout {
+        alignment: center;
+        SettingsButton {
+            text: AiModelsData.gear-paging ? @tr("Chargement…") : @tr("Afficher plus");
+            clicked => {
+                if (!AiModelsData.gear-paging) {
+                    AiModelsData.action("gear_more", "");
+                }
+            }
+        }
+    }
+}
+
+export component AddEndpointModal inherits ModalDialog {
+    title: @tr("Ajouter un serveur");
+    close => { SettingsNav.close-modal(); }
+    submit => { }
+
+    property <int> kind: 0;
+    property <bool> custom: root.kind == AiModelsData.search-ids.length - 1;
+    property <int> usage: 0;
+    property <bool> is-decision: root.custom && root.usage == 1;
+    property <int> api: 0;
+    property <[string]> api-types: ["openai", "anthropic"];
+    property <int> done: AiModelsData.done-serial;
+    changed done => {
+        if (AiModelsData.done-tag == "add" || AiModelsData.done-tag == "endpoint:new") { SettingsNav.close-modal(); }
+    }
+    init => {
+        root.usage = 0;
+        AiModelsData.action("clear", "");
+        AiModelsData.action("found_clear", "");
+    }
+    property <string> url;
+    property <string> model;
+    property <string> key;
+
+    ModalContent {
+        Select {
+            label: @tr("Type de serveur");
+            options: AiModelsData.search-labels;
+            current-index <=> root.kind;
+            changed-index(i) => { AiModelsData.action("found_clear", ""); }
+        }
+        if !root.custom : HorizontalLayout {
+            spacing: Theme.space-s;
+            SettingsButton {
+                text: AiModelsData.searching ? @tr("Recherche…") : @tr("Rechercher");
+                icon: Icons.search;
+                enabled: !AiModelsData.searching;
+                clicked => { AiModelsData.action("search_models", AiModelsData.search-ids[root.kind]); }
+            }
+        }
+        if !root.custom && AiModelsData.search-done && AiModelsData.found.length == 0 : Small {
+            text: @tr("Aucun modèle trouvé sur ce serveur.");
+            color: Theme.text-secondary;
+        }
+        if !root.custom : VerticalLayout {
+            spacing: Theme.space-xs;
+            for entry in AiModelsData.found : Checkbox {
+                text: entry.label;
+                checked: entry.checked;
+                toggled(value) => { AiModelsData.action("found_toggle", entry.id); }
+            }
+        }
+        if root.custom : VerticalLayout {
+            spacing: Theme.space-s;
+            Select {
+                label: @tr("Utilisation");
+                options: [@tr("Chat"), @tr("Modèle de décision")];
+                current-index <=> root.usage;
+            }
+            if !root.is-decision : Select {
+                label: @tr("Type d'API");
+                options: [@tr("Compatible OpenAI"), "Anthropic"];
+                current-index <=> root.api;
+            }
+            DialogField {
+                label: @tr("URL du serveur");
+                placeholder: root.is-decision ? "https://openrouter.ai/api/v1" : "http://localhost:8000/v1";
+                text <=> root.url;
+            }
+            DialogField {
+                label: root.is-decision ? @tr("ID du modèle") : @tr("ID du modèle (facultatif)");
+                placeholder: root.is-decision ? "vendor/decision-model" : @tr("Tous les modèles du serveur");
+                text <=> root.model;
+            }
+            HorizontalLayout {
+                SettingsInput {
+                    fill: true;
+                    label: @tr("Clé API (facultative)");
+                    placeholder: @tr("Clé API (facultative)");
+                    password: true;
+                    text: root.key;
+                    edited(t) => { root.key = t; }
+                }
+            }
+        }
+        if AiModelsData.error != "" && (AiModelsData.error-tag == "add" || AiModelsData.error-tag == "endpoint:new") : Small {
+            text: AiModelsData.error;
+            color: Theme.error;
+            wrap: word-wrap;
+        }
+    }
+    ModalFooter {
+        SettingsButton { text: @tr("Annuler"); clicked => { SettingsNav.close-modal(); } }
+        if !root.custom : SmallButton {
+            kind: "primary";
+            text: @tr("Ajouter");
+            enabled: !AiModelsData.busy && AiModelsData.found.length > 0;
+            clicked => { AiModelsData.action("add_found", AiModelsData.search-ids[root.kind]); }
+        }
+        if root.custom : SmallButton {
+            kind: "primary";
+            text: @tr("Connecter");
+            enabled: !AiModelsData.busy && root.url != "" && (!root.is-decision || root.model != "");
+            clicked => {
+                AiModelsData.save-endpoint(
+                    "",
+                    root.is-decision ? "decision" : root.api-types[root.api],
+                    root.url,
+                    root.model,
+                    root.key,
+                );
+            }
+        }
+    }
+}

@@ -1777,3 +1777,644 @@ msgstr "Capito!"
 #: ui/munrel/organisms/tour-overlay.slint
 msgid "Suivant"
 msgstr "Avanti"
+
+msgid "Cochez un ou plusieurs modèles. Rien ne se télécharge avant la dernière étape."
+msgstr "Seleziona uno o più modelli. Nulla viene scaricato prima dell’ultimo passaggio."
+
+msgid "Aucune langue de nettoyage disponible pour le moment. Vous pourrez en ajouter dans les Réglages."
+msgstr "Al momento non è disponibile alcuna lingua di pulizia. Potrai aggiungerne nelle Impostazioni."
+
+msgid "Le nettoyage est facultatif. Cochez les langues que vous dictez : la bonne est chargée selon la langue parlée."
+msgstr "La pulizia è facoltativa. Seleziona le lingue in cui detti: viene caricata quella della lingua parlata."
+
+msgid "Nettoyage Scribe · {}"
+msgstr "Pulizia Scribe · {}"
+
+msgid "Transcription · {}"
+msgstr "Trascrizione · {}"
+
+msgid "Installé"
+msgstr "Installato"
+
+msgid "{} %"
+msgstr "{}%"
+
+msgid "À télécharger"
+msgstr "Da scaricare"
+
+msgid "À télécharger : {}"
+msgstr "Da scaricare: {}"
+
+msgid "Vous pourrez commencer dès qu’un modèle de transcription et une langue de nettoyage seront installés ; le reste continue en arrière-plan."
+msgstr "Potrai iniziare appena saranno installati un modello di trascrizione e una lingua di pulizia; il resto continua in background."
+
+msgid "C’est suffisant pour commencer ; le reste continue en arrière-plan."
+msgstr "È abbastanza per iniziare; il resto continua in background."
+
+msgid "Choisissez au moins un modèle pour continuer."
+msgstr "Scegli almeno un modello per continuare."
+
+msgid "Choisissez au moins un modèle de transcription pour terminer."
+msgstr "Scegli almeno un modello di trascrizione per terminare."
+
+msgid "Télécharger et installer"
+msgstr "Scarica e installa"
+
+msgid "Vos modèles de transcription"
+msgstr "I tuoi modelli di trascrizione"
+
+msgid "Cochez les modèles"
+msgstr "Seleziona i modelli"
+
+msgid "qui transforment votre"
+msgstr "che trasformano la"
+
+msgid "Cochez les langues"
+msgstr "Seleziona le lingue"
+
+msgid "à nettoyer sur cet"
+msgstr "da ripulire su"
+
+msgid "Récapitulatif"
+msgstr "Riepilogo"
+
+msgid "Vérifiez votre choix,"
+msgstr "Controlla la scelta,"
+
+msgid "lancez, et gardez"
+msgstr "avvia e tieni"
+
+msgid "votre raccourci"
+msgstr "la tua scorciatoia"
+
+msgid "Les modèles qui"
+msgstr "I modelli che"
+
+msgid "transforment votre voix"
+msgstr "trasformano la voce"
+
+msgid "en texte tournent sur"
+msgstr "in testo girano su"
+
+msgid "lancez, puis dictez"
+msgstr "avvia, poi detta"
+
+msgid "Mon offre"
+msgstr "Il mio piano"
+
+msgid "Mes jauges du mois"
+msgstr "Consumo del mese"
+
+msgid "IA incluse"
+msgstr "IA inclusa"
+
+msgid "Réinitialisation le {}"
+msgstr "Si azzera il {}"
+
+msgid "Mon Wallet universel"
+msgstr "Il mio Wallet universale"
+
+msgid "Solde disponible"
+msgstr "Saldo disponibile"
+
+msgid "Recharger"
+msgstr "Ricarica"
+
+msgid "Lecture…"
+msgstr "Caricamento…"
+
+msgid "0 crédit"
+msgstr "0 crediti"
+
+msgid "{} crédits"
+msgstr "{} crediti"
+
+msgid "Actualiser"
+msgstr "Aggiorna"
+
+msgid "Changer d’offre"
+msgstr "Cambia piano"
+
+msgid "Voir les offres"
+msgstr "Vedi i piani"
+
+msgid "Facturation"
+msgstr "Fatturazione"
+
+msgid "Renouvellement le {}"
+msgstr "Rinnovo il {}"
+
+msgid "Paiement échoué"
+msgstr "Pagamento non riuscito"
+
+msgid "Paiement en attente"
+msgstr "Pagamento in sospeso"
+
+msgid "Offre actuelle"
+msgstr "Piano attuale"
+
+msgid "Non incluse"
+msgstr "Non inclusa"
+
+msgid "Indisponible"
+msgstr "Non disponibile"
+
+msgid "Presets IA"
+msgstr "Preset IA"
+
+msgid "Nouveau"
+msgstr "Nuovo"
+
+msgid "Nouveau preset"
+msgstr "Nuovo preset"
+
+msgid "Rien ne correspond à cette recherche."
+msgstr "Nessun risultato per questa ricerca."
+
+msgid "Aucun preset IA"
+msgstr "Nessun preset IA"
+
+msgid "Sélectionnez un preset"
+msgstr "Seleziona un preset"
+
+msgid "Choisissez un preset à gauche pour modifier son prompt, son icône et ses variables."
+msgstr "Scegli un preset a sinistra per modificarne prompt, icona e variabili."
+
+msgid "Supprimer"
+msgstr "Elimina"
+
+msgid "Enregistrer"
+msgstr "Salva"
+
+msgid "Icône"
+msgstr "Icona"
+
+msgid "Nom"
+msgstr "Nome"
+
+msgid "Email professionnel"
+msgstr "Email professionale"
+
+msgid "Description"
+msgstr "Descrizione"
+
+msgid "Ce que fait ce preset, en une phrase"
+msgstr "Cosa fa questo preset, in una frase"
+
+msgid "Réflexion"
+msgstr "Sto pensando"
+
+msgid "Le modèle réfléchit avant de répondre : plus juste sur les demandes complexes, mais plus lent. Désactivée : réponse rapide."
+msgstr "Il modello riflette prima di rispondere: più preciso sulle richieste complesse, ma più lento. Disattivato: risposta rapida."
+
+msgid "Prompt"
+msgstr "Prompt"
+
+msgid "Ce que l’IA fait du texte. Exemple : reformule {{{{text}}}} en email professionnel, ton {{{{ton}}}}."
+msgstr "Cosa fa l’IA con il testo. Esempio: riscrivi {{{{text}}}} come email professionale, tono {{{{ton}}}}."
+
+msgid "Texte dicté"
+msgstr "Testo dettato"
+
+msgid "Texte sélectionné"
+msgstr "Testo selezionato"
+
+msgid "Presse-papiers"
+msgstr "Appunti"
+
+msgid "VARIABLES"
+msgstr "VARIABILI"
+
+msgid "Ajouter une variable"
+msgstr "Aggiungi variabile"
+
+msgid "Aucune variable. Une variable est un choix fait à l’usage (ton, langue…), placé dans le prompt avec {{{{nom}}}}."
+msgstr "Nessuna variabile. Una variabile è una scelta fatta all’uso (tono, lingua…), inserita nel prompt con {{{{nome}}}}."
+
+msgid "Libellé"
+msgstr "Etichetta"
+
+msgid "Options (séparées par des virgules)"
+msgstr "Opzioni (separate da virgole)"
+
+msgid "Défaut"
+msgstr "Predefinito"
+
+msgid "Ton"
+msgstr "Tono"
+
+msgid "formel, amical — vide : texte libre"
+msgstr "formale, amichevole — vuoto: testo libero"
+
+msgid "Retirer la variable"
+msgstr "Rimuovi variabile"
+
+msgid "VALEURS UTILISÉES"
+msgstr "VALORI UTILIZZATI"
+
+msgid "Catalogue"
+msgstr "Catalogo"
+
+msgid "Preset « {} » enregistré."
+msgstr "Preset «{}» salvato."
+
+msgid "Preset supprimé."
+msgstr "Preset eliminato."
+
+msgid "Donnez un nom et un prompt au preset."
+msgstr "Dai al preset un nome e un prompt."
+
+msgid "Le défaut de « {} » doit être l’une de ses options."
+msgstr "Il predefinito di «{}» deve essere una delle sue opzioni."
+
+msgid "Ce preset n’existe plus : la liste a été rechargée."
+msgstr "Questo preset non esiste più: l’elenco è stato ricaricato."
+
+msgid "« {} » est un preset intégré : il ne peut pas être supprimé."
+msgstr "«{}» è un preset integrato: non può essere eliminato."
+
+msgid "Enregistrement impossible : {}"
+msgstr "Registrazione impossibile: {}"
+
+msgid "Modifiez vos presets ici"
+msgstr "Modifica qui i tuoi preset"
+
+msgid "Changez le prompt, l’icône et les variables, puis Enregistrez. Modifier un preset du catalogue le marque comme modifié : ses mises à jour vous seront proposées avant d’être appliquées."
+msgstr "Cambia prompt, icona e variabili, poi Salva. Modificare un preset del catalogo lo segna come modificato: i suoi aggiornamenti chiederanno conferma prima di essere applicati."
+
+msgid "Presets"
+msgstr "Preset"
+
+msgid "Actif · Désactiver"
+msgstr "Attivo · Disattiva"
+
+msgid "Utiliser pour dicter"
+msgstr "Usa per dettare"
+
+msgid "Une variable n’a pas de nom : lettres minuscules, chiffres et _ (par exemple ton)."
+msgstr "Una variabile non ha nome: lettere minuscole, cifre e _ (per esempio tono)."
+
+msgid "« {} » n’est pas un nom de variable : lettres minuscules, chiffres et _ uniquement."
+msgstr "«{}» non è un nome di variabile: solo lettere minuscole, cifre e _."
+
+msgid "Le nom « {} » est déjà pris (par une autre variable ou un bouton Insérer)."
+msgstr "Il nome «{}» è già usato (da un’altra variabile o da un pulsante Inserisci)."
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Coût bas"
+msgstr "Costo basso"
+
+msgid "Coût moyen"
+msgstr "Costo medio"
+
+msgid "Coût élevé"
+msgstr "Costo alto"
+
+msgid "Coût inconnu"
+msgstr "Costo sconosciuto"
+
+msgid "≈ {} crédit"
+msgstr "≈ {} credito"
+
+msgid "≈ {} crédits"
+msgstr "≈ {} crediti"
+
+msgid "{} req./sem."
+msgstr "{} rich./sett."
+
+msgid "IA managée Munrel"
+msgstr "IA gestita da Munrel"
+
+msgid "Modèle local"
+msgstr "Modello locale"
+
+msgid "OpenAI (abonnement ChatGPT)"
+msgstr "OpenAI (abbonamento ChatGPT)"
+
+msgid "Endpoint personnalisé"
+msgstr "Endpoint personalizzato"
+
+msgid "Clé ou modèle refusé"
+msgstr "Chiave o modello rifiutato"
+
+msgid "Fournisseur injoignable, réessayez"
+msgstr "Fornitore non raggiungibile, riprova"
+
+msgid "Connexion au serveur impossible"
+msgstr "Impossibile connettersi al server"
+
+msgid "L’URL doit commencer par http:// ou https://"
+msgstr "L’URL deve iniziare con http:// o https://"
+
+msgid "La clé a été refusée ou n’a pas pu être enregistrée"
+msgstr "La chiave è stata rifiutata o non è stato possibile salvarla"
+
+msgid "Ce modèle n’est plus disponible"
+msgstr "Questo modello non è più disponibile"
+
+msgid "Aucun modèle trouvé sur ce serveur."
+msgstr "Nessun modello trovato su questo server."
+
+msgid "Renseignez la clé et le modèle"
+msgstr "Inserisci la chiave e il modello"
+
+msgid "Connexion OpenAI impossible. Réessayez et autorisez l’utilisation de votre abonnement ChatGPT."
+msgstr "Accesso OpenAI non riuscito. Riprova e consenti l’utilizzo del tuo abbonamento ChatGPT."
+
+msgid "Impossible d’enregistrer ce réglage"
+msgstr "Impossibile salvare questa impostazione"
+
+msgid "Catalogue des modèles indisponible : {}"
+msgstr "Catalogo dei modelli non disponibile: {}"
+
+msgid "{0} / {1} crédits / M tok"
+msgstr "{0} / {1} crediti / M tok"
+
+msgid "{} modèles ZDR"
+msgstr "{} modelli ZDR"
+
+msgid "Serveur compatible OpenAI"
+msgstr "Server compatibile con OpenAI"
+
+msgid "Connecter"
+msgstr "Collega"
+
+msgid "Type d'API"
+msgstr "Tipo di API"
+
+msgid "Compatible OpenAI"
+msgstr "Compatibile con OpenAI"
+
+msgid "Personnalisé"
+msgstr "Personalizzato"
+
+msgid "URL du serveur"
+msgstr "URL del server"
+
+msgid "ID du modèle"
+msgstr "ID del modello"
+
+msgid "Clé API (facultative)"
+msgstr "Chiave API (facoltativa)"
+
+msgid "Modèles de {}"
+msgstr "Modelli di {}"
+
+msgid "Actualiser les modèles"
+msgstr "Aggiorna i modelli"
+
+msgid "Cloud"
+msgstr "Cloud"
+
+msgid "Connexion dans le navigateur…"
+msgstr "Accesso nel browser…"
+
+msgid "Connecté · {}"
+msgstr "Connesso · {}"
+
+msgid "Aucune clé"
+msgstr "Nessuna chiave"
+
+msgid "Modifier"
+msgstr "Modifica"
+
+msgid "Clé API"
+msgstr "Chiave API"
+
+msgid "Clé enregistrée"
+msgstr "Chiave salvata"
+
+msgid "Clé API · {}"
+msgstr "Chiave API · {}"
+
+msgid "Serveurs locaux"
+msgstr "Server locali"
+
+msgid "Ajouter un serveur ou un endpoint"
+msgstr "Aggiungi un server o un endpoint"
+
+msgid "Aucun serveur ajouté."
+msgstr "Nessun server aggiunto."
+
+msgid "Rechercher un modèle"
+msgstr "Cerca un modello"
+
+msgid "Tout désélectionner"
+msgstr "Deseleziona tutto"
+
+msgid "Coût estimé"
+msgstr "Costo stimato"
+
+msgid "Requêtes"
+msgstr "Richieste"
+
+msgid "Aucun modèle"
+msgstr "Nessun modello"
+
+msgid "Afficher plus"
+msgstr "Mostra altro"
+
+msgid "Ajouter un serveur"
+msgstr "Aggiungi server"
+
+msgid "Type de serveur"
+msgstr "Tipo di server"
+
+msgid "ID du modèle (facultatif)"
+msgstr "ID del modello (facoltativo)"
+
+msgid "Tous les modèles du serveur"
+msgstr "Tutti i modelli del server"
+
+msgid "Ajouter"
+msgstr "Aggiungi"
+
+msgid "Même modèle que la session"
+msgstr "Stesso modello della sessione"
+
+msgid "Preset IA"
+msgstr "Preset IA"
+
+msgid "Marketplace"
+msgstr "Marketplace"
+
+msgid "Installés"
+msgstr "Installati"
+
+msgid "À installer"
+msgstr "Disponibili"
+
+msgid "Installer"
+msgstr "Installa"
+
+msgid "Désinstaller"
+msgstr "Disinstalla"
+
+msgid "Gratuit"
+msgstr "Gratuito"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Catégorie"
+msgstr "Categoria"
+
+msgid "Éditeur"
+msgstr "Editore"
+
+msgid "mises à jour comprises"
+msgstr "aggiornamenti inclusi"
+
+msgid "Dans vos presets IA"
+msgstr "Nei tuoi preset IA"
+
+msgid "Vous pouvez le désinstaller à tout moment."
+msgstr "Puoi disinstallarlo in qualsiasi momento."
+
+msgid "Lecture de l'élément…"
+msgstr "Caricamento elemento…"
+
+msgid "Ce que fait ce preset"
+msgstr "Cosa fa questo preset"
+
+msgid "Du même créateur"
+msgstr "Dello stesso autore"
+
+msgid "Rechercher dans le marketplace"
+msgstr "Cerca nel marketplace"
+
+msgid "Actualiser le catalogue"
+msgstr "Aggiorna catalogo"
+
+msgid "Afficher ou masquer la liste"
+msgstr "Mostra o nascondi l'elenco"
+
+msgid "Les presets installés depuis le marketplace."
+msgstr "Preset installati dal marketplace."
+
+msgid "Presets de cette catégorie."
+msgstr "Preset in questa categoria."
+
+msgid "Votre dictée, réécrite comme il faut : un ton, un format, une langue. Un preset s'applique en un geste, juste après la dictée."
+msgstr "La tua dettatura, riscritta come serve: tono, formato, lingua. Un preset si applica in un solo gesto subito dopo la dettatura."
+
+msgid "Trier : par défaut"
+msgstr "Ordina: predefinito"
+
+msgid "Trier : plus récents"
+msgstr "Ordina: più recenti"
+
+msgid "Trier : A–Z"
+msgstr "Ordina: A–Z"
+
+msgid "Aucun preset ne correspond à « {} »."
+msgstr "Nessun preset corrisponde a «{}»."
+
+msgid "Aucun preset ne correspond à ces filtres."
+msgstr "Nessun preset corrisponde a questi filtri."
+
+msgid "Aucun preset disponible pour le moment."
+msgstr "Nessun preset disponibile al momento."
+
+msgid "Désinstaller « {} » ?"
+msgstr "Disinstallare «{}»?"
+
+msgid "Le preset est retiré de vos presets IA. Une copie est gardée sur cet appareil."
+msgstr "Il preset viene rimosso dai tuoi preset IA. Una copia viene conservata su questo dispositivo."
+
+msgid "{} : {}"
+msgstr "{}: {}"
+
+msgid "{n} preset au catalogue"
+msgid_plural "{n} presets au catalogue"
+msgstr[0] "{n} preset nel catalogo"
+msgstr[1] "{n} preset nel catalogo"
+
+msgid "Saisie rapide"
+msgstr "Inserimento rapido"
+
+msgid "Saisie rapide · Preset"
+msgstr "Inserimento rapido · Preset"
+
+msgid "Saisie rapide…"
+msgstr "Inserimento rapido…"
+
+msgid "Saisie rapide (Preset)"
+msgstr "Inserimento rapido (Preset)"
+
+msgid "Saisie rapide (Preset)…"
+msgstr "Inserimento rapido (Preset)…"
+
+msgid "Preset rapide"
+msgstr "Preset rapido"
+
+msgid "Sélection"
+msgstr "Selezione"
+
+msgid "Effacer"
+msgstr "Cancella"
+
+msgid "Pré-rempli depuis la sélection"
+msgstr "Precompilato dalla selezione"
+
+msgid "Pré-rempli depuis le presse-papiers"
+msgstr "Precompilato dagli appunti"
+
+msgid "Texte à transformer"
+msgstr "Testo da trasformare"
+
+msgid "Je vous écoute…"
+msgstr "Ti ascolto…"
+
+msgid "Saisissez, collez ou dictez du texte… (Entrée pour lancer)"
+msgstr "Scrivi, incolla o detta il testo… (Invio per avviare)"
+
+msgid "Entrée lancer · Maj+Entrée ligne"
+msgstr "Invio avvia · Maiusc+Invio riga"
+
+msgid "Exécution en cours…"
+msgstr "Esecuzione in corso…"
+
+msgid "Résultat"
+msgstr "Risultato"
+
+msgid "Coller dans l’app"
+msgstr "Incolla nell’app"
+
+msgid "Copié dans le presse-papiers"
+msgstr "Copiato negli appunti"
+
+msgid "Aucun preset disponible."
+msgstr "Nessun preset disponibile."
+
+msgid "Saisissez, collez ou dictez un texte avant de lancer le preset."
+msgstr "Scrivi, incolla o detta del testo prima di avviare il preset."
+
+msgid "Choisissez une valeur pour « {} »."
+msgstr "Scegli un valore per «{}»."
+
+msgid "Impossible de copier : {}"
+msgstr "Impossibile copiare: {}"
+
+msgid "Impossible de coller : {}"
+msgstr "Impossibile incollare: {}"
+
+msgid "Saisir, coller ou dicter sur un preset"
+msgstr "Scrivi, incolla o detta su un preset"
+
+msgid "Une dictée est déjà en cours."
+msgstr "È già in corso una dettatura."
+
+msgid "Démarrage incomplet."
+msgstr "L’avvio non è ancora completato."
+
+msgid "Aucun preset installé"
+msgstr "Nessun preset installato"
+
+msgid "Parcourez le marketplace pour installer des presets prêts à l’emploi, ou créez-en un sur mesure."
+msgstr "Esplora il marketplace per installare preset pronti all’uso oppure creane uno su misura."
+
+msgid "Parcourir le marketplace"
+msgstr "Esplora il marketplace"

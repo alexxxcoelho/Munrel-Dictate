@@ -8,9 +8,9 @@ import { Icons } from "../munrel/tokens/icons.slint";
 import { HeroSplit } from "../secondary/hero.slint";
 import { WindowChrome } from "../munrel/molecules/window-chrome.slint";
 import { HeroInk, HeroStepTitle, HeroNotice, HeroGhostButton, HeroSkipButton, HeroPrimaryButton } from "../secondary/hero.slint";
-import { OnboardingSteps, HeroOption } from "../secondary/hero.slint";
+import { OnboardingSteps } from "../secondary/hero.slint";
 import { OnboardingConfig } from "../secondary/onboarding-config.slint";
-import { ModelsData, ModelChoice } from "../settings/models-data.slint";
+import { ModelsData } from "../settings/models-data.slint";
 import { PickerLayerHost } from "../munrel/organisms/picker-layer-host.slint";
 
 struct OnboardingStep {
@@ -59,15 +59,6 @@ export component OnboardingWindow inherits Window {
     property <[string]> hotkey: OnboardingConfig.hotkey;
     // Secret-store check by the host app.
     in-out property <bool> keychain-granted: false;
-    // The host's STT catalogue (ModelsData), even empty (catalogue still
-    // loading: nothing to pick, the step waits).
-    property <[ModelChoice]> models: ModelsData.choices;
-    // Opens on the installed model; the catalogue's recommended row carries the badge.
-    property <int> model: ModelsData.choice-default;
-    // Cleanup languages: none until a host lists them (the step then only
-    // says it is optional).
-    property <[HeroOption]> cleanup: [];
-    property <[bool]> cleanup-on: [];
     // Settings defaults when nothing is stored: "" ≠ "false".
     property <bool> context-enabled: OnboardingConfig.get("echo.transcription_context_enabled", OnboardingConfig.revision) != "false";
     property <bool> auto-copy: OnboardingConfig.get("echo.auto_copy_to_clipboard", OnboardingConfig.revision) != "false";
@@ -87,13 +78,13 @@ export component OnboardingWindow inherits Window {
         { title: @tr("Autorisations"), tagline: [@tr("Donnez à Munrel les"), @tr("accès nécessaires pour"), @tr("capter votre voix et"), @tr("insérer votre texte.")], first-row: 3, skippable: false },
         { title: @tr("Accessibilité"), tagline: [@tr("Encore une permission :"), @tr("l’Accessibilité permet à"), @tr("Munrel de dicter dans"), @tr("toute app et de piloter"), @tr("le clavier pour vous.")], first-row: 3, skippable: false },
         { title: @tr("Vérifiez votre micro"), tagline: [@tr("Dites quelques mots et"), @tr("vérifiez que le niveau"), @tr("sonore réagit.")], first-row: 3, skippable: false },
-        { title: @tr("Votre modèle de transcription"), tagline: [@tr("Choisissez le modèle"), @tr("qui transforme votre"), @tr("voix en texte.")], first-row: 3, skippable: false },
-        { title: @tr("Choisissez les langues de nettoyage"), tagline: [@tr("Téléchargez des langues"), @tr("pour le nettoyage local"), @tr("des transcriptions. Cette"), @tr("étape est facultative :"), @tr("vous pouvez aussi le"), @tr("faire plus tard dans les"), @tr("Réglages.")], first-row: 3, skippable: false },
+        { title: @tr("Vos modèles de transcription"), tagline: [@tr("Cochez les modèles"), @tr("qui transforment votre"), @tr("voix en texte.")], first-row: 3, skippable: false },
+        { title: @tr("Choisissez les langues de nettoyage"), tagline: [@tr("Cochez les langues"), @tr("à nettoyer sur cet"), @tr("ordinateur.")], first-row: 3, skippable: false },
         { title: @tr("Contexte de transcription"), tagline: [@tr("Ajoutez seulement le"), @tr("contexte et les"), @tr("automatismes voulus.")], first-row: 2, skippable: false },
         { title: @tr("Lecture"), tagline: [@tr("Réglages de synthèse"), @tr("vocale native pour"), @tr("Munrel et Reader")], first-row: 2, skippable: false },
         { title: @tr("IA"), tagline: [@tr("Choisis le modèle qui"), @tr("répond et règle les"), @tr("décisions intelligentes.")], first-row: 2, skippable: true },
         { title: @tr("Statistiques"), tagline: [@tr("Acceptez-vous de"), @tr("contribuer à"), @tr("l'amélioration de Munrel"), @tr("en partageant des"), @tr("statistiques d'usage"), @tr("anonymes ? Nous ne"), @tr("collectons jamais"), @tr("l'audio, les"), @tr("transcriptions ni le"), @tr("contenu personnel.")], first-row: 2, skippable: false },
-        { title: @tr("C’est prêt"), tagline: [@tr("Gardez votre raccourci"), @tr("sous la main."), @tr("Commencez par la voix,"), @tr("la suite viendra.")], first-row: 3, skippable: false },
+        { title: @tr("Récapitulatif"), tagline: [@tr("Vérifiez votre choix,"), @tr("lancez, et gardez"), @tr("votre raccourci"), @tr("sous la main.")], first-row: 3, skippable: false },
         { title: @tr("Votre compte Munrel"), tagline: [@tr("Connectez-vous pour"), @tr("retrouver vos réglages"), @tr("et votre historique.")], first-row: 3, skippable: false }
     ];
     // The same table, written for the dictation app (product "dictate"):
@@ -105,13 +96,13 @@ export component OnboardingWindow inherits Window {
         { title: @tr("Autorisations"), tagline: [@tr("Le micro capte"), @tr("votre voix, rien"), @tr("ne quitte cet"), @tr("ordinateur.")], first-row: 2, skippable: false },
         { title: @tr("Accessibilité"), tagline: [@tr("Encore une permission :"), @tr("l’Accessibilité permet"), @tr("de coller le texte dans"), @tr("l’app où vous écrivez.")], first-row: 2, skippable: false },
         { title: @tr("Vérifiez votre micro"), tagline: [@tr("Dites quelques mots et"), @tr("vérifiez que le niveau"), @tr("sonore réagit.")], first-row: 2, skippable: false },
-        { title: @tr("Votre modèle de transcription"), tagline: [@tr("Le modèle qui"), @tr("transforme votre voix"), @tr("en texte tourne sur"), @tr("cet ordinateur.")], first-row: 2, skippable: false },
-        { title: @tr("Choisissez les langues de nettoyage"), tagline: [@tr("Téléchargez des langues"), @tr("pour le nettoyage local"), @tr("des transcriptions. Cette"), @tr("étape est facultative :"), @tr("vous pouvez aussi le"), @tr("faire plus tard dans les"), @tr("Réglages.")], first-row: 2, skippable: false },
+        { title: @tr("Vos modèles de transcription"), tagline: [@tr("Les modèles qui"), @tr("transforment votre voix"), @tr("en texte tournent sur"), @tr("cet ordinateur.")], first-row: 2, skippable: false },
+        { title: @tr("Choisissez les langues de nettoyage"), tagline: [@tr("Cochez les langues"), @tr("à nettoyer sur cet"), @tr("ordinateur.")], first-row: 2, skippable: false },
         { title: @tr("Contexte de transcription"), tagline: [@tr("Ajoutez seulement le"), @tr("contexte et les"), @tr("automatismes voulus.")], first-row: 2, skippable: false },
         { title: @tr("Lecture"), tagline: [@tr("Réglages de synthèse"), @tr("vocale native.")], first-row: 2, skippable: false },
         { title: @tr("IA"), tagline: [@tr("Choisis le modèle qui"), @tr("répond et règle les"), @tr("décisions intelligentes.")], first-row: 2, skippable: true },
         { title: @tr("Statistiques"), tagline: [@tr("Des statistiques"), @tr("d’usage anonymes ?"), @tr("Jamais l’audio ni"), @tr("le texte dicté.")], first-row: 2, skippable: false },
-        { title: @tr("C’est prêt"), tagline: [@tr("Gardez votre raccourci"), @tr("sous la main. Dictez"), @tr("partout, même"), @tr("hors ligne.")], first-row: 2, skippable: false },
+        { title: @tr("Récapitulatif"), tagline: [@tr("Vérifiez votre choix,"), @tr("lancez, puis dictez"), @tr("partout, même"), @tr("hors ligne.")], first-row: 2, skippable: false },
         { title: @tr("Créez votre compte gratuit"), tagline: [@tr("Votre voix est transcrite"), OnboardingConfig.mac ? @tr("sur ce Mac.") : @tr("sur ce PC."), @tr("Rien de ce que vous dites"), @tr("ou écrivez n’en sort.")], first-row: 2, skippable: false }
     ];
     property <[OnboardingStep]> table: root.dictate ? root.dictate-steps : root.steps;
@@ -138,8 +129,8 @@ export component OnboardingWindow inherits Window {
     // Chip of each known step (`steps` order), shown once the step is behind.
     property <[string]> labels: [
         @tr("Bienvenue"), @tr("Langue"), @tr("Votre raccourci"), @tr("Autorisations"), @tr("Accessibilité"),
-        @tr("Vérifiez votre micro"), @tr("Votre modèle de transcription"), @tr("Langue de nettoyage"),
-        @tr("Personnalisation"), @tr("Synthèse vocale"), @tr("IA et workflows"), @tr("Statistiques"), @tr("C’est prêt"), @tr("Compte")
+        @tr("Vérifiez votre micro"), @tr("Vos modèles de transcription"), @tr("Langue de nettoyage"),
+        @tr("Personnalisation"), @tr("Synthèse vocale"), @tr("IA et workflows"), @tr("Statistiques"), @tr("Récapitulatif"), @tr("Compte")
     ];
     property <int> step: Math.max(0, Math.min(root.current-step, root.flow.length - 1));
     property <int> kind: root.flow[root.step];
@@ -150,9 +141,10 @@ export component OnboardingWindow inherits Window {
         : root.step == 2 ? [root.label-at(0), root.label-at(1)]
         : root.step == 1 ? [root.label-at(0)]
         : [];
-    property <bool> model-ready: root.models[root.model].installed;
+    // One speech model and one clean-up language (when any is ticked) are there.
+    property <bool> models-ready: ModelsData.onboarding-phase == "ready";
     property <bool> account-missing: root.kind == 13 && OnboardingConfig.account-required && !OnboardingConfig.signed-in;
-    property <bool> completion-blocked: !root.mic-granted || !root.model-ready
+    property <bool> completion-blocked: !root.mic-granted || !root.models-ready
         || (OnboardingConfig.account-required && !OnboardingConfig.signed-in);
     // The account step says nothing here: its form is the explanation.
     property <string> block-reason: root.account-missing
@@ -161,16 +153,14 @@ export component OnboardingWindow inherits Window {
         ? @tr("L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel Dictate, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel Dictate.")
         : (root.kind == 3 && !root.mic-granted)
         ? @tr("L’accès au Microphone est requis pour continuer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel.")
-        : (root.kind == 6 && root.models.length == 0)
-        ? @tr("Choisissez un modèle pour continuer.")
-        : (root.kind == 6 && !root.model-ready)
-        ? @tr("Téléchargez {} pour continuer.", root.models[root.model].name)
+        : (root.kind == 6 && !ModelsData.speech-picked)
+        ? @tr("Choisissez au moins un modèle pour continuer.")
         : (root.last && OnboardingConfig.account-required && !OnboardingConfig.signed-in)
         ? @tr("Connectez-vous à l’étape Compte pour terminer.")
         : (root.last && !root.mic-granted)
         ? @tr("L’accès au Microphone est requis pour terminer. Cliquez sur « Autoriser l’accès », activez Munrel, puis appuyez sur « Vérifier à nouveau les autorisations ». S’il reste « En attente », quittez puis rouvrez Munrel.")
-        : (root.last && !root.model-ready)
-        ? @tr("Téléchargez {} pour terminer.", root.models[root.model].name)
+        : (root.last && !ModelsData.speech-picked)
+        ? @tr("Choisissez au moins un modèle de transcription pour terminer.")
         : "";
 
     // The OS draws this title over the photo (macOS overlay title bar,
@@ -292,10 +282,6 @@ export component OnboardingWindow inherits Window {
                         mic-granted <=> root.mic-granted;
                         keychain-granted <=> root.keychain-granted;
                         accessibility-granted <=> root.accessibility-granted;
-                        models <=> root.models;
-                        model <=> root.model;
-                        cleanup <=> root.cleanup;
-                        cleanup-on <=> root.cleanup-on;
                         context-enabled <=> root.context-enabled;
                         auto-copy <=> root.auto-copy;
                         auto-paste <=> root.auto-paste;
@@ -346,13 +332,23 @@ export component OnboardingWindow inherits Window {
                 // and signing in moves on. Signed in (back from a later step):
                 // « Continuer » again.
                 if !(root.dictate && root.kind == 13 && !OnboardingConfig.signed-in) : HeroPrimaryButton {
-                    text: !root.last ? @tr("Continuer") : root.dictate ? @tr("Commencer à dicter") : @tr("Commencer avec Munrel");
+                    // The last step downloads what was ticked, then starts the app.
+                    text: !root.last ? @tr("Continuer")
+                        : ModelsData.onboarding-phase == "choose" ? @tr("Télécharger et installer")
+                        : ModelsData.onboarding-phase == "downloading" ? @tr("Téléchargement…")
+                        : ModelsData.onboarding-phase == "failed" ? @tr("Réessayer")
+                        : root.dictate ? @tr("Commencer à dicter") : @tr("Commencer avec Munrel");
                     trailing-icon: Icons.arrow-right;
                     // No account yet on a required account step: nothing to continue to
                     // (no notice either: the form is the explanation).
-                    enabled: root.block-reason == "" && !root.account-missing;
+                    enabled: !root.account-missing && (!root.last
+                        ? root.block-reason == ""
+                        : ModelsData.onboarding-phase == "ready" ? !root.completion-blocked
+                        : ModelsData.onboarding-phase != "downloading" && ModelsData.speech-picked);
                     clicked => {
-                        if (root.last) {
+                        if (root.last && ModelsData.onboarding-phase != "ready") {
+                            ModelsData.action("onboarding_download", "");
+                        } else if (root.last) {
                             root.finish();
                         } else {
                             root.go(root.step + 1);

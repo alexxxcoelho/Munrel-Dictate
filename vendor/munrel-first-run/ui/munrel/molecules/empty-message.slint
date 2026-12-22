@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// EmptyMessage: a bare 20px text-tertiary icon, a 14px/500 text-secondary title,
+// a 12px text-tertiary line, 4px apart, centred; an optional action 8px below.
+import { Theme } from "../tokens/theme.slint";
+import { Icon } from "../atoms/icon.slint";
+import { Body, Small } from "../atoms/text.slint";
+import { HCenter } from "../atoms/layout.slint";
+
+export component EmptyMessage inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> text;
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-xs;
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+
+        if root.icon != "" : HCenter {
+            Icon { d: root.icon; size: 20px; color: Theme.text-tertiary; }
+        }
+        Body { text: root.title; font-weight: 500; color: Theme.text-secondary; horizontal-alignment: center; wrap: word-wrap; }
+        if root.text != "" : Small { text: root.text; horizontal-alignment: center; wrap: word-wrap; }
+        HCenter {
+            padding-top: Theme.space-xs;
+            @children
+        }
+    }
+}
