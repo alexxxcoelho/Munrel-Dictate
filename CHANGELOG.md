@@ -17,14 +17,14 @@ All notable changes to Munrel Dictate are documented in this file.
 
 ### Improved
 
-- Features that need a Munrel account are now clearly marked. If you turn on managed AI or smart preset suggestions while signed out, the app explains why an account is needed and offers to sign you in.
-- When you're signed out, the status bar and menus only show options you can use. Your own API keys, ChatGPT and local models still work without an account.
-- If your session expires, the main window and model settings now update right away to show that you're signed out.
-- "Restart to update" now installs a downloaded update immediately, even while the app is checking for a newer version.
+- Features that need a Munrel account are now clearly marked in Settings. If you turn on managed AI or smart preset suggestions while signed out, the app explains why an account is needed and lets you sign in from there.
+- When you're signed out, options that need an account no longer appear in the status bar, the AI model list or the preset menu. Your own API keys, ChatGPT and local models remain available.
+- If you sign out, your smart suggestion settings are kept and restored when you sign back in.
 
 ### Fixed
 
-- Presets linked to an app or website can now be suggested while you dictate, even without an account or with smart suggestions turned off.
+- Presets linked to an app or website can now be suggested while you're dictating, even when smart suggestions are off or you don't have an account.
+- The main window and model settings now update right away when your session expires.
 
 ## 0.4.3 — 2026-12-22
 
