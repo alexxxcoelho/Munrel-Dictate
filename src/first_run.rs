@@ -642,7 +642,7 @@ fn cleanup_offers() -> Vec<Offer> {
                 size: size_text(r.size_bytes),
                 size_bytes: r.size_bytes,
                 recommended: false,
-                installed: r.state == RowState::Installed,
+                installed: r.is_installed(),
                 busy,
                 percent,
                 failed: matches!(r.state, RowState::Failed { .. }),

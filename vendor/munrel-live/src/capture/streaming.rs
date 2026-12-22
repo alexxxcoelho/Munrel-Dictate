@@ -66,6 +66,26 @@ fn is_fatal_stream_error(kind: cpal::ErrorKind) -> bool {
     )
 }
 
+enum SystemStream {
+    #[cfg(not(target_os = "macos"))]
+    Cpal(Stream),
+    #[cfg(target_os = "macos")]
+    CoreAudioTap(super::macos_system_audio::MacosSystemAudioTap),
+}
+
+impl SystemStream {
+    fn stop(&mut self) {
+        match self {
+            #[cfg(not(target_os = "macos"))]
+            Self::Cpal(stream) => {
+                let _ = stream.pause();
+            }
+            #[cfg(target_os = "macos")]
+            Self::CoreAudioTap(tap) => tap.stop(),
+        }
+    }
+}
+
 /// Streaming audio capture that writes directly to disk.
 ///
 /// Key differences from AudioCapture:
@@ -144,7 +164,7 @@ pub struct StreamingAudioCapture {
 
     // Audio streams
     _mic_stream: Option<Stream>,
-    _system_stream: Option<Stream>,
+    _system_stream: Option<SystemStream>,
 }
 
 /// Recovery WAV writers detached from a drained desktop capture. Only this
@@ -433,7 +453,72 @@ impl StreamingAudioCapture {
         let (mic_producer, mic_consumer) = create_chunk_channel();
         let (sys_producer, sys_consumer) = create_chunk_channel();
 
-        // Spawn writer thread with consumers
+        // Start audio streams with producers (moved into callbacks, no Mutex)
+        // BEFORE spawning the writer thread so macOS CoreAudio process taps can
+        // report their actual sample rate before the system resampler is built.
+        // The lock-free ring buffer holds ~5 s of audio, so no samples are lost.
+        let stop_flag = Arc::clone(&self.capture_stop_flag);
+        self.pause_flag.store(false, Ordering::SeqCst);
+        let pause_flag = Arc::clone(&self.pause_flag);
+        match self.source_type {
+            AudioSourceType::Microphone => {
+                self._mic_stream = Some(self.build_streaming_input_stream_lockfree(
+                    mic_producer,
+                    Arc::clone(&self.mic_level),
+                    Arc::clone(&self.mic_tap),
+                    Some(Arc::clone(&self.mic_fft_spectrum)),
+                    Arc::clone(&stop_flag),
+                    Arc::clone(&pause_flag),
+                    false, // is_system
+                )?);
+            }
+            AudioSourceType::System => {
+                let (sys_stream, actual_rate) = self.build_system_stream_lockfree(
+                    sys_producer,
+                    Arc::clone(&self.system_level),
+                    Arc::clone(&self.system_tap),
+                    Arc::clone(&stop_flag),
+                    Arc::clone(&pause_flag),
+                )?;
+                if let Some(rate) = actual_rate {
+                    self.system_sample_rate = rate;
+                }
+                self._system_stream = Some(sys_stream);
+            }
+            AudioSourceType::Mixed => {
+                let mic_stream = self.build_streaming_input_stream_lockfree(
+                    mic_producer,
+                    Arc::clone(&self.mic_level),
+                    Arc::clone(&self.mic_tap),
+                    Some(Arc::clone(&self.mic_fft_spectrum)),
+                    Arc::clone(&stop_flag),
+                    Arc::clone(&pause_flag),
+                    false,
+                )?;
+                match self.build_system_stream_lockfree(
+                    sys_producer,
+                    Arc::clone(&self.system_level),
+                    Arc::clone(&self.system_tap),
+                    Arc::clone(&stop_flag),
+                    Arc::clone(&pause_flag),
+                ) {
+                    Ok((sys_stream, actual_rate)) => {
+                        if let Some(rate) = actual_rate {
+                            self.system_sample_rate = rate;
+                        }
+                        self._mic_stream = Some(mic_stream);
+                        self._system_stream = Some(sys_stream);
+                    }
+                    Err(err) => {
+                        let _ = mic_stream.pause();
+                        drop(mic_stream);
+                        return Err(err);
+                    }
+                }
+            }
+        }
+
+        // Spawn writer thread with consumers (using the resolved system rate).
         let mic_writer = Arc::clone(&self.mic_writer);
         let system_writer = Arc::clone(&self.system_writer);
         let mic_mem = Arc::clone(&self.mic_mem);
@@ -491,55 +576,6 @@ impl StreamingAudioCapture {
                 sys_lead,
             );
         }));
-
-        // Start audio streams with producers (moved into callbacks, no Mutex)
-        let stop_flag = Arc::clone(&self.capture_stop_flag);
-        self.pause_flag.store(false, Ordering::SeqCst);
-        let pause_flag = Arc::clone(&self.pause_flag);
-        match self.source_type {
-            AudioSourceType::Microphone => {
-                self._mic_stream = Some(self.build_streaming_input_stream_lockfree(
-                    mic_producer,
-                    Arc::clone(&self.mic_level),
-                    Arc::clone(&self.mic_tap),
-                    Some(Arc::clone(&self.mic_fft_spectrum)),
-                    Arc::clone(&stop_flag),
-                    Arc::clone(&pause_flag),
-                    false, // is_system
-                )?);
-            }
-            AudioSourceType::System => {
-                self._system_stream = Some(self.build_streaming_input_stream_lockfree(
-                    sys_producer,
-                    Arc::clone(&self.system_level),
-                    Arc::clone(&self.system_tap),
-                    None, // no FFT for system audio
-                    Arc::clone(&stop_flag),
-                    Arc::clone(&pause_flag),
-                    true, // is_system
-                )?);
-            }
-            AudioSourceType::Mixed => {
-                self._mic_stream = Some(self.build_streaming_input_stream_lockfree(
-                    mic_producer,
-                    Arc::clone(&self.mic_level),
-                    Arc::clone(&self.mic_tap),
-                    Some(Arc::clone(&self.mic_fft_spectrum)),
-                    Arc::clone(&stop_flag),
-                    Arc::clone(&pause_flag),
-                    false,
-                )?);
-                self._system_stream = Some(self.build_streaming_input_stream_lockfree(
-                    sys_producer,
-                    Arc::clone(&self.system_level),
-                    Arc::clone(&self.system_tap),
-                    None, // no FFT for system audio
-                    Arc::clone(&stop_flag),
-                    Arc::clone(&pause_flag),
-                    true,
-                )?);
-            }
-        }
 
         self.is_recording = true;
         tracing::info!(
@@ -771,6 +807,35 @@ impl StreamingAudioCapture {
                 trimmed_gaps = stats.trimmed_gaps,
                 "Silence trimmer session summary"
             );
+        }
+    }
+
+    /// Build the system audio stream (CoreAudio global process tap on macOS,
+    /// cpal loopback/monitor stream elsewhere). Returns the actual sample rate
+    /// when reported by the backend.
+    fn build_system_stream_lockfree(
+        &self,
+        producer: ChunkProducer,
+        level: Arc<AtomicU32>,
+        tap: Arc<LevelTap>,
+        stop_flag: Arc<AtomicBool>,
+        pause_flag: Arc<AtomicBool>,
+    ) -> Result<(SystemStream, Option<u32>), LiveError> {
+        #[cfg(target_os = "macos")]
+        {
+            let core_tap = super::macos_system_audio::MacosSystemAudioTap::start(
+                producer, level, tap, stop_flag, pause_flag,
+            )?;
+            let rate = core_tap.sample_rate();
+            Ok((SystemStream::CoreAudioTap(core_tap), Some(rate)))
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let stream = self.build_streaming_input_stream_lockfree(
+                producer, level, tap, None, // no FFT for system audio
+                stop_flag, pause_flag, true, // is_system
+            )?;
+            Ok((SystemStream::Cpal(stream), None))
         }
     }
 
@@ -1132,8 +1197,8 @@ impl StreamingAudioCapture {
         if let Some(ref stream) = self._mic_stream {
             let _ = stream.pause();
         }
-        if let Some(ref stream) = self._system_stream {
-            let _ = stream.pause();
+        if let Some(ref mut stream) = self._system_stream {
+            stream.stop();
         }
         self._mic_stream = None;
         self._system_stream = None;
@@ -1215,6 +1280,9 @@ impl StreamingAudioCapture {
         // Safety net: signal stop in case release_streams wasn't called.
         self.capture_stop_flag.store(true, Ordering::SeqCst);
         self.writer_stop_signal.store(true, Ordering::SeqCst);
+        if let Some(ref mut stream) = self._system_stream {
+            stream.stop();
+        }
         self._mic_stream = None;
         self._system_stream = None;
         self.is_recording = false;
@@ -1317,8 +1385,8 @@ impl StreamingAudioCapture {
         if let Some(ref stream) = self._mic_stream {
             let _ = stream.pause();
         }
-        if let Some(ref stream) = self._system_stream {
-            let _ = stream.pause();
+        if let Some(ref mut stream) = self._system_stream {
+            stream.stop();
         }
 
         // Drop audio streams

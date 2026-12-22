@@ -124,14 +124,16 @@ export component SettingsDictationSection inherits SettingsPage {
         title: @tr("Modèles vocaux");
         columns: [@tr("Modèle"), @tr("Langue"), @tr("Vitesse"), @tr("Précision"), @tr("Taille")];
         fractions: ModelTableColumns.with-metrics;
+        rest: ModelTableColumns.action-share;
         last-right: false;
         empty-text: ModelsData.rows.length == 0 ? @tr("Aucun modèle disponible") : "";
         // Every catalogue model, installed first (sorted by Rust); action: download,
-        // progress, retry or delete.
+        // update, progress, retry or delete.
         for row in ModelsData.rows : SettingsModelRow {
             model-row: row;
             metrics: true;
             download => { ModelsData.action("install_model", row.id); }
+            update => { ModelsData.action("update_model", row.id); }
             remove => { ModelsData.action("remove_model", row.id); }
         }
     }

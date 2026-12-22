@@ -266,6 +266,8 @@ async fn fetch_and_publish() {
             catalog::publish_catalog(&service, &rows).await;
             *lock(&ROWS) = rows;
             *lock(&FETCH_ERROR) = None;
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            crate::main_window::notify_model_catalog_refreshed();
         }
         Err(error) => {
             tracing::warn!(error = %error.user_message(), "Scribe catalogue not fetched");
@@ -315,6 +317,31 @@ pub async fn install_language(id: &str) -> String {
         Err(error) => {
             tracing::warn!(%id, %error, "Scribe language not installed");
             crate::tr!("{} n’a pas pu être installé : {}", name, error)
+        }
+    }
+}
+
+/// Update an installed language (stops the runtime first so the GGUF can be replaced).
+pub async fn update_language(id: &str) -> String {
+    use munrel_model_install::peer::{self, InstallOutcome};
+    let Some(service) = crate::backend::models::service() else {
+        return crate::tr!("Le service des modèles démarre, réessayez dans un instant.");
+    };
+    let name = service
+        .descriptor(id)
+        .map(|d| d.display_name)
+        .unwrap_or_else(|| id.to_owned());
+    shutdown();
+    match peer::update(&service, id).await {
+        Ok(InstallOutcome::Started) => crate::tr!("Mise à jour de {} lancée.", name),
+        Ok(InstallOutcome::AlreadyRunning) => {
+            crate::tr!("{} est déjà en cours de téléchargement.", name)
+        }
+        Ok(InstallOutcome::AlreadyInstalled) => crate::tr!("{} est déjà installé.", name),
+        Ok(InstallOutcome::Adopted) => crate::tr!("{} est déjà sur le disque.", name),
+        Err(error) => {
+            tracing::warn!(%id, %error, "Scribe language not updated");
+            crate::tr!("{} n’a pas pu être mis à jour : {}", name, error)
         }
     }
 }

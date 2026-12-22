@@ -174,6 +174,7 @@ mod tests {
                 installed_at: chrono::Utc::now(),
                 installation_id: id.clone(),
                 metadata: serde_json::Value::Null,
+                artifact_checksums: Default::default(),
             }],
         };
         save(tmp.path(), &state).await.expect("save");

@@ -154,7 +154,14 @@ fn run(effect: Effect) {
             if sounds {
                 munrel_live::cues::play(munrel_live::cues::Cue::Start);
             }
-            let mute = super::get().is_some_and(|backend| backend.settings().mute_other_apps);
+            let mute = super::get().is_some_and(|backend| {
+                let settings = backend.settings();
+                settings.mute_other_apps
+                    && !settings
+                        .input_device
+                        .as_deref()
+                        .is_some_and(munrel_live::device_test::is_system_source)
+            });
             if mute {
                 // macOS mutes the whole output device: only once the start
                 // click was heard, and not if the take already ended.
@@ -938,6 +945,22 @@ fn build_decision_ctx(
     }
 }
 
+/// Returns a deterministic proposal from explicit app/domain rules when
+/// either a single candidate matches (always) or any candidate matches and the
+/// decision model route is disabled.
+fn direct_context_proposal(
+    ctx: &munrel_decision::dictation::DictationContext,
+    candidates: &[munrel_decision::dictation::PresetCandidate],
+    route_enabled: bool,
+) -> Option<munrel_decision::dictation::PresetProposal> {
+    let proposal = munrel_decision::dictation::context_matched_proposal(ctx, candidates, &[])?;
+    if !route_enabled || proposal.choices.len() == 1 {
+        Some(proposal)
+    } else {
+        None
+    }
+}
+
 /// Evaluates partial dictation text while recording, matching Desktop's
 /// `take_preset::heard` thresholds.
 fn live_heard(text: &str) {
@@ -986,15 +1009,6 @@ fn live_heard(text: &str) {
         }
         return;
     }
-    if !route.is_enabled() {
-        let detail = format!("ask={ask_num} route=off");
-        super::ai::record_decision_log("live_skip", &route_label, true, 0, Some(&detail));
-        let mut ld = lock(&LIVE_DECISION);
-        if ld.serial == serial {
-            ld.asking = false;
-        }
-        return;
-    }
     let (candidates, meta) = decision_candidates();
     if candidates.is_empty() {
         let detail = format!("ask={ask_num} candidates=0");
@@ -1007,6 +1021,67 @@ fn live_heard(text: &str) {
     }
     let text = text.to_owned();
     let win = super::take_window::snapshot();
+    let ctx = build_decision_ctx(text.clone(), win);
+    if let Some(proposal) = direct_context_proposal(&ctx, &candidates, route.is_enabled()) {
+        let done_detail = format!(
+            "ask={} outcome={} propose={} preset={} app={} rule=context_match",
+            ask_num,
+            proposal.outcome,
+            proposal.propose,
+            proposal.preset_id.as_deref().unwrap_or("-"),
+            ctx.front_app.as_deref().unwrap_or("-"),
+        );
+        super::ai::record_decision_log("live_done", "context_rule", true, 0, Some(&done_detail));
+        let show = {
+            let mut ld = lock(&LIVE_DECISION);
+            if ld.serial != serial {
+                None
+            } else {
+                ld.asking = false;
+                if proposal.propose && ld.accepted_preset.is_none() {
+                    let chosen_options: Vec<(String, String, String, String)> = proposal
+                        .choices
+                        .iter()
+                        .filter_map(|opt| meta.iter().find(|(id, _, _, _)| id == &opt.id).cloned())
+                        .collect();
+                    let key = chosen_options
+                        .iter()
+                        .map(|(id, _, _, _)| id.as_str())
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    if !chosen_options.is_empty() && ld.offered.as_deref() != Some(key.as_str()) {
+                        ld.offered = Some(key);
+                        ld.proposed = true;
+                        Some(chosen_options)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }
+        };
+        if let Some(options) = show {
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            super::ui(move || {
+                crate::suggestion_popup::show_live_choices(options);
+            });
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            {
+                let _ = options;
+            }
+        }
+        return;
+    }
+    if !route.is_enabled() {
+        let detail = format!("ask={ask_num} route=off");
+        super::ai::record_decision_log("live_skip", &route_label, true, 0, Some(&detail));
+        let mut ld = lock(&LIVE_DECISION);
+        if ld.serial == serial {
+            ld.asking = false;
+        }
+        return;
+    }
     backend.spawn(async move {
         let started = std::time::Instant::now();
         let provider = match super::providers::active_decision_provider(30).await {
@@ -1042,7 +1117,6 @@ fn live_heard(text: &str) {
                 return;
             }
         };
-        let ctx = build_decision_ctx(text, win);
         let start_detail = format!(
             "ask={} words={} candidates={} app={} has_title={} has_url={} window_chars={}",
             ask_num,
@@ -1267,10 +1341,6 @@ fn spawn_preset_suggestion_inner(
             return;
         }
     }
-    if !route.is_enabled() {
-        super::ai::record_decision_log(&stage("skip"), &route_label, true, 0, Some("route=off"));
-        return;
-    }
     let (candidates, meta) = decision_candidates();
     if candidates.is_empty() {
         super::ai::record_decision_log(&stage("skip"), &route_label, true, 0, Some("candidates=0"));
@@ -1281,52 +1351,73 @@ fn spawn_preset_suggestion_inner(
     } else {
         super::take_window::snapshot()
     };
+    let ctx = build_decision_ctx(text.clone(), win);
+    let direct = if !ignore_active_preset {
+        direct_context_proposal(&ctx, &candidates, route.is_enabled())
+    } else {
+        None
+    };
+    if direct.is_none() && !route.is_enabled() {
+        super::ai::record_decision_log(&stage("skip"), &route_label, true, 0, Some("route=off"));
+        return;
+    }
     backend.spawn(async move {
         let started = std::time::Instant::now();
-        let provider = match super::providers::active_decision_provider(30).await {
-            Ok(Some(provider)) => provider,
-            Ok(None) => {
+        let (proposal, used_model) = match direct {
+            Some(proposal) => (proposal, "context_rule".to_owned()),
+            None => {
+                let provider = match super::providers::active_decision_provider(30).await {
+                    Ok(Some(provider)) => provider,
+                    Ok(None) => {
+                        super::ai::record_decision_log(
+                            &stage("skip"),
+                            &route_label,
+                            true,
+                            started.elapsed().as_millis() as u64,
+                            Some("provider=none"),
+                        );
+                        return;
+                    }
+                    Err(err) => {
+                        let detail = format!("provider_init_failed: {err}");
+                        super::ai::record_decision_log(
+                            &stage("error"),
+                            &route_label,
+                            false,
+                            started.elapsed().as_millis() as u64,
+                            Some(&detail),
+                        );
+                        return;
+                    }
+                };
+                let start_detail = format!(
+                    "candidates={} app={} has_title={} has_url={} window_chars={}",
+                    candidates.len(),
+                    ctx.front_app.as_deref().unwrap_or("-"),
+                    ctx.window_title.is_some(),
+                    ctx.browser_url.is_some(),
+                    ctx.window_content
+                        .as_deref()
+                        .map_or(0, |s| s.chars().count()),
+                );
                 super::ai::record_decision_log(
-                    &stage("skip"),
+                    &stage("start"),
                     &route_label,
                     true,
-                    started.elapsed().as_millis() as u64,
-                    Some("provider=none"),
+                    0,
+                    Some(&start_detail),
                 );
-                return;
-            }
-            Err(err) => {
-                let detail = format!("provider_init_failed: {err}");
-                super::ai::record_decision_log(
-                    &stage("error"),
-                    &route_label,
-                    false,
-                    started.elapsed().as_millis() as u64,
-                    Some(&detail),
-                );
-                return;
+                let policy = munrel_decision::dictation::SuggestionPolicy::V1;
+                let proposal = munrel_decision::dictation::suggest_for_dictation(
+                    &*provider,
+                    &ctx,
+                    &candidates,
+                    &policy,
+                )
+                .await;
+                (proposal, route_label)
             }
         };
-        let ctx = build_decision_ctx(text.clone(), win);
-        let start_detail = format!(
-            "candidates={} app={} has_title={} has_url={} window_chars={}",
-            candidates.len(),
-            ctx.front_app.as_deref().unwrap_or("-"),
-            ctx.window_title.is_some(),
-            ctx.browser_url.is_some(),
-            ctx.window_content
-                .as_deref()
-                .map_or(0, |s| s.chars().count()),
-        );
-        super::ai::record_decision_log(&stage("start"), &route_label, true, 0, Some(&start_detail));
-        let policy = munrel_decision::dictation::SuggestionPolicy::V1;
-        let proposal = munrel_decision::dictation::suggest_for_dictation(
-            &*provider,
-            &ctx,
-            &candidates,
-            &policy,
-        )
-        .await;
         let took_ms = started.elapsed().as_millis() as u64;
         let top_ranking = proposal
             .ranking
@@ -1336,16 +1427,17 @@ fn spawn_preset_suggestion_inner(
             .collect::<Vec<_>>()
             .join(",");
         let done_detail = format!(
-            "outcome={} propose={} preset={} choices={} ranking=[{}]",
+            "outcome={} propose={} preset={} choices={} app={} ranking=[{}]",
             proposal.outcome,
             proposal.propose,
             proposal.preset_id.as_deref().unwrap_or("-"),
             proposal.choices.len(),
+            ctx.front_app.as_deref().unwrap_or("-"),
             top_ranking,
         );
         super::ai::record_decision_log(
             &stage("done"),
-            &route_label,
+            &used_model,
             proposal.outcome != "failed",
             took_ms,
             Some(&done_detail),

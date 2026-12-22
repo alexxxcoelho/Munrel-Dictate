@@ -345,6 +345,8 @@ struct ServiceInner {
     roots: ModelRoots,
     registry: ModelRegistry,
     runtime: RwLock<HashMap<String, RuntimeStatus>>,
+    /// Models whose on-disk file failed adoption due to a checksum mismatch.
+    outdated_unadopted: RwLock<std::collections::HashSet<String>>,
     events: broadcast::Sender<ModelEvent>,
 }
 
@@ -400,6 +402,7 @@ impl ModelServiceBuilder {
                 roots: self.roots.unwrap_or_default(),
                 registry: ModelRegistry::new(),
                 runtime: RwLock::new(HashMap::new()),
+                outdated_unadopted: RwLock::new(std::collections::HashSet::new()),
                 events,
             }),
         };
@@ -477,6 +480,11 @@ impl ModelService {
                 self.state_of(model_id).installation,
                 ModelInstallState::Corrupted
             );
+        self.inner
+            .outdated_unadopted
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(model_id);
         let installation_id = self
             .inner
             .installations
@@ -491,6 +499,11 @@ impl ModelService {
     /// are deliberately left alone.
     pub async fn remove_model(&self, model_id: &str) -> Result<(), ModelError> {
         let resource_id = self.resource_id_of(model_id);
+        self.inner
+            .outdated_unadopted
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(model_id);
         self.inner
             .installations
             .remove_resource(&resource_id)
@@ -636,6 +649,90 @@ impl ModelService {
         Ok(Some(adopted))
     }
 
+    /// True when the installed copy of `model_id` does not match the
+    /// descriptor's currently declared SHA-256 checksum(s).
+    pub fn has_update(&self, model_id: &str) -> bool {
+        if self
+            .inner
+            .outdated_unadopted
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(model_id)
+        {
+            return true;
+        }
+        let Some(descriptor) = self.inner.registry.get(model_id) else {
+            return false;
+        };
+        let Some(installed) = self
+            .inner
+            .installations
+            .installed(&descriptor.resource.resource_id)
+            .or_else(|| self.installed_by_target(&descriptor.resource.target.path))
+        else {
+            return false;
+        };
+        if installed.artifact_checksums.is_empty() {
+            return false;
+        }
+        descriptor
+            .resource
+            .declared_checksums()
+            .iter()
+            .any(|(artifact_id, expected)| {
+                installed
+                    .artifact_checksums
+                    .get(artifact_id)
+                    .is_some_and(|actual| !actual.eq_ignore_ascii_case(expected))
+            })
+    }
+
+    /// For legacy single-file installed models whose record lacks stored
+    /// checksums, hash the file on disk once and persist its digest so
+    /// [`Self::has_update`] can compare it against the catalog.
+    pub async fn verify_installed_checksums(&self) -> usize {
+        let mut updated = 0;
+        for descriptor in self.inner.registry.all() {
+            if descriptor.resource.target.kind != munrel_install::InstallTargetKind::File
+                || descriptor.resource.artifacts.len() != 1
+                || descriptor.resource.artifacts[0].checksum.is_none()
+            {
+                continue;
+            }
+            let Some(installed) = self
+                .inner
+                .installations
+                .installed(&descriptor.resource.resource_id)
+            else {
+                continue;
+            };
+            if !installed.artifact_checksums.is_empty() || !installed.target.path.is_file() {
+                continue;
+            }
+            match self
+                .inner
+                .installations
+                .backfill_installed_checksum(
+                    &installed.resource_id,
+                    &descriptor.resource.artifacts[0].id,
+                )
+                .await
+            {
+                Ok(true) => {
+                    updated += 1;
+                    self.emit_state(&descriptor.id);
+                }
+                Ok(false) => {}
+                Err(error) => tracing::warn!(
+                    model = %descriptor.id,
+                    %error,
+                    "could not verify checksum of an installed model"
+                ),
+            }
+        }
+        updated
+    }
+
     /// Adopt every registered model whose files are already on disk and that
     /// the installed registry does not know yet. Idempotent: a second call
     /// adopts nothing. Failures are logged, never propagated — one
@@ -652,13 +749,30 @@ impl ModelService {
                 continue;
             }
             match self.adopt_existing(&descriptor).await {
-                Ok(Some(_)) => adopted += 1,
+                Ok(Some(_)) => {
+                    self.inner
+                        .outdated_unadopted
+                        .write()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(&descriptor.id);
+                    adopted += 1;
+                }
                 Ok(None) => {}
-                Err(error) => tracing::warn!(
-                    model = %descriptor.id,
-                    %error,
-                    "could not adopt an existing model installation"
-                ),
+                Err(error) => {
+                    if error.to_string().contains("sha256") {
+                        self.inner
+                            .outdated_unadopted
+                            .write()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .insert(descriptor.id.clone());
+                        self.emit_state(&descriptor.id);
+                    }
+                    tracing::warn!(
+                        model = %descriptor.id,
+                        %error,
+                        "could not adopt an existing model installation"
+                    );
+                }
             }
         }
         adopted
@@ -1058,6 +1172,7 @@ mod tests {
             installed_at: now(),
             installation_id: InstallationId::from("done"),
             metadata: serde_json::Value::Null,
+            artifact_checksums: Default::default(),
         }
     }
 

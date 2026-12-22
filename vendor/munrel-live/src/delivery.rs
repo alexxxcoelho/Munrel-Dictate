@@ -370,6 +370,8 @@ mod paste {
 
     /// Last frontmost app that was not this process (0 = none seen).
     static LAST_OTHER: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+    /// Last frontmost app logged to the console (0 = none seen).
+    static LAST_SEEN: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
     fn own_pid() -> i32 {
         std::process::id() as i32
@@ -390,9 +392,27 @@ mod paste {
         frontmost_pid() == Some(own_pid())
     }
 
+    #[allow(unused_unsafe)]
     pub fn note_frontmost() {
-        if let Some(pid) = frontmost_pid().filter(|pid| *pid > 0 && *pid != own_pid()) {
+        use objc2_app_kit::NSWorkspace;
+        let Some(app) = (unsafe { NSWorkspace::sharedWorkspace().frontmostApplication() }) else {
+            return;
+        };
+        let pid = unsafe { app.processIdentifier() };
+        if pid <= 0 {
+            return;
+        }
+        if pid != own_pid() {
             LAST_OTHER.store(pid, std::sync::atomic::Ordering::Relaxed);
+        }
+        if LAST_SEEN.swap(pid, std::sync::atomic::Ordering::Relaxed) != pid {
+            let name = unsafe { app.localizedName() }
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "-".to_owned());
+            let bundle = unsafe { app.bundleIdentifier() }
+                .map(|s| s.to_string())
+                .unwrap_or_else(|| "-".to_owned());
+            eprintln!("[frontmost] app={name} bundle={bundle} pid={pid}");
         }
     }
 
@@ -550,10 +570,18 @@ mod paste {
         true
     }
 
+    static LAST_SEEN_PID: AtomicU32 = AtomicU32::new(0);
+
     pub fn note_frontmost() {
         let hwnd = foreground();
-        if owner(hwnd).is_some_and(|pid| pid != std::process::id()) {
-            LAST_OTHER.store(hwnd, Ordering::Relaxed);
+        if let Some(pid) = owner(hwnd) {
+            if pid != std::process::id() {
+                LAST_OTHER.store(hwnd, Ordering::Relaxed);
+            }
+            if LAST_SEEN_PID.swap(pid, Ordering::Relaxed) != pid {
+                let name = process_name(pid).unwrap_or_else(|| "-".to_owned());
+                eprintln!("[frontmost] app={name} pid={pid}");
+            }
         }
     }
 
@@ -573,10 +601,9 @@ mod paste {
         fn CloseHandle(handle: isize) -> i32;
     }
 
-    /// The executable path of the remembered window's process.
-    pub fn target_app_name() -> Option<String> {
+    /// The executable path of the process `pid`.
+    fn process_name(pid: u32) -> Option<String> {
         const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-        let pid = owner(LAST_OTHER.load(Ordering::Relaxed))?;
         // SAFETY: plain handle calls; the buffer outlives the call and its
         // size is passed in and out; the handle is closed once.
         unsafe {
@@ -590,6 +617,12 @@ mod paste {
             CloseHandle(process);
             (ok != 0).then(|| String::from_utf16_lossy(&buffer[..size as usize]))
         }
+    }
+
+    /// The executable path of the remembered window's process.
+    pub fn target_app_name() -> Option<String> {
+        let pid = owner(LAST_OTHER.load(Ordering::Relaxed))?;
+        process_name(pid)
     }
 
     /// This process is in front: bring the remembered window back and wait

@@ -27,8 +27,8 @@ pub use insertion::{
     UntrackedReason,
 };
 pub use suggest::{
-    extract_domain, match_candidate_context, matches_domain, proposal_of, suggest_for_dictation,
-    suggestion_state, ContextMatch, DictationContext, SUGGEST_TIMEOUT,
+    context_matched_proposal, extract_domain, match_candidate_context, matches_domain, proposal_of,
+    suggest_for_dictation, suggestion_state, ContextMatch, DictationContext, SUGGEST_TIMEOUT,
 };
 pub use suggestion::{
     evaluate_suggestion, failure_kind, meeting_questions, rank_candidates, suggestion_questions,

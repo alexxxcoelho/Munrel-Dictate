@@ -309,6 +309,17 @@ impl ResourceDescriptor {
             .filter(|a| a.required)
             .map(|a| a.id.as_str())
     }
+
+    /// Lowercase SHA-256 checksums declared on this descriptor's artifacts.
+    pub fn declared_checksums(&self) -> std::collections::BTreeMap<String, String> {
+        self.artifacts
+            .iter()
+            .filter_map(|a| match &a.checksum {
+                Some(Checksum::Sha256(hex)) => Some((a.id.clone(), hex.to_ascii_lowercase())),
+                None => None,
+            })
+            .collect()
+    }
 }
 
 /// The installation state machine. Distinct from `DownloadStatus`: an
@@ -467,6 +478,10 @@ pub struct InstalledResource {
     pub installation_id: InstallationId,
     #[serde(default)]
     pub metadata: serde_json::Value,
+    /// SHA-256 hex digests of the artifacts recorded when this resource was
+    /// installed or verified (`artifact_id -> lowercase hex`), when declared.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub artifact_checksums: std::collections::BTreeMap<String, String>,
 }
 
 /// Staging lifecycle policy.

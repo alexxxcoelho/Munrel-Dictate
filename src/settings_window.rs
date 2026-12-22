@@ -1848,6 +1848,7 @@ mod tests {
             languages: "fr, en".into(),
             description: String::new(),
             installed,
+            update_available: false,
             active,
             busy: false,
             percent: 0,

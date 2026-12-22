@@ -282,6 +282,57 @@ fn trimmed(candidates: &[PresetCandidate]) -> Vec<PresetCandidate> {
         .collect()
 }
 
+/// Build a deterministic proposal when one or more non-excluded candidates
+/// explicitly match the active app or browser domain.
+pub fn context_matched_proposal(
+    ctx: &DictationContext,
+    candidates: &[PresetCandidate],
+    ranking: &[String],
+) -> Option<PresetProposal> {
+    if ctx.meeting || ctx.text.trim().is_empty() {
+        return None;
+    }
+    let mut matched: Vec<&PresetCandidate> = candidates
+        .iter()
+        .filter(|c| matches!(match_candidate_context(ctx, c), ContextMatch::Matched(_)))
+        .collect();
+    if matched.is_empty() {
+        return None;
+    }
+    if !ranking.is_empty() {
+        matched.sort_by_key(|c| {
+            ranking
+                .iter()
+                .position(|id| id == &c.id)
+                .unwrap_or(usize::MAX)
+        });
+    }
+    let choices: Vec<SuggestedOption> = matched
+        .iter()
+        .take(3)
+        .map(|c| SuggestedOption {
+            id: c.id.clone(),
+            label: c.label.clone(),
+            transformation: c.transformation.clone(),
+        })
+        .collect();
+    let top = choices.first()?;
+    let final_ranking = if ranking.is_empty() {
+        matched.iter().map(|c| c.id.clone()).collect()
+    } else {
+        ranking.to_vec()
+    };
+    Some(PresetProposal {
+        outcome: "match".into(),
+        propose: true,
+        preset_id: Some(top.id.clone()),
+        preset_label: Some(top.label.clone()),
+        preset_transformation: Some(top.transformation.clone()),
+        choices,
+        ranking: final_ranking,
+    })
+}
+
 /// One decision-model call over every eligible candidate, then the policy. Never an error: an
 /// empty text or no candidate is `no_benefit`, a failed call is `failed`.
 pub async fn suggest_for_dictation(
@@ -308,6 +359,18 @@ pub async fn suggest_for_dictation(
         };
     }
     let candidates = trimmed(&eligible);
+    let matched_only: Vec<PresetCandidate> = candidates
+        .iter()
+        .filter(|c| {
+            !ctx.meeting && matches!(match_candidate_context(ctx, c), ContextMatch::Matched(_))
+        })
+        .cloned()
+        .collect();
+    if matched_only.len() == 1 {
+        if let Some(proposal) = context_matched_proposal(ctx, &matched_only, &[]) {
+            return proposal;
+        }
+    }
     let questions = if ctx.meeting {
         meeting_questions(&candidates)
     } else {
@@ -371,6 +434,11 @@ pub async fn suggest_for_dictation(
                 label,
                 transformation,
             }];
+        }
+    }
+    if !proposal.propose && !matched_only.is_empty() {
+        if let Some(fallback) = context_matched_proposal(ctx, &matched_only, &proposal.ranking) {
+            return fallback;
         }
     }
     proposal
@@ -624,5 +692,94 @@ mod tests {
         assert_eq!(p.choices.len(), 2);
         assert_eq!(p.choices[0].id, "snippet:a");
         assert_eq!(p.choices[1].id, "snippet:b");
+    }
+
+    #[tokio::test]
+    async fn matching_mail_app_triggers_deterministically_without_model_call() {
+        let mock = MockDecisionProvider::new();
+        let ctx = DictationContext {
+            text: "Chère Agathe, je vous remercie pour votre candidature qui a retenu toute notre attention.".into(),
+            front_app: Some("Mail".into()),
+            ..Default::default()
+        };
+        let email = PresetCandidate {
+            id: "snippet:budgie-email".into(),
+            label: "Write Email".into(),
+            transformation: "Turns a voice dictation into a ready-to-send email.".into(),
+            suggest_apps: vec!["Mail".into(), "Outlook".into(), "Thunderbird".into()],
+            suggest_domains: vec![
+                "mail.google.com".into(),
+                "hotmail.com".into(),
+                "yahoo.com".into(),
+            ],
+            exclude_apps: vec!["WhatsApp".into()],
+            ..Default::default()
+        };
+        let p = suggest_for_dictation(&mock, &ctx, &[email], &SuggestionPolicy::V1).await;
+        assert_eq!(p.outcome, "match");
+        assert!(p.propose);
+        assert_eq!(p.preset_id.as_deref(), Some("snippet:budgie-email"));
+    }
+
+    #[tokio::test]
+    async fn matching_webmail_domains_trigger_deterministically_and_whatsapp_excludes() {
+        let mock = MockDecisionProvider::new();
+        let email = PresetCandidate {
+            id: "snippet:budgie-email".into(),
+            label: "Write Email".into(),
+            transformation: "Email".into(),
+            suggest_apps: vec!["Mail".into()],
+            suggest_domains: vec![
+                "mail.google.com".into(),
+                "hotmail.com".into(),
+                "yahoo.com".into(),
+            ],
+            exclude_apps: vec!["WhatsApp".into()],
+            ..Default::default()
+        };
+        for url in [
+            "https://mail.google.com/mail/u/0/#inbox",
+            "https://hotmail.com/",
+            "https://mail.yahoo.com/d/folders/1",
+        ] {
+            let ctx = DictationContext {
+                text: "Bonjour Agathe".into(),
+                front_app: Some("Google Chrome".into()),
+                browser_url: Some(url.into()),
+                ..Default::default()
+            };
+            let p = suggest_for_dictation(
+                &mock,
+                &ctx,
+                std::slice::from_ref(&email),
+                &SuggestionPolicy::V1,
+            )
+            .await;
+            assert!(p.propose, "expected match for {url}");
+            assert_eq!(p.preset_id.as_deref(), Some("snippet:budgie-email"));
+        }
+
+        let excluded_ctx = DictationContext {
+            text: "Salut".into(),
+            front_app: Some("WhatsApp".into()),
+            ..Default::default()
+        };
+        let excluded = suggest_for_dictation(
+            &mock,
+            &excluded_ctx,
+            std::slice::from_ref(&email),
+            &SuggestionPolicy::V1,
+        )
+        .await;
+        assert!(!excluded.propose);
+        assert_eq!(excluded.outcome, "no_benefit");
+
+        let meeting_ctx = DictationContext {
+            text: "Point projet".into(),
+            front_app: Some("Mail".into()),
+            meeting: true,
+            ..Default::default()
+        };
+        assert!(context_matched_proposal(&meeting_ctx, &[email], &[]).is_none());
     }
 }

@@ -7,6 +7,8 @@
 
 mod lead_in;
 pub mod listener_vad;
+#[cfg(target_os = "macos")]
+mod macos_system_audio;
 pub mod silence_trim;
 mod streaming;
 

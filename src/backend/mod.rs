@@ -132,8 +132,19 @@ pub fn init() -> Result<&'static Backend, String> {
     updates::check_on_launch();
     if backend.signed_in() {
         backend.spawn(async {
-            if let Err(error) = models::refresh_catalog().await {
-                tracing::debug!(%error, "startup catalogue refresh failed; keeping cached rows");
+            loop {
+                if let Err(error) = models::refresh_catalog().await {
+                    tracing::debug!(%error, "startup catalogue refresh failed; keeping cached rows");
+                }
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                crate::main_window::notify_model_catalog_refreshed();
+                if scribe::available() {
+                    scribe::refresh_catalog(|| {
+                        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                        crate::main_window::notify_model_catalog_refreshed();
+                    });
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(3 * 3600)).await;
             }
         });
     }

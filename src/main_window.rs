@@ -98,9 +98,12 @@ pub fn open() {
             Ok(window) => {
                 munrel_first_run::window_chrome!(window, crate::WindowChrome);
                 wire(&window);
+                wire_model_updates(&window);
                 crate::tour::wire_main(&window);
                 WINDOW.with(|w| *w.borrow_mut() = Some(window));
                 refresh_all();
+                // Surface any updates already detected during startup before the window existed.
+                notify_model_catalog_refreshed();
             }
             Err(error) => {
                 tracing::warn!(%error, "main window not created");
@@ -2653,4 +2656,155 @@ mod tests {
             ("auto".into(), false, true, Some("cohere".into()), None)
         );
     }
+}
+
+// ---------------------------------------------------------------- proactive model updates
+
+static UPDATE_PROMPTED: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+    std::sync::Mutex::new(None);
+static UPDATE_PENDING: std::sync::Mutex<Vec<munrel_model_install::peer::PendingUpdate>> =
+    std::sync::Mutex::new(Vec::new());
+static UPDATE_DEBOUNCE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn lock_updates<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn was_update_prompted(id: &str) -> bool {
+    lock_updates(&UPDATE_PROMPTED)
+        .as_ref()
+        .is_some_and(|set| set.contains(id))
+}
+
+fn mark_updates_prompted(items: &[munrel_model_install::peer::PendingUpdate]) {
+    let mut guard = lock_updates(&UPDATE_PROMPTED);
+    let set = guard.get_or_insert_with(std::collections::HashSet::new);
+    for item in items {
+        set.insert(item.id.clone());
+    }
+}
+
+fn wire_model_updates(window: &MainWindow) {
+    let g = window.global::<crate::ModelUpdates>();
+    g.on_dismiss(|| {
+        let items = std::mem::take(&mut *lock_updates(&UPDATE_PENDING));
+        mark_updates_prompted(&items);
+        with_window(|w| w.global::<crate::ModelUpdates>().set_open(false));
+    });
+    g.on_update_all(|| {
+        let items = std::mem::take(&mut *lock_updates(&UPDATE_PENDING));
+        mark_updates_prompted(&items);
+        with_window(|w| w.global::<crate::ModelUpdates>().set_open(false));
+        if items.is_empty() {
+            return;
+        }
+        let Some(backend) = crate::backend::get() else {
+            return;
+        };
+        toast(if items.len() > 1 {
+            crate::tr!("Mise à jour de {} modèles lancée", items.len())
+        } else {
+            crate::tr!("Mise à jour du modèle lancée")
+        });
+        backend.spawn(async move {
+            for item in &items {
+                if item.kind == "scribe" {
+                    let _ = crate::backend::scribe::update_language(&item.id).await;
+                } else {
+                    let _ = crate::backend::models::update(&item.id).await;
+                }
+            }
+            crate::backend::ui(|| {
+                crate::settings_panels::refresh_scribe();
+                crate::settings_panels::refresh_models();
+            });
+        });
+    });
+}
+
+fn dictate_size_label(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    if bytes == 0 {
+        return String::new();
+    }
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// Called after either the Scribe or STT catalog finishes refreshing.
+/// Debounces so startup fetches coalesce into a single modal.
+pub fn notify_model_catalog_refreshed() {
+    let Some(backend) = crate::backend::get() else {
+        return;
+    };
+    let generation = UPDATE_DEBOUNCE_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    backend.spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        if UPDATE_DEBOUNCE_GEN.load(std::sync::atomic::Ordering::SeqCst) != generation {
+            return;
+        }
+        let scribe_rows = crate::backend::scribe::rows();
+        let mut items = munrel_model_install::peer::pending_updates(&scribe_rows, &[]);
+        let mut seen: std::collections::HashSet<String> =
+            items.iter().map(|i| i.id.clone()).collect();
+        for row in crate::backend::models::rows() {
+            if row.kind == "stt"
+                && row.installed
+                && row.update_available
+                && seen.insert(row.id.clone())
+            {
+                items.push(munrel_model_install::peer::PendingUpdate {
+                    id: row.id.clone(),
+                    name: row.name.clone(),
+                    kind: "stt",
+                    size_bytes: row.size_bytes,
+                    size_label: dictate_size_label(row.size_bytes),
+                });
+            }
+        }
+        items.retain(|i| !was_update_prompted(&i.id));
+        if items.is_empty() {
+            return;
+        }
+        let total = munrel_model_install::peer::format_total_size(&items);
+        let ui_items: Vec<crate::ModelUpdateItem> = items
+            .iter()
+            .map(|i| crate::ModelUpdateItem {
+                id: i.id.as_str().into(),
+                name: i.name.as_str().into(),
+                kind: i.kind.into(),
+                size: i.size_label.as_str().into(),
+            })
+            .collect();
+        let items_for_pending = items.clone();
+        crate::backend::ui(move || {
+            let shown = WINDOW.with(|slot| {
+                let borrow = slot.borrow();
+                let Some(w) = borrow.as_ref() else {
+                    return false;
+                };
+                let g = w.global::<crate::ModelUpdates>();
+                if g.get_open() {
+                    return false;
+                }
+                g.set_items(slint::ModelRc::new(slint::VecModel::from(ui_items)));
+                g.set_total_size(total.as_str().into());
+                g.set_open(true);
+                true
+            });
+            if shown {
+                mark_updates_prompted(&items_for_pending);
+                *lock_updates(&UPDATE_PENDING) = items_for_pending;
+            }
+        });
+    });
 }

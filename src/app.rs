@@ -97,15 +97,20 @@ pub fn run() -> Result<(), slint::PlatformError> {
         tracing::info!(%note, "startup note");
     }
 
-    // The paste target is the last other frontmost app; refresh it while the
-    // app sits idle so a take started from a button still lands correctly.
+    // The paste target is the last other frontmost app; poll every 250 ms so
+    // app switches log immediately and a take started from a button lands right.
     let tick = slint::Timer::default();
+    let ticks = std::rc::Rc::new(std::cell::Cell::new(0u8));
     tick.start(
         slint::TimerMode::Repeated,
-        Duration::from_millis(1_000),
-        || {
+        Duration::from_millis(250),
+        move || {
             munrel_live::delivery::note_frontmost();
-            settings_window::tick();
+            let n = ticks.get().wrapping_add(1);
+            ticks.set(n);
+            if n % 4 == 0 {
+                settings_window::tick();
+            }
         },
     );
     TICK.with(|slot| *slot.borrow_mut() = Some(tick));

@@ -47,6 +47,8 @@ export struct AutoPreset {
     prompt: string,
     deletable: bool,
     thinking: bool,
+    suggest-apps: string,
+    suggest-domains: string,
     variables: [AutoPresetVar],
 }
 
@@ -168,6 +170,8 @@ export global PresetsData {
     in-out property <string> preset-prompt;
     in-out property <bool> preset-deletable: true;
     in-out property <bool> preset-thinking;
+    in-out property <string> preset-suggest-apps;
+    in-out property <string> preset-suggest-domains;
     in-out property <[AutoPresetVar]> preset-vars;
     in-out property <string> preset-error;
     in-out property <[SpecialItem]> emojis;
@@ -201,6 +205,8 @@ export global PresetsData {
         root.preset-prompt = root.presets[i].prompt;
         root.preset-deletable = root.presets[i].deletable;
         root.preset-thinking = root.presets[i].thinking;
+        root.preset-suggest-apps = root.presets[i].suggest-apps;
+        root.preset-suggest-domains = root.presets[i].suggest-domains;
         root.preset-vars = root.preset-vars-of(i);
         root.preset-error = "";
     }
@@ -216,6 +222,8 @@ export global PresetsData {
         root.preset-prompt = "";
         root.preset-deletable = true;
         root.preset-thinking = false;
+        root.preset-suggest-apps = "";
+        root.preset-suggest-domains = "";
         root.preset-vars = [];
         root.preset-error = "";
     }
@@ -454,6 +462,26 @@ export component SharedPresetsView inherits Rectangle {
                         label: @tr("Réflexion");
                         detail: @tr("Le modèle réfléchit avant de répondre : plus juste sur les demandes complexes, mais plus lent. Désactivée : réponse rapide.");
                         checked <=> PresetsData.preset-thinking;
+                    }
+
+                    VerticalLayout {
+                        spacing: Theme.space-s;
+                        SectionCaption { text: @tr("DÉCLENCHEMENT AUTOMATIQUE"); }
+                        Hint {
+                            text: @tr("Propose automatiquement ce preset à 100 % lorsque vous dictez dans l’une de ces applications ou sur l’un de ces sites (séparés par des virgules).");
+                        }
+                        TextField {
+                            label: @tr("Applications");
+                            label-size: Theme.font-body;
+                            placeholder: @tr("Mail, Outlook, Thunderbird, Spark…");
+                            text <=> PresetsData.preset-suggest-apps;
+                        }
+                        TextField {
+                            label: @tr("Sites web / domaines");
+                            label-size: Theme.font-body;
+                            placeholder: @tr("mail.google.com, hotmail.com, yahoo.com…");
+                            text <=> PresetsData.preset-suggest-domains;
+                        }
                     }
 
                     TourTarget {

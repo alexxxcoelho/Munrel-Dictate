@@ -182,6 +182,9 @@ component PickerLayer inherits Rectangle {
 export component PickerLayerHost inherits Rectangle {
     // EDGE: margin kept between the panel and the window edges.
     in property <length> edge: PickerLook.edge;
+    // Fixed-size windows fold the picker back on resize; floating windows that
+    // grow to fit the open picker set this to false.
+    in property <bool> dismiss-on-resize: true;
 
     init => { PickerLayerState.mounted = true; }
 
@@ -193,8 +196,8 @@ export component PickerLayerHost inherits Rectangle {
     }
 
     property <int> resize-serial;
-    changed width => { root.resize-serial += 1; }
-    changed height => { root.resize-serial += 1; }
+    changed width => { if (root.dismiss-on-resize) { root.resize-serial += 1; } }
+    changed height => { if (root.dismiss-on-resize) { root.resize-serial += 1; } }
 
     if PickerLayerState.phase != 0 : PickerLayer {
         x: 0px;

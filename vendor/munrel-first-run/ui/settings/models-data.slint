@@ -4,7 +4,7 @@
 // until the backend answered (failed start: the lists stay empty). Actions go through `action(id, arg)`, never SettingsStore.action:
 //   pause_download · resume_download · force_download · retry_download ·
 //   cancel_download · remove_download · reveal_download (arg = download id),
-//   clear_finished_downloads (""), install_model · remove_model (arg = model id).
+//   clear_finished_downloads (""), install_model · update_model · remove_model (arg = model id).
 
 // One line of Settings › Données › Téléchargements.
 import { PickerOption } from "../munrel/molecules/picker.slint";
@@ -30,7 +30,7 @@ export struct SpeechModelRow {
     // Leaderboard meters, 1–5 bars (0 = the catalogue does not rate it).
     speed: int,
     accuracy: int,
-    // installed | available | busy | failed
+    // installed | update_available | available | busy | failed
     state: string,
     percent: int,
     // Installed, not the active model, and not owned by another app.

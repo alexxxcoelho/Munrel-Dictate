@@ -743,6 +743,7 @@ impl InstallationManager {
             installed_at: Utc::now(),
             installation_id: installation_id.clone(),
             metadata: descriptor.metadata.clone(),
+            artifact_checksums: descriptor.declared_checksums(),
         };
         inner.record_installed(installed.clone());
         inner.persist().await;
@@ -758,6 +759,48 @@ impl InstallationManager {
             target: installed.target.path.clone(),
         });
         Ok(installed)
+    }
+
+    /// For a legacy single-file installed resource with no recorded checksums,
+    /// hash the file on disk and persist the digest under `artifact_id`.
+    /// Returns `Ok(true)` if a checksum was recorded, `Ok(false)` otherwise.
+    pub async fn backfill_installed_checksum(
+        &self,
+        resource_id: &str,
+        artifact_id: &str,
+    ) -> Result<bool, InstallError> {
+        let Some(installed) = self.installed(resource_id) else {
+            return Ok(false);
+        };
+        if !installed.artifact_checksums.is_empty()
+            || installed.target.kind != crate::InstallTargetKind::File
+        {
+            return Ok(false);
+        }
+        let digest = fsutil::sha256_file(&installed.target.path).await?;
+        let updated = {
+            let mut state = self.inner.state();
+            if let Some(entry) = state
+                .installed
+                .iter_mut()
+                .find(|r| r.resource_id == resource_id)
+            {
+                if entry.artifact_checksums.is_empty() {
+                    entry
+                        .artifact_checksums
+                        .insert(artifact_id.to_owned(), digest);
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        };
+        if updated {
+            self.inner.persist().await;
+        }
+        Ok(updated)
     }
 
     /// `Failed → Staged` when every required artifact is still present and
@@ -1230,4 +1273,124 @@ fn validate_step(
         executor::validate_path_ref(descriptor, reference)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod checksum_tests {
+    use super::*;
+    use crate::{ArtifactDescriptor, Checksum, InstallPlan, InstallTarget, PathRef};
+
+    #[tokio::test]
+    async fn adopt_persists_declared_checksums_across_reload() {
+        let tmp = tempfile::tempdir().unwrap();
+        let staging = tmp.path().join("staging");
+        let root = tmp.path().join("models");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("m.gguf");
+        let content = b"hello";
+        std::fs::write(&file, content).unwrap();
+        // sha256("hello")
+        let digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        let checksum = Checksum::sha256(&digest.to_uppercase()).unwrap();
+
+        let descriptor = ResourceDescriptor {
+            resource_id: "res-1".into(),
+            display_name: "Model 1".into(),
+            artifacts: vec![ArtifactDescriptor::new(
+                "model",
+                "https://example.com/m.gguf",
+                "m.gguf",
+            )
+            .with_checksum(checksum.clone())],
+            target: InstallTarget::file(&file),
+            strategy: InstallationStrategy::Plan {
+                plan: InstallPlan::new(vec![InstallStep::VerifyFile {
+                    path: PathRef::target_root(),
+                    min_size: Some(content.len() as u64),
+                    checksum: Some(checksum),
+                }]),
+            },
+            metadata: serde_json::Value::Null,
+        };
+
+        let mgr = InstallationManager::builder()
+            .staging_root(&staging)
+            .installation_root(&root)
+            .build()
+            .await
+            .unwrap();
+        let adopted = mgr.adopt(descriptor).await.unwrap();
+        assert_eq!(
+            adopted.artifact_checksums.get("model").map(String::as_str),
+            Some(digest)
+        );
+
+        let reloaded = InstallationManager::builder()
+            .staging_root(&staging)
+            .installation_root(&root)
+            .build()
+            .await
+            .unwrap();
+        let persisted = reloaded.installed("res-1").unwrap();
+        assert_eq!(
+            persisted
+                .artifact_checksums
+                .get("model")
+                .map(String::as_str),
+            Some(digest)
+        );
+    }
+
+    #[tokio::test]
+    async fn backfill_records_actual_digest_once_and_persists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let staging = tmp.path().join("staging");
+        let root = tmp.path().join("models");
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("legacy.gguf");
+        std::fs::write(&file, b"hello").unwrap();
+        let digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+
+        let mgr = InstallationManager::builder()
+            .staging_root(&staging)
+            .installation_root(&root)
+            .build()
+            .await
+            .unwrap();
+        mgr.inner.record_installed(InstalledResource {
+            resource_id: "legacy-1".into(),
+            display_name: "Legacy".into(),
+            target: InstallTarget::file(&file),
+            installed_at: Utc::now(),
+            installation_id: InstallationId::new(),
+            metadata: serde_json::Value::Null,
+            artifact_checksums: Default::default(),
+        });
+        mgr.inner.persist().await;
+
+        assert!(mgr
+            .backfill_installed_checksum("legacy-1", "model")
+            .await
+            .unwrap());
+        assert!(!mgr
+            .backfill_installed_checksum("legacy-1", "model")
+            .await
+            .unwrap());
+
+        let reloaded = InstallationManager::builder()
+            .staging_root(&staging)
+            .installation_root(&root)
+            .build()
+            .await
+            .unwrap();
+        assert_eq!(
+            reloaded
+                .installed("legacy-1")
+                .unwrap()
+                .artifact_checksums
+                .get("model")
+                .map(String::as_str),
+            Some(digest)
+        );
+    }
 }

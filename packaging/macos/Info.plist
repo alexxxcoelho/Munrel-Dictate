@@ -56,6 +56,8 @@
          macOS kills the process on first microphone access. -->
     <key>NSMicrophoneUsageDescription</key>
     <string>Munrel Dictate transcribes what you dictate. Audio is processed on this Mac and never uploaded.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Munrel Dictate captures system audio to transcribe meetings and media on this Mac. Audio is never uploaded.</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Munrel. Licensed under AGPL-3.0-only. Powered by Munrel.</string>
     <key>NSPrincipalClass</key>

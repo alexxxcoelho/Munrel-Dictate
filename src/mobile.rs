@@ -1174,7 +1174,12 @@ fn wire_models(window: &MobileWindow) {
         let weak_cb = w.as_weak();
         b.spawn(async move {
             if is_scribe {
-                let _ = scribe::install_language(&id_s).await;
+                let needs_update = models::service().is_some_and(|s| s.has_update(&id_s));
+                if needs_update {
+                    let _ = scribe::update_language(&id_s).await;
+                } else {
+                    let _ = scribe::install_language(&id_s).await;
+                }
                 backend::ui(move || {
                     if let Some(w) = weak_cb.upgrade() {
                         sync_models(&w);
@@ -1728,6 +1733,7 @@ fn sync_models(window: &MobileWindow) {
             meta: meta.into(),
             languages: langs.into(),
             installed: row.installed,
+            update_available: row.update_available,
             active: row.active,
             busy: row.busy,
             percent: row.percent,
@@ -1769,18 +1775,21 @@ fn sync_models(window: &MobileWindow) {
         } else {
             langs.clone()
         };
-        let (installed, busy, percent, status_text) = match &r.state {
-            RowState::Installed => (true, false, 100, "Installé".to_owned()),
-            RowState::Available => (false, false, 0, "Non installé".to_owned()),
+        let (installed, update_available, busy, percent, status_text) = match &r.state {
+            RowState::Installed => (true, false, false, 100, "Installé".to_owned()),
+            RowState::UpdateAvailable => {
+                (true, true, false, 100, "Mise à jour disponible".to_owned())
+            }
+            RowState::Available => (false, false, false, 0, "Non installé".to_owned()),
             RowState::Busy { percent, .. } => {
                 let pct = percent.unwrap_or(0.0).round() as i32;
-                (false, true, pct, format!("Téléchargement… {pct}%"))
+                (false, false, true, pct, format!("Téléchargement… {pct}%"))
             }
             RowState::Failed { error } => {
                 let msg = error.as_deref().unwrap_or("erreur inconnue");
-                (false, false, 0, format!("Échec : {msg}"))
+                (false, false, false, 0, format!("Échec : {msg}"))
             }
-            RowState::Unavailable => (false, false, 0, "Indisponible".to_owned()),
+            RowState::Unavailable => (false, false, false, 0, "Indisponible".to_owned()),
         };
         if installed {
             installed_scribe_langs.push(if !langs.is_empty() {
@@ -1806,6 +1815,7 @@ fn sync_models(window: &MobileWindow) {
             meta: meta.into(),
             languages: langs.into(),
             installed,
+            update_available,
             active: installed && scribe_enabled,
             busy,
             percent,

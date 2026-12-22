@@ -4999,7 +4999,7 @@ dependencies = [
 
 [[package]]
 name = "munrel-dictate-app"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -5149,6 +5149,9 @@ dependencies = [
  "munrel-stt-v2",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
  "objc2-foundation 0.3.2",
  "objc2-ui-kit 0.3.2",
  "regex",

@@ -2,7 +2,7 @@
 // ScribeData: Settings › Texte, the BudgieScribe cleanup (src/backend/scribe.rs).
 // Fed by Rust every second while the settings window is visible; `live` stays false
 // without the backend and the page then shows its empty table. Actions:
-//   install_language · remove_language (arg = model id), retry (""), refresh ("").
+//   install_language · update_language · remove_language (arg = model id), retry (""), refresh ("").
 import { SpeechModelRow } from "models-data.slint";
 
 export global ScribeData {

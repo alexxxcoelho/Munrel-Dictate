@@ -24,29 +24,12 @@ fn device_name(device: &cpal::Device) -> Option<String> {
     device.description().ok().map(|d| d.name().to_string())
 }
 
-/// On macOS, cpal only creates a genuine CoreAudio process tap for system
-/// audio loopback when the resolved output device has no input side of its
-/// own (see `cpal::host::coreaudio::macos::device::build_input_stream_raw`,
-/// which branches on `Device::supports_input()`). Combo devices — Bluetooth
-/// or USB headsets with a built-in mic — fall through to opening their own
-/// microphone instead, silently capturing the wrong audio with no error.
+/// Returns a device name when the platform's system-audio loopback cannot
+/// capture output cleanly for the current default output device.
 ///
-/// Returns the device name when this caveat applies, so callers can warn the
-/// user (e.g. "switch your output device") instead of recording nothing
-/// useful.
-#[cfg(target_os = "macos")]
-pub fn system_loopback_caveat_device_name() -> Option<String> {
-    let host = cpal::default_host();
-    let output = host.default_output_device()?;
-    let name = device_name(&output)?;
-    let has_input = host
-        .input_devices()
-        .ok()?
-        .any(|d| device_name(&d).as_deref() == Some(name.as_str()));
-    has_input.then_some(name)
-}
-
-#[cfg(not(target_os = "macos"))]
+/// On macOS, system audio is captured directly through a CoreAudio global
+/// process tap (`initStereoGlobalTapButExcludeProcesses`), so combo devices
+/// with both input and output endpoints are handled without caveat.
 pub fn system_loopback_caveat_device_name() -> Option<String> {
     None
 }
@@ -519,5 +502,11 @@ mod tests {
                 .any(|d| d.source_type == AudioSourceType::System);
             let _ = has_loopback;
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_macos_loopback_has_no_combo_device_caveat() {
+        assert_eq!(system_loopback_caveat_device_name(), None);
     }
 }

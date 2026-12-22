@@ -228,6 +228,15 @@ impl Variable {
     }
 }
 
+/// Splits a comma- or semicolon-separated list of app names or domains.
+fn parse_csv_list(raw: &str) -> Vec<String> {
+    raw.split([',', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// The form's content.
 #[derive(Debug, Clone, Default)]
 pub struct Form {
@@ -238,6 +247,8 @@ pub struct Form {
     pub icon: String,
     pub prompt: String,
     pub thinking: bool,
+    pub suggest_apps: String,
+    pub suggest_domains: String,
     pub variables: Vec<Variable>,
 }
 
@@ -267,6 +278,8 @@ impl Form {
                 .map(|v| (v.name.trim().to_string(), v.value.trim().to_string()))
                 .collect::<HashMap<_, _>>(),
             thinking: self.thinking,
+            suggest_apps: parse_csv_list(&self.suggest_apps),
+            suggest_domains: parse_csv_list(&self.suggest_domains),
         }
     }
 }
@@ -404,6 +417,8 @@ macro_rules! presets_glue {
                         prompt: p.prompt.as_str().into(),
                         deletable: p.deletable,
                         thinking: p.thinking,
+                        suggest_apps: p.suggest_apps.join(", ").into(),
+                        suggest_domains: p.suggest_domains.join(", ").into(),
                         variables: model(shared::Variable::rows(p).iter().map(var_row).collect()),
                     })
                     .collect(),
@@ -526,6 +541,8 @@ macro_rules! presets_glue {
                     icon: g.get_preset_icon().into(),
                     prompt: g.get_preset_prompt().into(),
                     thinking: g.get_preset_thinking(),
+                    suggest_apps: g.get_preset_suggest_apps().into(),
+                    suggest_domains: g.get_preset_suggest_domains().into(),
                     variables: g.get_preset_vars().iter().map(variable).collect(),
                 };
                 g.set_preset_error(::slint::SharedString::new());
@@ -603,5 +620,21 @@ mod tests {
         let draft = form.draft();
         assert_eq!(draft.id, None);
         assert!(draft.variable_values.is_empty());
+    }
+
+    #[test]
+    fn form_draft_parses_suggest_apps_and_domains() {
+        let form = Form {
+            id: "budgie-email".into(),
+            suggest_apps: "Mail, Outlook; Thunderbird, ".into(),
+            suggest_domains: "mail.google.com, hotmail.com, yahoo.com".into(),
+            ..Form::default()
+        };
+        let draft = form.draft();
+        assert_eq!(draft.suggest_apps, vec!["Mail", "Outlook", "Thunderbird"]);
+        assert_eq!(
+            draft.suggest_domains,
+            vec!["mail.google.com", "hotmail.com", "yahoo.com"]
+        );
     }
 }

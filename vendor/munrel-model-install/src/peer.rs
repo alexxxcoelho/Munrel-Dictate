@@ -68,7 +68,9 @@ pub async fn publish_stt_catalog(service: &ModelService, rows: &[CatalogRow]) ->
         ModelKind::Stt,
         from_catalog_rows(rows, &roots, Platform::current()),
     );
-    service.adopt_all_present().await
+    let adopted = service.adopt_all_present().await;
+    service.verify_installed_checksums().await;
+    adopted
 }
 
 /// Publishes the voice-engine rows (`TTS_FAMILIES`) into the service and
@@ -141,6 +143,8 @@ fn percent(got: u64, total: Option<u64>) -> Option<f32> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum RowState {
     Installed,
+    /// Installed on disk, but the catalog now announces a different SHA-256.
+    UpdateAvailable,
     Available,
     /// Installing; percent when known. `by_primary` is always false (kept for
     /// the callers' patterns).
@@ -179,7 +183,7 @@ pub struct ModelRow {
 
 impl ModelRow {
     pub fn is_installed(&self) -> bool {
-        self.state == RowState::Installed
+        matches!(self.state, RowState::Installed | RowState::UpdateAvailable)
     }
 }
 
@@ -188,6 +192,7 @@ fn row_of(service: Option<&ModelService>, row: &CatalogRow) -> ModelRow {
     let ours = service.map(|s| s.state_of(&row.id));
     let ours_installed = ours.as_ref().is_some_and(|s| s.is_installed());
     let present = descriptor.as_ref().is_some_and(legacy_presence);
+    let has_update = service.is_some_and(|s| s.has_update(&row.id));
 
     let state = match ours.as_ref() {
         Some(s) if s.installation.is_busy() => {
@@ -202,6 +207,7 @@ fn row_of(service: Option<&ModelService>, row: &CatalogRow) -> ModelRow {
                 by_primary: false,
             }
         }
+        _ if (ours_installed || present) && has_update => RowState::UpdateAvailable,
         _ if ours_installed || present => RowState::Installed,
         _ => match ours.as_ref().map(|s| &s.installation) {
             Some(ModelInstallState::Installation {
@@ -224,7 +230,8 @@ fn row_of(service: Option<&ModelService>, row: &CatalogRow) -> ModelRow {
         .collect();
     // Files found on disk but not yet in the registry are adopted by `remove`
     // first, so they are removable too.
-    let removable = state == RowState::Installed && descriptor.is_some();
+    let removable =
+        matches!(state, RowState::Installed | RowState::UpdateAvailable) && descriptor.is_some();
     ModelRow {
         id: row.id.clone(),
         name: row
@@ -446,17 +453,22 @@ impl From<munrel_download::DownloadError> for PeerError {
     }
 }
 
-/// Installs `model_id` (files already on disk are adopted instead).
+/// Installs `model_id` (files already on disk are adopted instead, unless the
+/// catalog now announces a different checksum).
 pub async fn install(service: &ModelService, model_id: &str) -> Result<InstallOutcome, PeerError> {
     let descriptor = service
         .descriptor(model_id)
         .ok_or_else(|| PeerError::UnknownModel(model_id.into()))?;
     let state = service.state_of(model_id);
-    if state.is_installed() {
-        return Ok(InstallOutcome::AlreadyInstalled);
-    }
     if state.installation.is_busy() {
         return Ok(InstallOutcome::AlreadyRunning);
+    }
+    if state.is_installed() {
+        if service.has_update(model_id) {
+            service.install_model_with(model_id, true).await?;
+            return Ok(InstallOutcome::Started);
+        }
+        return Ok(InstallOutcome::AlreadyInstalled);
     }
     if legacy_presence(&descriptor) {
         service.adopt_all_present().await;
@@ -465,6 +477,18 @@ pub async fn install(service: &ModelService, model_id: &str) -> Result<InstallOu
         }
     }
     service.install_model(model_id).await?;
+    Ok(InstallOutcome::Started)
+}
+
+/// Re-downloads and replaces `model_id` using the current catalog descriptor.
+pub async fn update(service: &ModelService, model_id: &str) -> Result<InstallOutcome, PeerError> {
+    service
+        .descriptor(model_id)
+        .ok_or_else(|| PeerError::UnknownModel(model_id.into()))?;
+    if service.state_of(model_id).installation.is_busy() {
+        return Ok(InstallOutcome::AlreadyRunning);
+    }
+    service.install_model_with(model_id, true).await?;
     Ok(InstallOutcome::Started)
 }
 
@@ -630,5 +654,127 @@ mod tests {
         assert_eq!(percent(5, Some(0)), Some(100.0));
         assert_eq!(percent(50, Some(100)), Some(50.0));
         assert_eq!(percent(500, Some(100)), Some(100.0));
+    }
+
+    #[test]
+    fn pending_updates_filters_deduplicates_and_totals() {
+        let row = |id: &str,
+                   name: &str,
+                   state: RowState,
+                   size_bytes: u64,
+                   size_formatted: Option<&str>| ModelRow {
+            id: id.into(),
+            name: name.into(),
+            family: None,
+            languages: Vec::new(),
+            size_bytes,
+            size_formatted: size_formatted.map(str::to_owned),
+            recommended: false,
+            state,
+            removable: false,
+            speed: None,
+            accuracy: None,
+        };
+        let scribe = vec![
+            row(
+                "s1",
+                "Scribe FR",
+                RowState::UpdateAvailable,
+                396_704_576,
+                Some("378.3 MB"),
+            ),
+            row("s2", "Scribe EN", RowState::Installed, 396_704_576, None),
+        ];
+        let stt = vec![
+            row("s1", "Duplicate", RowState::UpdateAvailable, 100, None),
+            row(
+                "m1",
+                "Speech Model",
+                RowState::UpdateAvailable,
+                396_704_576,
+                None,
+            ),
+            row("m2", "Available", RowState::Available, 1000, None),
+        ];
+        let updates = pending_updates(&scribe, &stt);
+        assert_eq!(updates.len(), 2);
+        assert_eq!(updates[0].id, "s1");
+        assert_eq!(updates[0].kind, "scribe");
+        assert_eq!(updates[0].size_label, "378.3 MB");
+        assert_eq!(updates[1].id, "m1");
+        assert_eq!(updates[1].kind, "stt");
+        assert_eq!(updates[1].size_label, "378.3 MB");
+        assert_eq!(format_total_size(&updates), "756.7 MB");
+        assert_eq!(format_total_size(&[]), "");
+    }
+}
+
+/// An installed model whose catalog SHA-256 changed, ready to be offered in
+/// the proactive update dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingUpdate {
+    pub id: String,
+    pub name: String,
+    /// `"scribe"` or `"stt"`.
+    pub kind: &'static str,
+    pub size_bytes: u64,
+    pub size_label: String,
+}
+
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{bytes} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
+/// Collects all rows with [`RowState::UpdateAvailable`] (Scribe first, then
+/// STT), deduplicated by id.
+pub fn pending_updates(scribe_rows: &[ModelRow], stt_rows: &[ModelRow]) -> Vec<PendingUpdate> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for (kind, rows) in [("scribe", scribe_rows), ("stt", stt_rows)] {
+        for row in rows {
+            if row.state != RowState::UpdateAvailable || !seen.insert(row.id.clone()) {
+                continue;
+            }
+            let size_label = row
+                .size_formatted
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| {
+                    if row.size_bytes > 0 {
+                        human_size(row.size_bytes)
+                    } else {
+                        String::new()
+                    }
+                });
+            out.push(PendingUpdate {
+                id: row.id.clone(),
+                name: row.name.clone(),
+                kind,
+                size_bytes: row.size_bytes,
+                size_label,
+            });
+        }
+    }
+    out
+}
+
+/// Formats the combined download size of `items` (empty when 0).
+pub fn format_total_size(items: &[PendingUpdate]) -> String {
+    let total: u64 = items.iter().map(|i| i.size_bytes).sum();
+    if total == 0 {
+        String::new()
+    } else {
+        human_size(total)
     }
 }

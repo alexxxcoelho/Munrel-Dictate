@@ -552,6 +552,10 @@ pub struct PresetDraft {
     pub variable_values: HashMap<String, String>,
     /// « Réflexion » toggle (see [`UserMode::thinking`]).
     pub thinking: bool,
+    /// Application names where automatic suggestion triggers this preset.
+    pub suggest_apps: Vec<String>,
+    /// Web domains / URL prefixes where automatic suggestion triggers this preset.
+    pub suggest_domains: Vec<String>,
 }
 
 /// Why a draft was not saved (the host words it for the user).
@@ -639,6 +643,24 @@ fn cleaned_values(
         .collect()
 }
 
+/// Trim, drop empty entries, and deduplicate case-insensitively while keeping order.
+fn normalized_list(items: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for raw in items {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !out
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(trimmed))
+        {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
 /// Creates or updates a preset in `path`; returns its id.
 ///
 /// A new preset is a custom LLM mode (the `modes.create` shape, with
@@ -655,6 +677,8 @@ pub fn save_preset(path: &Path, draft: &PresetDraft) -> Result<String, PresetSav
     }
     let variables = checked_variables(&draft.variables)?;
     let values = cleaned_values(&variables, &draft.variable_values);
+    let suggest_apps = normalized_list(&draft.suggest_apps);
+    let suggest_domains = normalized_list(&draft.suggest_domains);
     let description = draft.description.trim().to_string();
     let icon = match draft.icon.trim() {
         "" => DEFAULT_PRESET_ICON.to_string(),
@@ -677,7 +701,9 @@ pub fn save_preset(path: &Path, draft: &PresetDraft) -> Result<String, PresetSav
                     || mode.description != description
                     || mode.icon != icon
                     || old_prompt.trim_end() != prompt
-                    || mode.variables != variables;
+                    || mode.variables != variables
+                    || mode.suggest_apps != suggest_apps
+                    || mode.suggest_domains != suggest_domains;
                 if old_prompt.trim_end() != prompt {
                     mode.prompt_content = None;
                     mode.custom_prompt = Some(prompt.clone());
@@ -692,6 +718,8 @@ pub fn save_preset(path: &Path, draft: &PresetDraft) -> Result<String, PresetSav
                 mode.variables = variables.clone();
                 mode.variable_values = values.clone();
                 mode.thinking = draft.thinking;
+                mode.suggest_apps = suggest_apps.clone();
+                mode.suggest_domains = suggest_domains.clone();
                 if content_changed {
                     if let Some(origin) = mode.catalog.as_mut() {
                         origin.locally_modified = true;
@@ -713,6 +741,8 @@ pub fn save_preset(path: &Path, draft: &PresetDraft) -> Result<String, PresetSav
                     variables: variables.clone(),
                     variable_values: values.clone(),
                     thinking: draft.thinking,
+                    suggest_apps: suggest_apps.clone(),
+                    suggest_domains: suggest_domains.clone(),
                     position: modes.iter().map(|m| m.position).max().map_or(0, |p| p + 1),
                     ..UserMode::default()
                 };
@@ -973,5 +1003,35 @@ mod tests {
         assert!(mode.validate().is_err());
         mode.llm_mode_type = Some("custom".into());
         assert!(mode.validate().is_ok());
+    }
+
+    #[test]
+    fn suggest_apps_and_domains_round_trip_and_deduplicate() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("modes.json");
+        let mut d = draft("Email", "Format as email: {{text}}");
+        d.suggest_apps = vec![" Mail ".into(), "Outlook".into(), "mail".into(), " ".into()];
+        d.suggest_domains = vec![
+            "mail.google.com".into(),
+            " hotmail.com ".into(),
+            "HOTMAIL.COM".into(),
+        ];
+        let id = save_preset(&path, &d).unwrap();
+        let mode = load_modes(&path)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == id)
+            .unwrap();
+        assert_eq!(mode.suggest_apps, vec!["Mail", "Outlook"]);
+        assert_eq!(mode.suggest_domains, vec!["mail.google.com", "hotmail.com"]);
+        let listed = crate::list::list_presets(&path)
+            .into_iter()
+            .find(|p| p.id == id)
+            .unwrap();
+        assert_eq!(listed.suggest_apps, vec!["Mail", "Outlook"]);
+        assert_eq!(
+            listed.suggest_domains,
+            vec!["mail.google.com", "hotmail.com"]
+        );
     }
 }

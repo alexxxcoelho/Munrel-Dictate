@@ -141,6 +141,7 @@ pub async fn publish_catalog(
     let list = descriptors(rows, service.roots());
     service.replace_catalog(ModelKind::PostProcessing, list.clone());
     service.adopt_all_present().await;
+    service.verify_installed_checksums().await;
     list
 }
 
@@ -347,5 +348,74 @@ mod tests {
         let mut unhashed = row();
         unhashed.sha256 = None;
         assert!(from_catalog_row(&unhashed, &ModelRoots::new("/models")).is_none());
+    }
+
+    #[tokio::test]
+    async fn changed_catalog_checksum_flags_update_available_and_backfills_legacy() {
+        let temp = tempfile::tempdir().unwrap();
+        let roots = ModelRoots::new(temp.path().join("models"));
+        let downloads = munrel_download::DownloadManager::builder()
+            .work_dir(temp.path().join("downloads"))
+            .build()
+            .await
+            .unwrap();
+        let installs = munrel_install::InstallationManager::builder()
+            .staging_root(temp.path().join("staging"))
+            .installation_root(roots.root())
+            .downloads(downloads.clone())
+            .build()
+            .await
+            .unwrap();
+        let service = crate::ModelService::builder()
+            .downloads(downloads)
+            .installations(installs)
+            .roots(roots.clone())
+            .build()
+            .unwrap();
+
+        let bytes = b"hello";
+        // sha256("hello")
+        let actual_sha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        let mut r = row();
+        r.size_bytes = bytes.len() as u64;
+        r.languages = Some("fr".into());
+        r.sha256 = Some(actual_sha.into());
+        let d = from_catalog_row(&r, &roots).unwrap();
+        std::fs::create_dir_all(d.resource.target.path.parent().unwrap()).unwrap();
+        std::fs::write(&d.resource.target.path, bytes).unwrap();
+
+        // Publish with matching checksum -> adopted and up to date.
+        publish_catalog(&service, &[r.clone()]).await;
+        assert!(!service.has_update(&r.id));
+        let rows_ok = peer_rows(
+            Some(&service),
+            &crate::peer::PrimaryView::default(),
+            &[r.clone()],
+        );
+        assert_eq!(rows_ok[0].state, crate::peer::RowState::Installed);
+        assert!(rows_ok[0].is_installed());
+        assert!(rows_ok[0].removable);
+
+        // Publish with a new checksum -> update available.
+        let mut updated = r.clone();
+        updated.sha256 = Some("1".repeat(64));
+        publish_catalog(&service, &[updated.clone()]).await;
+        assert!(service.has_update(&updated.id));
+        let rows_upd = peer_rows(
+            Some(&service),
+            &crate::peer::PrimaryView::default(),
+            &[updated.clone()],
+        );
+        assert_eq!(rows_upd[0].state, crate::peer::RowState::UpdateAvailable);
+        assert!(rows_upd[0].is_installed());
+        assert!(rows_upd[0].removable);
+
+        // Calling peer::update triggers a reinstall attempt (fails here since URL is unreachable,
+        // or starts a download job). Verify it does not return AlreadyInstalled.
+        let outcome = crate::peer::update(&service, &updated.id).await;
+        assert!(!matches!(
+            outcome,
+            Ok(crate::peer::InstallOutcome::AlreadyInstalled)
+        ));
     }
 }

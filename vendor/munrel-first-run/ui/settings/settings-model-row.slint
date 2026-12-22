@@ -8,16 +8,17 @@ import { Icons } from "../munrel/tokens/icons.slint";
 import { RowLabel, Small, Caption } from "../munrel/atoms/text.slint";
 import { SpeechModelRow } from "models-data.slint";
 import { SettingsIconActionB } from "settings-kit-b.slint";
-import { SettingsTableRow } from "settings-kit.slint";
+import { SettingsStatus, SettingsButton, SettingsTableRow } from "settings-kit.slint";
 
-// Column shares of the inner width (sum = 0.937; the remaining 0.063 is the
+// Column shares of the inner width (sum = 0.78; the remaining 0.22 is the
 // action column). The model name takes the spare space left by the narrow
 // meter and size columns so full names stay readable.
 export global ModelTableColumns {
     // Model · Language · Speed · Accuracy · Size
-    out property <[float]> with-metrics: [0.342, 0.18, 0.145, 0.145, 0.125];
+    out property <[float]> with-metrics: [0.30, 0.15, 0.11, 0.11, 0.11];
     // Model · Language · Size
-    out property <[float]> compact: [0.467, 0.30, 0.17];
+    out property <[float]> compact: [0.39, 0.24, 0.15];
+    out property <float> action-share: 0.22;
 }
 
 // A leaderboard meter at the start of its cell (the picker's 5 bars, no
@@ -59,6 +60,7 @@ export component SettingsModelRow inherits SettingsTableRow {
     property <float> accuracy-share: ModelTableColumns.with-metrics[3];
     property <float> size-share: root.metrics ? ModelTableColumns.with-metrics[4] : ModelTableColumns.compact[2];
     callback download();
+    callback update();
     callback remove();
     // Same geometry as the SettingsTable header: cells meet without gaps.
     gap: 0px;
@@ -69,15 +71,25 @@ export component SettingsModelRow inherits SettingsTableRow {
         min-width: 0px;
         preferred-width: 0px;
         horizontal-stretch: root.name-share;
-        RowLabel {
-            x: 0px;
-            width: parent.width - Theme.space-s;
-            height: parent.height;
-            text: root.model-row.name;
-            color: Theme.text-primary;
-            overflow: elide;
-            horizontal-alignment: left;
-            vertical-alignment: center;
+        HorizontalLayout {
+            padding-right: Theme.space-s;
+            spacing: Theme.space-s;
+            RowLabel {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: root.model-row.name;
+                color: Theme.text-primary;
+                overflow: elide;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+            }
+            if root.model-row.state == "update_available" : VerticalLayout {
+                alignment: center;
+                SettingsStatus {
+                    tone: "warning";
+                    text: @tr("Mise à jour");
+                }
+            }
         }
     }
     Rectangle {
@@ -124,7 +136,7 @@ export component SettingsModelRow inherits SettingsTableRow {
     Rectangle {
         min-width: 0px;
         preferred-width: 0px;
-        horizontal-stretch: 0.063;
+        horizontal-stretch: ModelTableColumns.action-share;
         if root.model-row.state == "busy" : Caption {
             x: 0px;
             width: parent.width;
@@ -136,6 +148,7 @@ export component SettingsModelRow inherits SettingsTableRow {
         }
         if root.model-row.state != "busy" : HorizontalLayout {
             alignment: end;
+            spacing: Theme.space-xs;
             if root.model-row.state == "available" : VerticalLayout {
                 alignment: center;
                 SettingsIconActionB { icon: Icons.download; label: @tr("Télécharger"); clicked => { root.download(); } }
@@ -144,7 +157,14 @@ export component SettingsModelRow inherits SettingsTableRow {
                 alignment: center;
                 SettingsIconActionB { icon: Icons.refresh; label: @tr("Réessayer"); clicked => { root.download(); } }
             }
-            if root.model-row.state == "installed" && root.model-row.removable : VerticalLayout {
+            if root.model-row.state == "update_available" : VerticalLayout {
+                alignment: center;
+                SettingsButton {
+                    text: @tr("Mettre à jour");
+                    clicked => { root.update(); }
+                }
+            }
+            if (root.model-row.state == "installed" || root.model-row.state == "update_available") && root.model-row.removable : VerticalLayout {
                 alignment: center;
                 SettingsIconActionB { icon: Icons.trash; label: @tr("Supprimer {}", root.model-row.name); danger: true; clicked => { root.remove(); } }
             }

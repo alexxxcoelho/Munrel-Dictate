@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+// Proactive modal asking the user to update outdated local models (Scribe / STT).
+import { Theme } from "../munrel/tokens/theme.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { RowLabel, Small } from "../munrel/atoms/text.slint";
+import { ModalDialog, ModalContent, ModalFooter } from "../munrel/organisms/modal-overlay.slint";
+
+export struct ModelUpdateItem {
+    id: string,
+    name: string,
+    kind: string,
+    size: string,
+}
+
+export global ModelUpdates {
+    in-out property <bool> open: false;
+    in property <[ModelUpdateItem]> items;
+    in property <string> total-size;
+    callback update-all();
+    callback dismiss();
+}
+
+export component ModelUpdateDialog inherits Rectangle {
+    ModalDialog {
+        title: ModelUpdates.items.length > 1
+            ? @tr("Mises à jour de modèles disponibles")
+            : @tr("Mise à jour de modèle disponible");
+        description: @tr("De nouvelles versions de vos modèles locaux sont prêtes à être installées.");
+        panel-width: 440px;
+        closable: true;
+        close-on-scrim: false;
+        close => { ModelUpdates.dismiss(); }
+        submit => { ModelUpdates.update-all(); }
+
+        ModalContent {
+            Rectangle {
+                border-radius: Theme.radius-control;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                background: Theme.bg-control;
+                VerticalLayout {
+                    for item[idx] in ModelUpdates.items : Rectangle {
+                        min-height: 36px;
+                        if idx > 0 : Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: 1px;
+                            background: Theme.hairline;
+                        }
+                        HorizontalLayout {
+                            padding-left: Theme.space-m;
+                            padding-right: Theme.space-m;
+                            padding-top: Theme.space-xs;
+                            padding-bottom: Theme.space-xs;
+                            spacing: Theme.space-s;
+                            RowLabel {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                                text: item.name;
+                                color: Theme.text-primary;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            if item.size != "" : Small {
+                                text: item.size;
+                                color: Theme.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        ModalFooter {
+            SmallButton {
+                kind: "soft";
+                text: @tr("Plus tard");
+                clicked => { ModelUpdates.dismiss(); }
+            }
+            SmallButton {
+                kind: "primary";
+                text: ModelUpdates.total-size != ""
+                    ? @tr("Mettre à jour ({})", ModelUpdates.total-size)
+                    : @tr("Mettre à jour");
+                clicked => { ModelUpdates.update-all(); }
+            }
+        }
+    }
+}

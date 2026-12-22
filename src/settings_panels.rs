@@ -246,6 +246,15 @@ fn model_action(id: &str, arg: &str) {
                 refresh_models();
             });
         }),
+        "update_model" => backend.spawn(async move {
+            let result = models::update(&model).await;
+            backend::ui(move || {
+                if let Err(error) = result {
+                    set_status(error);
+                }
+                refresh_models();
+            });
+        }),
         "remove_model" => backend.spawn(async move {
             let result = models::remove(&model).await;
             backend::ui(move || {
@@ -320,6 +329,8 @@ pub fn refresh_models() {
                 "busy"
             } else if r.status.starts_with("Échec") {
                 "failed"
+            } else if r.installed && r.update_available {
+                "update_available"
             } else if r.installed {
                 "installed"
             } else {
@@ -436,6 +447,10 @@ fn scribe_action(id: &str, arg: &str) {
             let message = backend::scribe::install_language(&model).await;
             backend::ui(move || set_scribe_status(message));
         }),
+        "update_language" => backend.spawn(async move {
+            let message = backend::scribe::update_language(&model).await;
+            backend::ui(move || set_scribe_status(message));
+        }),
         "remove_language" => backend.spawn(async move {
             let message = backend::scribe::remove_language(&model).await;
             backend::ui(move || set_scribe_status(message));
@@ -546,6 +561,7 @@ fn scribe_row(r: &munrel_model_install::peer::ModelRow) -> SpeechModelRow {
         .unwrap_or_else(|| scribe_size(r.size_bytes));
     let (state, percent) = match &r.state {
         RowState::Installed => ("installed", 100),
+        RowState::UpdateAvailable => ("update_available", 100),
         RowState::Available => ("available", 0),
         RowState::Busy { percent, .. } => ("busy", percent.unwrap_or(0.0).round() as i32),
         RowState::Failed { .. } => ("failed", 0),

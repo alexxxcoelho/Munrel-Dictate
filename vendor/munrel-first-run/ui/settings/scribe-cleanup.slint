@@ -73,13 +73,15 @@ export component ScribeCleanupSections inherits VerticalLayout {
         title: @tr("Langues de nettoyage");
         columns: [@tr("Modèle"), @tr("Langue"), @tr("Taille")];
         fractions: ModelTableColumns.compact;
+        rest: ModelTableColumns.action-share;
         last-right: false;
         empty-text: ScribeData.rows.length > 0 ? ""
             : ScribeData.phase == "checking" ? @tr("Vérification…") : @tr("Aucune langue disponible pour le moment");
-        // Installed first (sorted by Rust): download with progress, retry or delete.
+        // Installed first (sorted by Rust): download with progress, update, retry or delete.
         for lang in ScribeData.rows : SettingsModelRow {
             model-row: lang;
             download => { ScribeData.action("install_language", lang.id); }
+            update => { ScribeData.action("update_language", lang.id); }
             remove => { ScribeData.action("remove_language", lang.id); }
         }
     }

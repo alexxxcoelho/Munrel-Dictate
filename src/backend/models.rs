@@ -333,6 +333,7 @@ async fn adopt_present() {
     if adopted > 0 {
         tracing::info!(adopted, "adopted models already in the shared tree");
     }
+    service.verify_installed_checksums().await;
 }
 
 // ---------------------------------------------------------------- cache
@@ -394,6 +395,7 @@ pub struct ModelRow {
     pub languages: String,
     pub description: String,
     pub installed: bool,
+    pub update_available: bool,
     pub active: bool,
     pub busy: bool,
     /// 0..100; 0 when unknown.
@@ -429,6 +431,7 @@ pub fn rows() -> Vec<ModelRow> {
                 imported.source
             ),
             installed: true,
+            update_available: false,
             active: true,
             busy: false,
             percent: 100,
@@ -502,6 +505,7 @@ fn live_state(id: &str) -> LiveState {
 fn catalogue_row(remote: &RemoteModel, retired: bool, chosen: Option<&str>) -> ModelRow {
     let scribe = is_scribe(remote);
     let state = live_state(&remote.id);
+    let update_available = state.installed && service().is_some_and(|s| s.has_update(&remote.id));
     let active = !scribe && state.installed && chosen == Some(remote.id.as_str());
     let (licence, licence_url) = effective_licence(remote);
     ModelRow {
@@ -519,6 +523,7 @@ fn catalogue_row(remote: &RemoteModel, retired: bool, chosen: Option<&str>) -> M
         languages: remote.language_list().join(", "),
         description: remote.description.clone().unwrap_or_default(),
         installed: state.installed,
+        update_available,
         active,
         busy: state.busy,
         percent: state.percent,
@@ -600,6 +605,21 @@ pub async fn install(id: &str) -> Result<(), String> {
         .ok_or("Ce modèle n'est pas proposé au catalogue.")?;
     service
         .install_model(id)
+        .await
+        .map_err(|e| model_error(&e.to_string()))?;
+    ensure_langid_companion();
+    Ok(())
+}
+
+/// Re-download and replace an installed catalogue model with the latest version.
+pub async fn update(id: &str) -> Result<(), String> {
+    let service = service().ok_or("Service des modèles indisponible.")?;
+    cached()
+        .into_iter()
+        .find(|row| row.id == id && offerable(row, service.roots(), Platform::current()))
+        .ok_or("Ce modèle n'est pas proposé au catalogue.")?;
+    service
+        .install_model_with(id, true)
         .await
         .map_err(|e| model_error(&e.to_string()))?;
     ensure_langid_companion();

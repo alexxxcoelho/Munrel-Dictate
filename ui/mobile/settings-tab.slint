@@ -268,8 +268,8 @@ export component MobileSettingsTab inherits Rectangle {
                                             if !item.busy : HorizontalLayout {
                                                 spacing: 8px;
                                                 alignment: start;
-                                                if !item.installed : SmallButton {
-                                                    text: @tr("Télécharger");
+                                                if !item.installed || item.update-available : SmallButton {
+                                                    text: item.update-available ? @tr("Mettre à jour") : @tr("Télécharger");
                                                     kind: "primary";
                                                     clicked => { root.install-model(item.id); }
                                                 }
@@ -506,7 +506,13 @@ export component MobileSettingsTab inherits Rectangle {
                                                     font-weight: 600;
                                                     color: Theme.text-primary;
                                                 }
-                                                if item.installed : Text {
+                                                if item.update-available : Text {
+                                                    text: @tr("Mise à jour");
+                                                    font-size: 12px;
+                                                    font-weight: 600;
+                                                    color: Theme.accent;
+                                                }
+                                                if item.installed && !item.update-available : Text {
                                                     text: @tr("Installé");
                                                     font-size: 12px;
                                                     font-weight: 600;
@@ -537,8 +543,8 @@ export component MobileSettingsTab inherits Rectangle {
                                             if !item.busy : HorizontalLayout {
                                                 spacing: 8px;
                                                 alignment: start;
-                                                if !item.installed : SmallButton {
-                                                    text: @tr("Télécharger");
+                                                if !item.installed || item.update-available : SmallButton {
+                                                    text: item.update-available ? @tr("Mettre à jour") : @tr("Télécharger");
                                                     kind: "primary";
                                                     clicked => { root.install-model(item.id); }
                                                 }

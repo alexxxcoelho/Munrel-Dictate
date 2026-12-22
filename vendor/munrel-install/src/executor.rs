@@ -429,6 +429,7 @@ async fn install(
         installed_at: Utc::now(),
         installation_id: id.clone(),
         metadata: descriptor.metadata.clone(),
+        artifact_checksums: descriptor.declared_checksums(),
     });
 
     if inner.policy.cleanup_on_success {

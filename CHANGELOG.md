@@ -2,6 +2,24 @@
 
 All notable changes to Munrel Dictate are documented in this file.
 
+## 0.4.2 — 2026-12-22
+
+### New
+
+- Munrel Dictate now tells you when a newer version of an installed model is available and lets you update it.
+- Presets linked to an app or website are now suggested whenever you dictate there, even with smart suggestions turned off.
+
+### Improved
+
+- System audio capture on macOS now uses the native system audio capture built into macOS. macOS may ask for your permission the first time you use it.
+- The app you are dictating into is now recognized more reliably, so app-specific presets are suggested even when the window's content can't be read.
+
+### Fixed
+
+- Fixed system audio recording on macOS picking up the microphone instead when using a headset or other output device with a built-in mic.
+- Recording system audio no longer mutes the sound you are trying to capture when "mute other apps" is enabled.
+- The dropdown in the quick preset prompt now stays open while you make your choice.
+
 ## 0.4.0 — 2026-12-22
 
 ### New
