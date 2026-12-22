@@ -4,8 +4,8 @@ Munrel Dictate is built from the shared Munrel engine. This repository is
 generated from the monorepo commit below; `vendor/` contains exactly the crates
 its manifests resolve to, at that commit.
 
-- monorepo commit: `c6ffe1fd5`
-- generated: 2026-12-22T04:53:15Z
+- monorepo commit: `6ff2d7df1`
+- generated: 2026-12-22T05:27:42Z
 - engine crates: 28
 - patched third-party crates: `rdev`, `transcribe-cpp-sys`, `i-slint-compiler`, `i-slint-core`, `i-slint-common`, `accesskit_macos`
   (their own licences apply; `vendor/patches/README.md` says why)
