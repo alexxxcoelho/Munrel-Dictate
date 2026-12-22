@@ -5001,7 +5001,7 @@ dependencies = [
 
 [[package]]
 name = "munrel-dictate-app"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "anyhow",
  "chrono",

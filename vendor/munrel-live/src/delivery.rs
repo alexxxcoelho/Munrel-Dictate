@@ -531,7 +531,7 @@ fn any_key_down(states: &[i16]) -> bool {
 #[cfg(target_os = "windows")]
 mod paste {
     //! user32 directly: four calls do not justify a binding crate.
-    use std::sync::atomic::{AtomicIsize, Ordering};
+    use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 
     /// `HWND` (pointer-sized handle).
     type Hwnd = isize;
