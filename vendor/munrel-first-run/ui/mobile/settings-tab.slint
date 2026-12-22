@@ -5,19 +5,20 @@
 // Munrel Keyboard guides), Compte & Application.
 
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
-import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
-import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
-import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
-import { Progress } from "@munrel-first-run/munrel/atoms/progress.slint";
-import { Switch } from "@munrel-first-run/munrel/atoms/switch.slint";
-import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
-import { VCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
-import { Caption, Small } from "@munrel-first-run/munrel/atoms/text.slint";
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { SmallButton } from "../munrel/atoms/small-button.slint";
+import { Progress } from "../munrel/atoms/progress.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { Divider } from "../munrel/atoms/divider.slint";
+import { VCenter } from "../munrel/atoms/layout.slint";
+import { Caption, Small } from "../munrel/atoms/text.slint";
 import {
     MobileDictionaryRow,
     MobileLanguageOption,
     MobileModelRow,
+    MobileProductTexts,
 } from "types.slint";
 import { RatingSquares, MobileInput, LanguageSwitch, MobileAltButton } from "components.slint";
 
@@ -99,6 +100,9 @@ component NavRow inherits Rectangle {
 }
 
 export component MobileSettingsTab inherits Rectangle {
+    // The texts naming the host app.
+    in property <MobileProductTexts> product;
+
     in property <bool> is-android: false;
     in property <[MobileModelRow]> speech-models;
     in property <[MobileModelRow]> scribe-models;
@@ -113,7 +117,9 @@ export component MobileSettingsTab inherits Rectangle {
     in-out property <bool> normalize-level: true;
     in property <[MobileDictionaryRow]> dictionary-rows;
     in property <string> dict-error: "";
+    in property <bool> signed-in;
     in property <string> account-email: "";
+    in-out property <bool> install-count: true;
     in-out property <bool> delete-account-confirm-open: false;
     in property <bool> delete-account-busy: false;
     in-out property <string> delete-account-error: "";
@@ -134,7 +140,9 @@ export component MobileSettingsTab inherits Rectangle {
     callback open-guide-step(int);
     callback set-ui-language(string);
     callback replay-onboarding();
+    callback sign-in();
     callback sign-out();
+    callback toggle-install-count(bool);
     callback delete-account();
 
     property <bool> models-expanded: false;
@@ -646,7 +654,7 @@ export component MobileSettingsTab inherits Rectangle {
                             Divider {}
                             NavRow {
                                 icon-d: Icons.keyboard;
-                                heading: @tr("Clavier Munrel");
+                                heading: root.product.keyboard-guide-title;
                                 trailing: @tr("Guide");
                                 clicked => { root.open-guide-step(7); }
                             }
@@ -663,7 +671,12 @@ export component MobileSettingsTab inherits Rectangle {
 
                     SettingsCard {
                         VerticalLayout {
-                            HorizontalLayout {
+                            if !root.signed-in : NavRow {
+                                icon-d: Icons.user;
+                                heading: @tr("Se connecter");
+                                clicked => { root.sign-in(); }
+                            }
+                            if root.signed-in : HorizontalLayout {
                                 padding-left: 16px;
                                 padding-right: 16px;
                                 padding-top: 12px;
@@ -714,16 +727,47 @@ export component MobileSettingsTab inherits Rectangle {
 
                             Divider {}
 
-                            NavRow {
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 12px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        text: @tr("Compter cette installation");
+                                        font-size: 15px;
+                                        color: Theme.text-primary;
+                                        wrap: word-wrap;
+                                    }
+                                    Caption {
+                                        text: @tr("Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité.");
+                                        color: Theme.text-hint;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                VCenter {
+                                    Switch {
+                                        checked <=> root.install-count;
+                                        toggled(v) => { root.toggle-install-count(v); }
+                                    }
+                                }
+                            }
+
+                            if root.signed-in : Divider {}
+
+                            if root.signed-in : NavRow {
                                 icon-d: Icons.close;
                                 heading: @tr("Se déconnecter");
                                 danger: true;
                                 clicked => { root.sign-out(); }
                             }
 
-                            Divider {}
+                            if root.signed-in : Divider {}
 
-                            NavRow {
+                            if root.signed-in : NavRow {
                                 icon-d: Icons.trash;
                                 heading: @tr("Supprimer le compte");
                                 danger: true;
@@ -737,7 +781,7 @@ export component MobileSettingsTab inherits Rectangle {
                 }
 
                 Text {
-                    text: "Munrel Dictate " + root.app-version;
+                    text: root.product.app-name + " " + root.app-version;
                     font-size: 12px;
                     color: Theme.text-disabled;
                     horizontal-alignment: center;

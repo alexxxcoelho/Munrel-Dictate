@@ -36,6 +36,7 @@
 //! * [`notch`] — what the dictation notch shows for a take (faces, clock, pasted card);
 //! * [`capture`] — a history record as the shared record page shows it;
 //! * [`dashboard`] — the texts of the weekly dashboard (figures, week);
+//! * [`mobile_text`] — the pure rules behind the phone screens (`ui/mobile/`);
 //! * [`model_plan`] — the models ticked in the onboarding, their download and
 //!   when the app is released;
 //! * [`tour`] — the feature tips: anchors, step on screen, window glue;
@@ -60,6 +61,7 @@ pub mod dashboard;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod hotkey;
+pub mod mobile_text;
 pub mod model_plan;
 pub mod notch;
 pub mod permissions;

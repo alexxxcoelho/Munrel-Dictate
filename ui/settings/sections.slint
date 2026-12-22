@@ -503,6 +503,12 @@ export component AccountSection inherits SettingsPage {
             checked <=> SettingsData.telemetry;
             toggled(on) => { SettingsData.set-flag("telemetry", on); }
         }
+        SettingsToggleRow {
+            label: @tr("Compter cette installation");
+            description: @tr("Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité.");
+            checked <=> SettingsData.install-count;
+            toggled(on) => { SettingsData.set-flag("install_count", on); }
+        }
         SettingsButtonRow {
             label: @tr("Politique de confidentialité");
             action: @tr("Ouvrir");
@@ -518,6 +524,13 @@ export component AccountSection inherits SettingsPage {
 export component AboutSection inherits SettingsPage {
     AboutVersionSection {
         action(id, arg) => { SettingsData.action(id, arg); }
+    }
+    if SettingsData.auto-update-available : SettingsSection {
+        SettingsToggleRow {
+            label: @tr("Télécharger automatiquement les mises à jour");
+            checked <=> SettingsData.auto-update-check;
+            toggled(on) => { SettingsData.set-flag("auto_update_check", on); }
+        }
     }
     SettingsSection {
         title: @tr("Licences");
@@ -558,7 +571,9 @@ export component DecisionSection inherits SettingsPage {
         title: @tr("Modèle de décision");
         SettingsToggleRow {
             label: @tr("Suggestions de preset automatiques");
-            description: @tr("Propose un preset pertinent après une dictée sans bloquer le collage.");
+            description: SettingsData.signed-in
+                ? @tr("Propose un preset pertinent après une dictée sans bloquer le collage.")
+                : @tr("Demande un compte Munrel.");
             checked <=> SettingsData.decision-enabled;
             toggled(on) => { SettingsData.set-flag("decision_enabled", on); }
         }
@@ -572,7 +587,7 @@ export component DecisionSection inherits SettingsPage {
             label: @tr("Modèle de décision");
             description: SettingsData.decision-managed-models.length > 0
                 ? @tr("Utilisé pour proposer un preset pertinent après une dictée.")
-                : (SettingsData.signed-in ? @tr("Aucun modèle chargé pour le moment.") : @tr("Connectez-vous à votre compte Munrel pour choisir un modèle géré."));
+                : @tr("Aucun modèle chargé pour le moment.");
             if SettingsData.decision-managed-models.length > 0 : VerticalLayout {
                 alignment: center;
                 SmallButton {
@@ -597,7 +612,7 @@ export component DecisionSection inherits SettingsPage {
                 alignment: center;
                 SettingsButton {
                     text: SettingsData.decision-testing ? @tr("Chargement…") : @tr("Actualiser");
-                    enabled: SettingsData.signed-in && !SettingsData.decision-testing;
+                    enabled: !SettingsData.decision-testing;
                     clicked => { SettingsData.action("decision_refresh_models", ""); }
                 }
             }

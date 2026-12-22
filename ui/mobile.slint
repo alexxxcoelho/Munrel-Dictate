@@ -2,24 +2,26 @@
 //
 // Mobile window (iOS): one native scene with iOS safe-area insets,
 // M1–M8 mobile onboarding, M9/M10 Dictate + full-screen Recording,
-// M12/M13 History + Detail, M14 Settings, and the #202020 MobTabBar.
+// M12/M13 History + Detail, M14 Settings, and the tab bar. The screens are the
+// shared ones of munrel-first-run (ui/mobile).
 
 import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
 import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
-import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
-import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
 import {
     MobileDictationItem,
     MobileDictionaryRow,
     MobileLanguageOption,
     MobileModelRow,
+    MobileProductTexts,
     MobileVersion,
     MobileWeekFigure,
-} from "mobile/types.slint";
-import { MobileOnboarding } from "mobile/onboarding.slint";
-import { MobileDictateTab } from "mobile/dictate-tab.slint";
-import { MobileHistoryTab } from "mobile/history-tab.slint";
-import { MobileSettingsTab } from "mobile/settings-tab.slint";
+} from "@munrel-first-run/mobile/types.slint";
+import { MobileOnboarding } from "@munrel-first-run/mobile/onboarding.slint";
+import { MobileDictateTab } from "@munrel-first-run/mobile/dictate-tab.slint";
+import { MobileHistoryTab } from "@munrel-first-run/mobile/history-tab.slint";
+import { MobileSettingsTab } from "@munrel-first-run/mobile/settings-tab.slint";
+import { MobileTabBar } from "@munrel-first-run/mobile/tab-bar.slint";
+import { MobileTokens } from "@munrel-first-run/mobile/tokens.slint";
 
 export {
     MobileDictationItem,
@@ -28,41 +30,6 @@ export {
     MobileModelRow,
     MobileVersion,
     MobileWeekFigure,
-}
-
-component TabButton inherits Rectangle {
-    in property <string> label;
-    in property <string> icon;
-    in property <bool> active;
-    callback clicked();
-
-    height: 54px;
-    horizontal-stretch: 1;
-    background: transparent;
-
-    TouchArea {
-        clicked => { root.clicked(); }
-    }
-
-    VerticalLayout {
-        alignment: center;
-        spacing: 4px;
-        HorizontalLayout {
-            alignment: center;
-            Icon {
-                d: root.icon;
-                size: 20px;
-                color: root.active ? Theme.accent : #B0B0B0;
-            }
-        }
-        Text {
-            text: root.label;
-            font-size: 11px;
-            font-weight: root.active ? 600 : 500;
-            color: root.active ? Theme.accent : #B0B0B0;
-            horizontal-alignment: center;
-        }
-    }
 }
 
 export component MobileWindow inherits Window {
@@ -161,6 +128,9 @@ export component MobileWindow inherits Window {
     in-out property <bool> scribe-enabled: true;
     in property <bool> scribe-available: true;
     in-out property <bool> auto-copy: true;
+    in-out property <bool> install-count: true;
+    // The onboarding shows its account step alone (sign-in from Settings).
+    in-out property <bool> onboarding-account-only;
     in-out property <bool> normalize-level: true;
     in property <[MobileDictionaryRow]> dictionary-rows;
     in property <string> dict-error: "";
@@ -213,16 +183,40 @@ export component MobileWindow inherits Window {
 
     callback toggle-scribe(bool);
     callback toggle-auto-copy(bool);
+    callback toggle-install-count(bool);
     callback toggle-normalize-level(bool);
     callback add-dictionary(string, string);
     callback remove-dictionary(string);
     callback set-ui-language(string);
 
-    property <bool> in-onboarding: root.onboarding-active || !root.signed-in;
+    property <bool> in-onboarding: root.onboarding-active;
     property <bool> is-recording-view: !root.in-onboarding
         && root.active-tab == "dictate"
         && (root.phase == "listening" || root.phase == "paused" || root.phase == "starting" || root.phase == "transcribing");
     property <bool> show-tab-bar: !root.in-onboarding && !root.is-recording-view;
+
+    // What the shared screens say about this app.
+    property <MobileProductTexts> product: {
+        app-name: "Munrel Dictate",
+        dictate-anywhere-detail: root.is-android
+            ? @tr("Via la tuile rapide ou le clavier Munrel dans n'importe quel champ.")
+            : @tr("Via le bouton Action ou le clavier Munrel dans n'importe quel champ."),
+        shortcut-search-detail: @tr("Recherchez « Munrel Dictate »."),
+        shortcut-action-heading: root.is-android
+            ? @tr("Ajoutez « Dicter avec Munrel »")
+            : @tr("Sélectionnez « Dicter avec Munrel »"),
+        keyboard-install-title: @tr("Installer le clavier Munrel"),
+        keyboard-settings-path: @tr("Réglages › Munrel › Claviers"),
+        keyboard-settings-detail: @tr("Ouvrez les réglages de l'application Munrel."),
+        keyboard-enable-heading: root.is-android
+            ? @tr("Activez « Munrel Dictate »")
+            : @tr("Activez Munrel et l'accès complet"),
+        keyboard-enable-detail: root.is-android
+            ? @tr("Cochez Munrel Dictate dans la liste des claviers disponibles.")
+            : @tr("L'accès complet sert uniquement au partage local avec l'app Munrel."),
+        keyboard-switch-detail: @tr("Basculez sur Munrel pour dicter ou insérer vos dernières phrases."),
+        keyboard-guide-title: @tr("Clavier Munrel"),
+    };
 
     VerticalLayout {
         // Top safe area spacer
@@ -234,7 +228,16 @@ export component MobileWindow inherits Window {
         // ONBOARDING FLOW (M1–M8)
         if root.in-onboarding : MobileOnboarding {
             vertical-stretch: 1;
+            wordmark: @image-url("../assets/munrel-wordmark.png");
+            product: root.product;
             step <=> root.onboarding-step;
+            account-only: root.onboarding-account-only;
+            install-count <=> root.install-count;
+            toggle-install-count(v) => { root.toggle-install-count(v); }
+            close-account => {
+                root.onboarding-account-only = false;
+                root.onboarding-active = false;
+            }
             ui-language: root.ui-language;
             is-android: root.is-android;
             signed-in: root.signed-in;
@@ -371,6 +374,7 @@ export component MobileWindow inherits Window {
 
             if root.active-tab == "settings" : MobileSettingsTab {
                 vertical-stretch: 1;
+                product: root.product;
                 is-android: root.is-android;
                 speech-models: root.speech-models;
                 scribe-models: root.scribe-models;
@@ -385,6 +389,14 @@ export component MobileWindow inherits Window {
                 normalize-level <=> root.normalize-level;
                 dictionary-rows: root.dictionary-rows;
                 dict-error: root.dict-error;
+                signed-in: root.signed-in;
+                install-count <=> root.install-count;
+                toggle-install-count(v) => { root.toggle-install-count(v); }
+                sign-in => {
+                    root.onboarding-account-only = true;
+                    root.onboarding-step = 1;
+                    root.onboarding-active = true;
+                }
                 account-email: root.account-email;
                 delete-account-confirm-open <=> root.delete-account-confirm-open;
                 delete-account-busy: root.delete-account-busy;
@@ -413,38 +425,22 @@ export component MobileWindow inherits Window {
                 delete-account => { root.delete-account(); }
             }
 
-            // MobTabBar (#202020, hidden during M10 full-screen recording)
-            if root.show-tab-bar : Divider {}
-            if root.show-tab-bar : Rectangle {
-                height: 56px;
-                background: #202020;
-                HorizontalLayout {
-                    TabButton {
-                        label: @tr("Dicter");
-                        icon: Icons.mic;
-                        active: root.active-tab == "dictate";
-                        clicked => { root.active-tab = "dictate"; }
-                    }
-                    TabButton {
-                        label: @tr("Historique");
-                        icon: Icons.list;
-                        active: root.active-tab == "history";
-                        clicked => { root.active-tab = "history"; }
-                    }
-                    TabButton {
-                        label: @tr("Réglages");
-                        icon: Icons.settings;
-                        active: root.active-tab == "settings";
-                        clicked => { root.active-tab = "settings"; }
-                    }
-                }
+            // Tab bar (hidden during M10 full-screen recording)
+            if root.show-tab-bar : MobileTabBar {
+                tabs: [
+                    { id: "dictate", label: @tr("Dicter"), icon: Icons.mic, badge: "" },
+                    { id: "history", label: @tr("Historique"), icon: Icons.list, badge: "" },
+                    { id: "settings", label: @tr("Réglages"), icon: Icons.settings, badge: "" },
+                ];
+                active-id: root.active-tab;
+                picked(id) => { root.active-tab = id; }
             }
         }
 
         // Bottom safe area spacer (iOS Home Indicator)
         Rectangle {
             height: root.safe-bottom;
-            background: root.show-tab-bar ? #202020
+            background: root.show-tab-bar ? MobileTokens.bar-surface
                 : root.is-recording-view ? #141414
                 : Theme.bg-base;
         }

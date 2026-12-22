@@ -104,6 +104,7 @@ pub fn open() {
                 refresh_all();
                 // Surface any updates already detected during startup before the window existed.
                 notify_model_catalog_refreshed();
+                crate::app::show_update_banner();
             }
             Err(error) => {
                 tracing::warn!(%error, "main window not created");
@@ -170,6 +171,16 @@ pub fn set_notice(text: &str) {
     });
 }
 
+/// A message with a button, for whenever the window is looked at: it is not
+/// opened.
+pub fn set_quiet_notice(text: &str, label: &str, action: fn()) {
+    NOTICE_ACTION.with(|a| *a.borrow_mut() = Some(action));
+    with_window(|w| {
+        w.set_notice(text.into());
+        w.set_notice_action(label.into());
+    });
+}
+
 /// A message with a button (« Ouvrir le réglage »), the window opened.
 pub fn set_notice_with_action(text: &str, label: &str, action: fn()) {
     open();
@@ -211,25 +222,30 @@ fn excerpt(text: &str, max: usize) -> String {
     }
 }
 
+fn signed_in() -> bool {
+    backend::get().is_some_and(|b| b.signed_in())
+}
+
 fn build_apply_options(
     _settings: &crate::core::settings::Settings,
     store_presets: &[munrel_first_run::presets::PresetEntry],
 ) -> Vec<PresetOption> {
     let presets_group = crate::tr!("Presets");
-    let mut out = vec![
-        PresetOption {
-            id: SCRIBE_CANDIDATE.to_owned(),
-            label: crate::tr!("Nettoyer avec Scribe"),
-            description: crate::tr!("Nettoyage Scribe, sur cet ordinateur"),
-            group: crate::tr!("Scribe"),
-        },
-        PresetOption {
+    let mut out = vec![PresetOption {
+        id: SCRIBE_CANDIDATE.to_owned(),
+        label: crate::tr!("Nettoyer avec Scribe"),
+        description: crate::tr!("Nettoyage Scribe, sur cet ordinateur"),
+        group: crate::tr!("Scribe"),
+    }];
+    // The decision model needs an account.
+    if signed_in() {
+        out.push(PresetOption {
             id: SUGGEST_CANDIDATE.to_owned(),
             label: crate::tr!("Suggérer…"),
             description: crate::tr!("Demande au modèle de décision quel preset appliquer"),
             group: crate::tr!("Décision"),
-        },
-    ];
+        });
+    }
 
     for p in store_presets {
         let description = if p.description.trim().is_empty() {
@@ -478,8 +494,16 @@ fn render_status(w: &MainWindow, bar: &StatusBar) {
     let ai_snap = munrel_providers::snapshot(backend::providers::host()).ok();
     let mut ai_menu: Vec<crate::MenuAction> = Vec::new();
     let mut ai_label = crate::tr!("Modèle IA");
+    let signed_in = signed_in();
+    // Without an account, only the user's own AI is shown.
+    let mut own_ai = false;
     if let Some(snap) = &ai_snap {
-        for c in &snap.choices {
+        for c in snap
+            .choices
+            .iter()
+            .filter(|c| signed_in || c.provider != munrel_providers::MANAGED)
+        {
+            own_ai |= c.value == snap.value;
             ai_menu.push(menu_action(&c.value, &c.label, c.value == snap.value, ""));
             if c.value == snap.value && !c.label.is_empty() {
                 let short: String = c.label.chars().take(18).collect();
@@ -497,7 +521,7 @@ fn render_status(w: &MainWindow, bar: &StatusBar) {
         false,
         &crate::tr!("Modèle IA"),
     ));
-    let decision_route = munrel_providers::load_decision_route(backend::providers::host());
+    let decision_route = backend::providers::decision_route();
     let managed_decision_models = backend::providers::cached_decision_models();
     let managed_decision_details = backend::providers::cached_decision_details();
     let free_word = crate::tr!("Gratuit");
@@ -550,24 +574,27 @@ fn render_status(w: &MainWindow, bar: &StatusBar) {
             format!("Déc. : {short}")
         }
     };
-    let items = vec![
-        menu_action("lang", &lang::language_label(&bar.language), false, ""),
-        menu_action("model", &model_label, false, ""),
-        menu_action("clean", &clean_label, false, ""),
-        menu_action("preset", &preset_label, false, ""),
-        menu_action("ai-model", &ai_label, false, ""),
-        menu_action("decision", &decision_label, false, ""),
-        record,
+    // Each item with its menu: the window matches them by position.
+    let mut entries = vec![
+        (
+            menu_action("lang", &lang::language_label(&bar.language), false, ""),
+            language,
+        ),
+        (menu_action("model", &model_label, false, ""), model),
+        (menu_action("clean", &clean_label, false, ""), clean),
+        (menu_action("preset", &preset_label, false, ""), preset_menu),
     ];
-    let menus = vec![
-        language,
-        model,
-        clean,
-        preset_menu,
-        ai_menu,
-        decision_menu,
-        Vec::new(),
-    ];
+    if signed_in || own_ai {
+        entries.push((menu_action("ai-model", &ai_label, false, ""), ai_menu));
+    }
+    if signed_in {
+        entries.push((
+            menu_action("decision", &decision_label, false, ""),
+            decision_menu,
+        ));
+    }
+    entries.push((record, Vec::new()));
+    let (items, menus): (Vec<_>, Vec<_>) = entries.into_iter().unzip();
     let heights: Vec<f32> = menus.iter().map(|m| menu_height(m)).collect();
     w.set_status_items(ModelRc::new(VecModel::from(items)));
     w.set_status_menus(ModelRc::new(VecModel::from(
@@ -660,6 +687,7 @@ fn status_chosen(item: &str, choice: &str) {
             with_window(|w| {
                 let _ = crate::preset_ask::ask(w.global::<crate::PresetAsk>(), &chosen);
             });
+            crate::app::offer_ai();
         }
         _ => return,
     }
@@ -961,6 +989,7 @@ fn install_presets(w: &MainWindow) {
                 &crate::app::settings().ai_transform,
             );
         });
+        crate::app::offer_ai();
         refresh_status();
     });
     g.on_notify(|_, _, change| {

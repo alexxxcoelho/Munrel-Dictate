@@ -165,10 +165,11 @@ export component ProvidersPageB inherits SettingsPage {
         title: @tr("Cloud");
         SettingsRow {
             label: @tr("IA managée Munrel");
-            ProviderGearB { key: "managed"; name: @tr("IA managée Munrel"); }
+            description: AiModelsData.signed-out ? @tr("Demande un compte Munrel.") : "";
+            if !AiModelsData.signed-out : ProviderGearB { key: "managed"; name: @tr("IA managée Munrel"); }
             ProviderSwitchB {
                 label: @tr("IA managée Munrel");
-                on: AiModelsData.managed-enabled;
+                on: AiModelsData.managed-enabled && !AiModelsData.signed-out;
                 toggled(value) => { AiModelsData.action("toggle_provider", "managed:" + (value ? "true" : "false")); }
             }
         }
@@ -429,7 +430,7 @@ export component AddEndpointModal inherits ModalDialog {
         }
         if root.custom : VerticalLayout {
             spacing: Theme.space-s;
-            Select {
+            if !AiModelsData.signed-out : Select {
                 label: @tr("Utilisation");
                 options: [@tr("Chat"), @tr("Modèle de décision")];
                 current-index <=> root.usage;

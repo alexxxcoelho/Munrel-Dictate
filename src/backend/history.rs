@@ -2,52 +2,140 @@
 
 //! Where dictations are kept, and the list the window shows.
 //!
-//! The history is the signed-in account's Munrel history
-//! (`munrel_paths::data_path("echo")`: `history.db` and `recordings/`), the
-//! same one the other Munrel apps of that account read, so a dictation made
-//! here also appears in their history. The same goes for the dictionary of
-//! word replacements. An account is required from the first launch: without
-//! one (never in normal use) a take is delivered and not kept.
+//! Without an account, dictations, the dictionary and the presets live in a
+//! profile of this computer ([`LOCAL_PROFILE`]). Signed in, they are the
+//! account's (`munrel_paths::data_path("echo")`: `history.db` and
+//! `recordings/`), the same ones the other Munrel apps of that account read,
+//! so a dictation made here also appears in their history.
+//!
+//! The folders are chosen once per run ([`start`]). Signing in changes them at
+//! the next launch, where what was kept locally joins the account; after a
+//! sign-out ([`leave_account`]) nothing more is written to the account's.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use munrel_history::{Delivery, HistoryDb};
 use munrel_live::HistoryTarget;
+use munrel_paths::profile::{self, Layout};
 
 use crate::core::history::{self as rows, imported_path, legacy_record, read_legacy};
 use crate::core::paths;
 
-/// The account's folders are in use (a session was found or just opened).
-fn on_account() -> bool {
-    munrel_paths::profile::profile_is_initialized() && munrel_paths::active_user_id().is_some()
+/// The profile of someone without an account.
+const LOCAL_PROFILE: &str = "local";
+
+/// The account was left during this run: its folders are no longer used.
+static LEFT_ACCOUNT: AtomicBool = AtomicBool::new(false);
+
+/// The folders are chosen (always, once [`start`] ran).
+fn ready() -> bool {
+    profile::profile_is_initialized() && munrel_paths::active_user_id().is_some()
 }
 
-/// The folder holding `history.db` and `recordings/`, once signed in.
+fn local_layout() -> Option<Layout> {
+    Layout::new(munrel_paths::base_dir()?, Some(LOCAL_PROFILE)).ok()
+}
+
+/// The folder holding `history.db` and `recordings/`.
 pub fn dir() -> Option<PathBuf> {
-    on_account().then(|| HistoryTarget::default_location().echo_dir)
+    if LEFT_ACCOUNT.load(Ordering::SeqCst) {
+        return Some(local_layout()?.path("echo"));
+    }
+    ready().then(|| HistoryTarget::default_location().echo_dir)
 }
 
-/// Where the engine writes a finished take (`None`: not signed in).
+/// Where the engine writes a finished take.
 pub fn target() -> Option<HistoryTarget> {
-    on_account().then(HistoryTarget::default_location)
+    Some(HistoryTarget {
+        echo_dir: dir()?,
+        ..HistoryTarget::default_location()
+    })
 }
 
-/// The account's word replacements, applied to every take (`None`: not
-/// signed in, or no dictionary yet).
+/// The word replacements applied to every take (`None`: no dictionary yet).
 pub fn dictionary() -> Option<munrel_live::TextFilter> {
-    on_account()
-        .then(munrel_live::dictionary::user_filter)
-        .flatten()
+    if LEFT_ACCOUNT.load(Ordering::SeqCst) {
+        return None;
+    }
+    ready().then(munrel_live::dictionary::user_filter).flatten()
 }
 
-/// Use the signed-in account's folders from now on. Once per process: a
-/// different account needs a restart (the engine never moves open files).
-pub fn use_account(user_id: &str) {
-    if munrel_paths::profile::profile_is_initialized() || user_id.trim().is_empty() {
+/// Choose this run's folders, before anything is opened: the account's, or
+/// the local ones when nobody is signed in. What was kept locally joins the
+/// account here, while no file is open; a failure is retried next launch.
+pub fn start(user_id: Option<&str>) {
+    if profile::profile_is_initialized() {
         return;
     }
-    if let Err(error) = munrel_paths::profile::pin_existing_profile(Some(user_id.trim())) {
-        tracing::warn!(%error, "account folders not used; the history stays local");
+    let account = user_id.map(str::trim).filter(|id| !id.is_empty());
+    if let Some(id) = account {
+        match profile::pin_existing_profile(Some(id)) {
+            Ok(()) => return join_account(),
+            Err(error) => {
+                tracing::warn!(%error, "account folders not used; the history stays local")
+            }
+        }
+    }
+    if let Err(error) = profile::pin_existing_profile(Some(LOCAL_PROFILE)) {
+        tracing::warn!(%error, "no folder for the history");
+    }
+}
+
+fn join_account() {
+    let Some(local) = local_layout() else { return };
+    let source = local.path("echo");
+    if munrel_history::merge::pending(&source) {
+        match munrel_history::merge::move_into(&source, &munrel_paths::data_path("echo")) {
+            Ok(count) => tracing::info!(count, "local history joined the account"),
+            Err(error) => {
+                tracing::warn!(%error, "local history not joined; next launch tries again")
+            }
+        }
+    }
+    let presets = local.path("echo/modes.json");
+    if presets.is_file()
+        && let Err(error) = join_presets(&presets, &munrel_presets::default_modes_path())
+    {
+        tracing::warn!(%error, "local presets not joined; next launch tries again");
+    }
+}
+
+/// Adds the presets of `source` that `target` does not have, then removes
+/// `source`.
+fn join_presets(source: &std::path::Path, target: &std::path::Path) -> Result<(), String> {
+    let local = munrel_presets::load_modes_readonly(source).map_err(|e| e.to_string())?;
+    munrel_presets::modify_modes(target, |modes| {
+        let before = modes.len();
+        for mut preset in local {
+            if modes.iter().all(|m| m.id != preset.id) {
+                preset.position = modes.len() as i32;
+                modes.push(preset);
+            }
+        }
+        Ok(((), modes.len() != before))
+    })
+    .map_err(|e| e.to_string())?;
+    std::fs::remove_file(source).map_err(|e| e.to_string())
+}
+
+/// Whether this run writes to the folders of `user_id` (false after signing
+/// in during a run, until the next launch).
+pub fn uses_account(user_id: &str) -> bool {
+    !LEFT_ACCOUNT.load(Ordering::SeqCst) && munrel_paths::active_user_id() == Some(user_id.trim())
+}
+
+/// The account was left during this run: what the shared stores still read
+/// from its folders must not be shown.
+pub fn left_account() -> bool {
+    LEFT_ACCOUNT.load(Ordering::SeqCst)
+}
+
+/// The user signed out or deleted the account: from now on takes go to the
+/// local folders and the account's history is no longer shown.
+pub fn leave_account() {
+    if munrel_paths::active_user_id() != Some(LOCAL_PROFILE) {
+        LEFT_ACCOUNT.store(true, Ordering::SeqCst);
     }
 }
 
@@ -61,13 +149,12 @@ pub fn open() -> Option<HistoryDb> {
     .ok()
 }
 
-/// Bring the history file of earlier versions into the account's history,
-/// once. Waits for a signed-in account (that history is where it belongs);
-/// the file is renamed afterwards (kept, never imported twice). Returns how
-/// many dictations were imported.
+/// Bring the history file of earlier versions into the history, once; the
+/// file is renamed afterwards (kept, never imported twice). Returns how many
+/// dictations were imported.
 pub fn import_legacy() -> Result<usize, String> {
     let legacy = paths::history_path();
-    if !legacy.is_file() || !on_account() {
+    if !legacy.is_file() {
         return Ok(0);
     }
     let Some(target) = target() else { return Ok(0) };
@@ -159,4 +246,38 @@ pub fn note_delivery(id: &str, delivery: &Delivery) -> Result<(), String> {
         .ok_or_else(|| "Historique introuvable.".to_owned())?
         .note_delivery(id, delivery)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_presets_join_without_replacing_the_accounts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (source, target) = (
+            tmp.path().join("local.json"),
+            tmp.path().join("account.json"),
+        );
+        let preset = |id: &str, name: &str| munrel_presets::UserMode {
+            id: id.into(),
+            name: name.into(),
+            ..munrel_presets::UserMode::voice_only()
+        };
+        let mut local = munrel_presets::builtin_modes();
+        local.extend([preset("mine", "Local"), preset("both", "Local")]);
+        munrel_presets::save_modes(&source, &local).unwrap();
+        let mut account = munrel_presets::builtin_modes();
+        account.push(preset("both", "Account"));
+        munrel_presets::save_modes(&target, &account).unwrap();
+
+        join_presets(&source, &target).unwrap();
+
+        let joined = munrel_presets::load_modes_readonly(&target).unwrap();
+        let name = |id: &str| joined.iter().find(|m| m.id == id).map(|m| m.name.clone());
+        assert_eq!(name("mine").as_deref(), Some("Local"));
+        assert_eq!(name("both").as_deref(), Some("Account"));
+        assert_eq!(joined.len(), 4);
+        assert!(!source.exists());
+    }
 }

@@ -2,9 +2,12 @@
 
 //! Where secrets live.
 //!
-//! * [`Keychain`] — the OS secret store: the macOS Keychain (generic
+//! * [`Keychain`] — the OS secret store: the macOS or iOS Keychain (generic
 //!   passwords) or the Windows Credential Manager (generic credentials),
 //!   under a service name the app chooses (its bundle id, say).
+//! * [`system_secrets`] — what an app uses: the OS store of the platform with
+//!   its fallback. On Android the secrets are files encrypted by a key held in
+//!   the Android Keystore; phones follow the rules of [`crate::phone`].
 //! * [`PrivateFiles`] — one file per secret in a folder only the user can
 //!   read (`0700` folder, `0600` files on Unix). Used only as a fallback.
 //! * [`WithFallback`] — the OS store first; when it fails (no secret
@@ -70,7 +73,11 @@ impl Keychain {
 
     /// Whether this platform has an OS secret store this crate uses.
     pub const fn supported() -> bool {
-        cfg!(any(target_os = "macos", target_os = "windows"))
+        cfg!(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows"
+        ))
     }
 }
 
@@ -156,7 +163,76 @@ mod os {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+/// The data-protection Keychain: items are readable after the first unlock
+/// and stay on this device.
+#[cfg(target_os = "ios")]
+mod os {
+    use security_framework::access_control::{ProtectionMode, SecAccessControl};
+    use security_framework::passwords::{
+        delete_generic_password, get_generic_password, set_generic_password,
+        set_generic_password_options, PasswordOptions,
+    };
+
+    use super::{Keychain, SecretBackend, StoreError};
+    use crate::phone::{keychain_error, SystemError, SystemStore};
+
+    /// `errSecItemNotFound`.
+    const NOT_FOUND: i32 = -25300;
+
+    fn error(what: &str, e: security_framework::base::Error) -> SystemError {
+        keychain_error(e.code(), format!("Keychain {what}: {e} ({})", e.code()))
+    }
+
+    impl SystemStore for Keychain {
+        fn get(&self, account: &str) -> Result<Option<Vec<u8>>, SystemError> {
+            match get_generic_password(&self.service, account) {
+                Ok(value) => Ok(Some(value)),
+                Err(e) if e.code() == NOT_FOUND => Ok(None),
+                Err(e) => Err(error("read", e)),
+            }
+        }
+
+        fn set(&self, account: &str, value: &[u8]) -> Result<(), SystemError> {
+            // An update keeps the item's protection, and must not name it.
+            if SystemStore::get(self, account)?.is_some() {
+                return set_generic_password(&self.service, account, value)
+                    .map_err(|e| error("write", e));
+            }
+            let protection = SecAccessControl::create_with_protection(
+                Some(ProtectionMode::AccessibleAfterFirstUnlockThisDeviceOnly),
+                0,
+            )
+            .map_err(|e| error("protection", e))?;
+            let mut options = PasswordOptions::new_generic_password(&self.service, account);
+            options.set_access_control(protection);
+            set_generic_password_options(value, options).map_err(|e| error("write", e))
+        }
+
+        fn delete(&self, account: &str) -> Result<(), SystemError> {
+            match delete_generic_password(&self.service, account) {
+                Ok(()) => Ok(()),
+                Err(e) if e.code() == NOT_FOUND => Ok(()),
+                Err(e) => Err(error("delete", e)),
+            }
+        }
+    }
+
+    impl SecretBackend for Keychain {
+        fn get(&self, account: &str) -> Result<Option<Vec<u8>>, StoreError> {
+            SystemStore::get(self, account).map_err(|e| StoreError::new(e.to_string()))
+        }
+
+        fn set(&self, account: &str, value: &[u8]) -> Result<(), StoreError> {
+            SystemStore::set(self, account, value).map_err(|e| StoreError::new(e.to_string()))
+        }
+
+        fn delete(&self, account: &str) -> Result<(), StoreError> {
+            SystemStore::delete(self, account).map_err(|e| StoreError::new(e.to_string()))
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
 mod os {
     use super::{Keychain, SecretBackend, StoreError};
 
@@ -332,6 +408,41 @@ impl SecretBackend for WithFallback {
     }
 }
 
+// ── The platform's store ────────────────────────────────────────────────
+
+/// The secrets of an app: the OS secret store under `service`, falling back to
+/// private files in `fallback_dir`. With `use_os_store` false only the files
+/// are used, and the warning says so.
+pub fn system_secrets(
+    service: &str,
+    fallback_dir: &Path,
+    use_os_store: bool,
+) -> Arc<dyn SecretBackend> {
+    let files = PrivateFiles::new(fallback_dir);
+    #[cfg(target_os = "ios")]
+    if use_os_store {
+        return Arc::new(crate::phone::SystemFirst::new(
+            Keychain::new(service),
+            files,
+        ));
+    }
+    #[cfg(target_os = "android")]
+    if use_os_store {
+        let sealed = crate::phone::SealedFiles::new(
+            crate::android::AndroidKeystore::new(service),
+            service,
+            fallback_dir.join("sealed"),
+        );
+        return Arc::new(crate::phone::SystemFirst::new(sealed, files));
+    }
+    let primary: Arc<dyn SecretBackend> = if use_os_store && Keychain::supported() {
+        Arc::new(Keychain::new(service))
+    } else {
+        Arc::new(Unavailable)
+    };
+    Arc::new(WithFallback::new(primary, Arc::new(files)))
+}
+
 // ── Fake OS store ───────────────────────────────────────────────────────
 
 /// A fake OS secret store in memory. [`MemorySecrets::set_failing`] makes
@@ -413,19 +524,11 @@ impl SecretTokenStore {
         }
     }
 
-    /// The usual store of a desktop app: the OS secret store under
-    /// `service`, falling back to private files in `fallback_dir`. With
-    /// `use_os_store` false (an unsigned development build, which the OS
-    /// would ask about at every rebuild) only the files are used, and the
-    /// warning says so.
+    /// The usual store of an app: [`system_secrets`]. `use_os_store` false is
+    /// for an unsigned development build, which the OS would ask about at
+    /// every rebuild.
     pub fn for_app(service: &str, fallback_dir: &Path, use_os_store: bool) -> Self {
-        let files: Arc<dyn SecretBackend> = Arc::new(PrivateFiles::new(fallback_dir));
-        let primary: Arc<dyn SecretBackend> = if use_os_store && Keychain::supported() {
-            Arc::new(Keychain::new(service))
-        } else {
-            Arc::new(Unavailable)
-        };
-        Self::new(Arc::new(WithFallback::new(primary, files)))
+        Self::new(system_secrets(service, fallback_dir, use_os_store))
     }
 
     /// See [`SecretBackend::warning`].

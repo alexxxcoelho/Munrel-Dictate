@@ -223,6 +223,32 @@ pub fn delete_in(path: &Path, id: &str) -> Result<()> {
     write_rules(path, &rules)
 }
 
+/// Appends the rules of `source` that `target` does not have (same pattern and
+/// scope: the target's rule wins). Returns how many were added.
+pub(crate) fn merge_in(source: &Path, target: &Path) -> Result<usize> {
+    let key = |v: &Value| {
+        (
+            text(v, "source_pattern").to_lowercase(),
+            to_replacement(v, 0).scope,
+            text(v, "scope_value"),
+        )
+    };
+    let mut rules = read_rules(target)?;
+    let before = rules.len();
+    for mut rule in read_rules(source)? {
+        if rules.iter().any(|r| key(r) == key(&rule)) {
+            continue;
+        }
+        rule["display_order"] = json!(rules.len());
+        rules.push(rule);
+    }
+    let added = rules.len() - before;
+    if added > 0 {
+        write_rules(target, &rules)?;
+    }
+    Ok(added)
+}
+
 /// [`list_in`] on the user's file.
 pub fn list() -> Result<Vec<Replacement>> {
     list_in(&default_path())

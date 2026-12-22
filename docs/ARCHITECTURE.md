@@ -127,7 +127,7 @@ Everything lives under one directory per user. Deleting it resets the app.
 ├── catalog-cache.json   # last catalogue listing, so the model page works offline
 └── work/                # downloads and installation staging
 
-~/.munrel/users/<account id>/capture/   # the account's Munrel history
+~/.munrel/users/<account id>/capture/   # the account's Munrel history (`local` without an account)
 ├── history.db           # one entry per dictation: texts, versions, delivery
 ├── word_replacements.json  # the dictionary (« Mots et remplacements »), applied to every take
 └── recordings/<id>/     # the audio of each dictation (FLAC)
@@ -137,7 +137,12 @@ Everything lives under one directory per user. Deleting it resets the app.
 └── post-processing/<lang>/<file>    # Scribe language models
 ```
 
-- The history is the signed-in account's Munrel history (`munrel-history`):
+- Without an account, the history lives in the `local` profile. The profile is
+  chosen once per run (`backend::history::start`): signing in takes effect at
+  the next launch, which moves the local history, dictionary and presets into
+  the account (`munrel_history::merge`); signing out starts the app again on
+  the local profile.
+- Signed in, the history is the account's Munrel history (`munrel-history`):
   the other Munrel apps of the same account on this machine read the same
   `history.db`, so a dictation made here appears in their history too. It
   stays on this machine. Deleting an entry removes its row and its audio.
@@ -147,7 +152,7 @@ Everything lives under one directory per user. Deleting it resets the app.
   not download it twice. The installer writes into `_system/models` only after
   the SHA-256 matches the catalogue metadata.
 - No speech model ships with the app. The onboarding's model step lists the
-  catalogue's speech models (the account comes first) and installs the chosen
+  catalogue's speech models (public, no account) and installs the chosen
   one; `assets/models/default-model.json` names the recommended row (Parakeet
   v3) and its CC BY 4.0 attribution. Only the Silero VAD
   (`assets/models/vad-model.json`, pinned) is bundled.
@@ -155,24 +160,25 @@ Everything lives under one directory per user. Deleting it resets the app.
 ## 5. Offline by default
 
 This is an invariant, not a preference. Every network call in the process goes
-through `src/backend/` (`cloud`, `updates`, `telemetry`) and must follow an
-action of the user:
+through `src/backend/` (`cloud`, `updates`, `install_count`, `telemetry`) and must follow an
+action of the user, except the ones listed here as automatic:
 
 | Call | Trigger | Endpoint |
 |---|---|---|
 | Sign up / sign in | user presses the button | Munrel gateway |
 | Session check / account summary | launch, deep-link return (`munrel-dictate://`), or debounced window focus return while signed in | Munrel gateway |
 | Optional AI preset / Speak-to-Edit | user explicitly selects an AI preset or enables Speak-to-Edit (off by default); **text only, never audio** | user-selected AI provider (local HTTP, personal API key, Z.ai, ChatGPT OAuth PKCE, or Munrel Account AI) |
-| Catalogue refresh | user presses *Actualiser le catalogue* | Munrel gateway |
+| Catalogue refresh | at launch then every 3 h, or user presses *Actualiser le catalogue*; no token sent | Munrel gateway |
+| Install count | once a day at most, once the setup that announces it is finished, unless the user turned it off; never from a development build | Munrel gateway |
 | Model download | user presses *Download* | model host, checksum verified |
-| Update check | user presses *Vérifier les mises à jour*, or launch (at most daily) once the user turned the automatic check on | `latest.json` of the newest GitHub release; the archive only after the user confirms, signature verified |
+| Update check | user presses *Vérifier les mises à jour*, or automatically 30 s after launch then every 3 h, unless the user turned that off | `latest.json` of the newest GitHub release; the archive in the background after an automatic check, else once the user confirms; signature verified, applied at restart (macOS: also at quit) |
 | Telemetry | user enables the switch | `https://eu.i.posthog.com` |
 
 Rules enforced in review and in tests:
 
 - No request from a `Drop`, a timer, a startup path or a retry loop — except
-  the account's session check at launch and the daily update check at launch,
-  and the latter only once the user turned it on.
+  the account's session check at launch, the catalogue refresh, and the
+  automatic update check and install count, which the user can turn off.
 - No request before a window is shown, except the bundle model load (local).
 - The telemetry client is not constructed while the switch is off.
 - A build with `--no-default-features` must compile and dictate: offline is not

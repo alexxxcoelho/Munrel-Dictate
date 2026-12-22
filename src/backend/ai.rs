@@ -155,12 +155,48 @@ pub fn active_service_label(settings: &Settings) -> String {
         return crate::tr!("Aucun modèle choisi");
     };
     if snap.mode == munrel_providers::MANAGED {
-        return crate::tr!("IA managée Munrel");
+        return if signed_in() {
+            crate::tr!("IA managée Munrel")
+        } else {
+            crate::tr!("Aucun modèle choisi")
+        };
     }
     snap.choices
         .iter()
         .find(|c| c.value == snap.value)
         .map_or_else(|| crate::tr!("Aucun modèle choisi"), |c| c.label.clone())
+}
+
+/// What the active preset lacks to run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Missing {
+    /// Munrel's managed AI is chosen and nobody is signed in.
+    SignIn,
+    /// No AI model is chosen.
+    Model,
+}
+
+/// What the active preset lacks to run, `None` when it is ready or local.
+pub fn missing(settings: &Settings) -> Option<Missing> {
+    if !active_preset(settings).uses_ai() {
+        return None;
+    }
+    let snap = munrel_providers::snapshot(providers::host()).ok()?;
+    if snap.mode == munrel_providers::MANAGED {
+        return (!signed_in()).then_some(Missing::SignIn);
+    }
+    (!snap.choices.iter().any(|c| c.value == snap.value)).then_some(Missing::Model)
+}
+
+fn signed_in() -> bool {
+    get().is_some_and(|b| b.signed_in())
+}
+
+/// Said instead of calling Munrel's managed AI without an account.
+pub fn sign_in_notice() -> String {
+    crate::tr!(
+        "L’IA managée Munrel demande un compte. Sans compte, utilisez votre propre IA dans Réglages › Modèles."
+    )
 }
 
 /// Cycle to the next preset (quick switcher shortcut) and return the new one.
@@ -316,7 +352,8 @@ pub fn handle_deep_link(url: &str) -> bool {
 
 /// Build the `TransformProvider` handed to `munrel_live::PostProcess`.
 /// Returns `None` for the default `local_clean` preset when there is no
-/// Speak-to-Edit selection — zero network activity and zero overhead.
+/// Speak-to-Edit selection and no preset can be suggested during the take:
+/// zero network activity and zero overhead.
 pub fn transform_provider(
     handle: tokio::runtime::Handle,
     settings: Settings,
@@ -325,8 +362,7 @@ pub fn transform_provider(
 ) -> Option<TransformProvider> {
     let preset = active_preset(&settings);
     let edit_selection = presets::is_speak_to_edit(selected_text.as_deref()).map(str::to_owned);
-    let decision_enabled = munrel_providers::load_decision_route(providers::host()).is_enabled();
-    if !preset.uses_ai() && edit_selection.is_none() && !decision_enabled {
+    if !preset.uses_ai() && edit_selection.is_none() && !super::dictation::may_suggest_preset() {
         return None;
     }
     let on_notice = std::sync::Arc::new(on_notice);
@@ -368,6 +404,11 @@ pub fn transform_provider(
                 tracing::debug!(error = %e, "no usable AI model");
                 crate::tr!("Aucun modèle utilisable : choisissez-en un dans Réglages › Modèles")
             });
+        // No request without an account: the local text is delivered.
+        if matches!(chosen, Ok(Chosen::Managed(_))) && !signed_in() {
+            on_notice(sign_in_notice());
+            return None;
+        }
         let (source, model_id) = match &chosen {
             Ok(Chosen::Managed(model)) => (AiSourceKind::MunrelAccount, model.clone()),
             Ok(Chosen::Own(route)) => {
@@ -606,6 +647,17 @@ pub fn run_preset_in_window_blocking(
             return Err(err);
         }
     };
+    if matches!(chosen, Chosen::Managed(_)) && !signed_in() {
+        let err = sign_in_notice();
+        record_preset_log(
+            &preset.id,
+            "managed",
+            false,
+            started.elapsed().as_millis() as u64,
+            Some("signed out"),
+        );
+        return Err(err);
+    }
     let model_label = match &chosen {
         Chosen::Managed(model) => format!("managed:{}", model.as_deref().unwrap_or("default")),
         Chosen::Own(route) => format!("own:{}", route.model_id),
@@ -760,12 +812,16 @@ mod tests {
     }
 
     #[test]
-    fn local_clean_default_returns_no_transform_provider() {
+    fn local_clean_default_runs_a_transform_only_when_a_preset_may_be_suggested() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
         let settings = Settings::default();
-        assert!(transform_provider(rt.handle().clone(), settings, None, |_| {}).is_none());
+        let provider = transform_provider(rt.handle().clone(), settings, None, |_| {});
+        assert_eq!(
+            provider.is_some(),
+            crate::backend::dictation::may_suggest_preset()
+        );
     }
 
     #[test]

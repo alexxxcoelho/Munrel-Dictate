@@ -415,14 +415,6 @@ pub fn refresh_models() {
                 .map(|r| r.name.clone())
                 .collect(),
         ));
-        // A status the install wrote stays until the next action; else the
-        // catalogue's state.
-        let signed_in = backend::get().is_some_and(|b| b.signed_in());
-        if g.get_status().is_empty() && rows.is_empty() && !signed_in {
-            g.set_status(
-                crate::tr!("Connectez-vous pour télécharger les modèles du catalogue.").into(),
-            );
-        }
     });
 }
 

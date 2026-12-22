@@ -147,6 +147,11 @@ pub async fn catalogue(
     kept: Vec<String>,
 ) -> Result<ManagedModelsPage, String> {
     let backend = get().ok_or_else(|| "backend unavailable".to_owned())?;
+    if !backend.signed_in() {
+        return Err(crate::tr!(
+            "Connectez-vous à votre compte Munrel pour voir ces modèles."
+        ));
+    }
     let mut url = reqwest::Url::parse("http://localhost/api/intelligence/models")
         .map_err(|e| e.to_string())?;
     {
@@ -236,17 +241,26 @@ pub async fn refresh_decision_models() -> Result<Vec<String>, String> {
     Ok(list)
 }
 
-/// Builds the active decision provider from [`munrel_providers::DecisionRoute`]
+/// The decision route in force: smart suggestions need a Munrel account, so
+/// without one it is off. The stored choice stays, and is back after sign-in.
+pub fn decision_route() -> munrel_providers::DecisionRoute {
+    if get().is_some_and(|b| b.signed_in()) {
+        munrel_providers::load_decision_route(host())
+    } else {
+        munrel_providers::DecisionRoute::Off
+    }
+}
+
+/// Builds the active decision provider from [`decision_route`]
 /// (managed key claimed via the gateway with `role: "decision"`, or custom key
-/// read from the OS secret store). Returns `Ok(None)` when disabled.
+/// read from the OS secret store). Returns `Ok(None)` when it is off.
 pub async fn active_decision_provider(
     calls_per_minute: u32,
 ) -> Result<Option<Arc<dyn munrel_decision::DecisionProvider>>, String> {
     use munrel_decision::{DecisionRouteSpec, StaticToken, build_decision_provider};
-    use munrel_providers::{DecisionRoute, load_custom_decision_key, load_decision_route};
+    use munrel_providers::{DecisionRoute, load_custom_decision_key};
 
-    let route = load_decision_route(host());
-    match route {
+    match decision_route() {
         DecisionRoute::Off => Ok(None),
         DecisionRoute::Custom { base_url, model } => {
             let api_key = load_custom_decision_key(host())

@@ -375,7 +375,7 @@ component TreeRow inherits Rectangle {
             }
 
             // Conversation status indicator: smooth spinner while running,
-            // coloured dot when waiting for input (orange) or finished unread (accent).
+            // coloured dot when waiting for input (blue) or finished unread (accent).
             if root.show-dot : VerticalLayout {
                 alignment: center;
                 padding-left: Theme.space-s;
@@ -393,7 +393,7 @@ component TreeRow inherits Rectangle {
                         width: 7px;
                         height: 7px;
                         border-radius: 3.5px;
-                        background: root.node.dot == "input" ? Theme.warning
+                        background: root.node.dot == "input" ? Theme.info
                             : root.node.dot == "done" ? Theme.accent
                             : Theme.text-tertiary;
                         accessible-role: AccessibleRole.text;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 //
-// Shared data models for the mobile (iOS) interface of Munrel Dictate.
+// Shared data models for the mobile (iOS) interface of the Munrel apps.
 
 export struct MobileDictationItem {
     id: string,
@@ -57,4 +57,24 @@ export struct MobileWeekFigure {
 export struct MobileLanguageOption {
     code: string,
     label: string,
+}
+
+// The texts that name the host app or its keyboard; each app gives its own,
+// already translated, with the variant of its platform.
+export struct MobileProductTexts {
+    app-name: string,
+    // Welcome: « dictate anywhere » row.
+    dictate-anywhere-detail: string,
+    // Shortcut guide (the search line is the iPhone one only).
+    shortcut-search-detail: string,
+    shortcut-action-heading: string,
+    // Keyboard guide (path and detail of the first row: iPhone only).
+    keyboard-install-title: string,
+    keyboard-settings-path: string,
+    keyboard-settings-detail: string,
+    keyboard-enable-heading: string,
+    keyboard-enable-detail: string,
+    keyboard-switch-detail: string,
+    // Settings row opening the keyboard guide.
+    keyboard-guide-title: string,
 }

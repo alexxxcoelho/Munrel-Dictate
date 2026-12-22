@@ -779,9 +779,7 @@ fn finish(take: u64, options: TakeOptions, record: Record) {
     emit(Ui::Finished(finished));
     drive(Input::Delivered(take));
     if live_applied {
-        let route_label = decision_route_label(&munrel_providers::load_decision_route(
-            super::providers::host(),
-        ));
+        let route_label = decision_route_label(&super::providers::decision_route());
         super::ai::record_decision_log(
             "skip",
             &route_label,
@@ -869,6 +867,15 @@ pub fn accept_live_preset(preset_id: String) -> bool {
 /// The preset id accepted during the running take, if any.
 pub fn accepted_live_preset() -> Option<String> {
     lock(&LIVE_DECISION).accepted_preset.clone()
+}
+
+/// A preset may be proposed during a take: by the decision model, or because it
+/// is linked to an app or a website (decided on this computer).
+pub fn may_suggest_preset() -> bool {
+    super::providers::decision_route().is_enabled()
+        || munrel_first_run::presets::listed()
+            .iter()
+            .any(|p| !p.suggest_apps.is_empty() || !p.suggest_domains.is_empty())
 }
 
 fn decision_route_label(route: &munrel_providers::DecisionRoute) -> String {
@@ -997,7 +1004,7 @@ fn live_heard(text: &str) {
         return;
     };
     let settings = backend.settings();
-    let route = munrel_providers::load_decision_route(super::providers::host());
+    let route = super::providers::decision_route();
     let route_label = decision_route_label(&route);
     let active = super::ai::active_preset(&settings);
     if active.uses_ai() {
@@ -1210,7 +1217,12 @@ pub async fn suggest_for_text(text: String) -> Result<Option<(String, String, St
     if text.is_empty() {
         return Ok(None);
     }
-    let route = munrel_providers::load_decision_route(super::providers::host());
+    if !super::get().is_some_and(|b| b.signed_in()) {
+        return Err(crate::tr!(
+            "Les suggestions de preset demandent un compte Munrel."
+        ));
+    }
+    let route = super::providers::decision_route();
     let route_label = decision_route_label(&route);
     if !route.is_enabled() {
         super::ai::record_decision_log("manual_skip", &route_label, true, 0, Some("route=off"));
@@ -1331,7 +1343,7 @@ fn spawn_preset_suggestion_inner(
         }
     };
     let settings = backend.settings();
-    let route = munrel_providers::load_decision_route(super::providers::host());
+    let route = super::providers::decision_route();
     let route_label = decision_route_label(&route);
     if !ignore_active_preset {
         let active = super::ai::active_preset(&settings);

@@ -7,12 +7,16 @@
 //!   against this app's minisign public key. The key is injected at build time
 //!   (`MUNREL_DICTATE_UPDATE_PUBKEY`); a build without
 //!   it (a fork, a local build) has no self-update, and says so.
-//! * **When**: on request (« Vérifier les mises à jour »), always; at launch,
-//!   only if the user turned the automatic check on (off by default: no
-//!   network call without the user's say-so), and at most once a day.
-//! * **Install**: only after the user confirms, from a signed archive.
+//! * **When**: on request (« Vérifier les mises à jour »), always; and on its
+//!   own shortly after launch, then every few hours while the app runs, unless
+//!   the user turned the automatic check off (Réglages › À propos).
+//! * **Download**: an automatic check downloads what it finds, in silence, and
+//!   only then says so ([`UpdateState::Ready`]); a check on request offers it.
+//! * **Install**: from a signed archive, when the user restarts the app (or, on
+//!   macOS, quits it). Never under a running app, never by itself.
 
-use chrono::{DateTime, Utc};
+use std::time::Duration;
+
 use munrel_updater::Channel;
 
 /// The newest release's manifest. GitHub redirects `latest/download` to the
@@ -27,8 +31,11 @@ pub const MANIFEST_URL_ENV: &str = "MUNREL_DICTATE_UPDATE_ENDPOINT";
 /// The Windows installer replaces the app silently and starts it again.
 pub const WINDOWS_INSTALLER_ARGS: [&str; 2] = ["/S", "/R"];
 
-/// The automatic check runs at most this often.
-pub const AUTO_CHECK_EVERY: chrono::Duration = chrono::Duration::hours(24);
+/// First automatic check after launch (never in the way of the start).
+pub const AUTO_CHECK_DELAY: Duration = Duration::from_secs(30);
+
+/// Then this often while the app runs: it lives in the menu bar for days.
+pub const AUTO_CHECK_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
 
 /// The minisign public key (base64 of the `.pub` file) this build trusts.
 pub fn public_key() -> Option<&'static str> {
@@ -53,19 +60,6 @@ fn channel_with(key: Option<&str>) -> Option<Channel> {
             .endpoint_from_env(MANIFEST_URL_ENV)
             .windows_installer_args(WINDOWS_INSTALLER_ARGS),
     )
-}
-
-/// The launch check is due: turned on, and nothing was checked in the last
-/// [`AUTO_CHECK_EVERY`] (an unreadable or future date counts as « due »).
-pub fn auto_check_due(enabled: bool, checked_at: Option<&str>, now: DateTime<Utc>) -> bool {
-    if !enabled {
-        return false;
-    }
-    let Some(last) = checked_at.and_then(|at| DateTime::parse_from_rfc3339(at).ok()) else {
-        return true;
-    };
-    let elapsed = now.signed_duration_since(last.with_timezone(&Utc));
-    elapsed >= AUTO_CHECK_EVERY || elapsed < chrono::Duration::zero()
 }
 
 /// The version that ran before, when this launch is the first of a new one
@@ -95,6 +89,11 @@ pub enum UpdateState {
         version: String,
         percent: Option<u8>,
     },
+    /// Downloaded, verified and unpacked: a restart applies it.
+    Ready {
+        version: String,
+        notes: Option<String>,
+    },
     /// Installed: the app quits and starts again.
     Restarting {
         version: String,
@@ -110,7 +109,10 @@ impl UpdateState {
     pub fn wants_banner(&self) -> bool {
         matches!(
             self,
-            Self::Available { .. } | Self::Downloading { .. } | Self::Restarting { .. }
+            Self::Available { .. }
+                | Self::Downloading { .. }
+                | Self::Ready { .. }
+                | Self::Restarting { .. }
         )
     }
 
@@ -135,6 +137,7 @@ impl UpdateState {
                 version,
                 percent: None,
             } => ("Téléchargement de la version {}…", vec![version.clone()]),
+            Self::Ready { version, .. } => ("Version {} prête à installer", vec![version.clone()]),
             Self::Restarting { version } => {
                 ("Version {} installée : redémarrage…", vec![version.clone()])
             }
@@ -170,40 +173,9 @@ fn failure(code: &str) -> &'static str {
     }
 }
 
-/// Download progress in percent, clamped.
-pub fn percent(received: u64, total: Option<u64>) -> Option<u8> {
-    let total = total.filter(|t| *t > 0)?;
-    Some(((received.min(total) * 100) / total) as u8)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn at(text: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(text)
-            .unwrap()
-            .with_timezone(&Utc)
-    }
-
-    #[test]
-    fn the_automatic_check_is_opt_in() {
-        let now = at("2026-12-03T10:00:00Z");
-        assert!(!auto_check_due(false, None, now));
-        assert!(!auto_check_due(false, Some("2020-01-01T00:00:00Z"), now));
-        assert!(auto_check_due(true, None, now));
-    }
-
-    #[test]
-    fn the_automatic_check_runs_at_most_once_a_day() {
-        let now = at("2026-12-03T10:00:00Z");
-        assert!(!auto_check_due(true, Some("2026-12-03T09:00:00Z"), now));
-        assert!(!auto_check_due(true, Some("2026-12-02T10:00:01Z"), now));
-        assert!(auto_check_due(true, Some("2026-12-02T10:00:00Z"), now));
-        // A date in the future (clock moved back) or garbage: check.
-        assert!(auto_check_due(true, Some("2027-01-01T00:00:00Z"), now));
-        assert!(auto_check_due(true, Some("hier"), now));
-    }
 
     #[test]
     fn a_new_version_at_launch_is_an_installed_update() {
@@ -225,15 +197,6 @@ mod tests {
     }
 
     #[test]
-    fn progress_is_clamped() {
-        assert_eq!(percent(0, Some(200)), Some(0));
-        assert_eq!(percent(100, Some(200)), Some(50));
-        assert_eq!(percent(300, Some(200)), Some(100));
-        assert_eq!(percent(10, None), None);
-        assert_eq!(percent(10, Some(0)), None);
-    }
-
-    #[test]
     fn every_state_has_a_message() {
         let states = [
             UpdateState::Idle,
@@ -251,6 +214,10 @@ mod tests {
             UpdateState::Downloading {
                 version: "0.2.0".into(),
                 percent: None,
+            },
+            UpdateState::Ready {
+                version: "0.2.0".into(),
+                notes: None,
             },
             UpdateState::Restarting {
                 version: "0.2.0".into(),

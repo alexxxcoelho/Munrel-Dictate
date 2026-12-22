@@ -398,6 +398,13 @@ impl AuthApi {
         authed_empty(resp).await
     }
 
+    /// `GET` of a public gateway path, parsed as JSON: no session is read or
+    /// sent, so it works without an account.
+    pub async fn get_public_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, AuthError> {
+        let resp = self.http.get(self.url(path)).send().await?;
+        public_json(resp).await
+    }
+
     /// Authenticated `GET` of any gateway path, parsed as JSON. For an app's
     /// own product endpoints (catalogues…).
     pub async fn get_json<T: DeserializeOwned>(
@@ -536,6 +543,20 @@ mod tests {
         assert_eq!(api.base_url(), "https://gateway.example");
         assert_eq!(api.url("auth/me"), "https://gateway.example/auth/me");
         assert_eq!(api.url("/auth/me"), "https://gateway.example/auth/me");
+    }
+
+    #[tokio::test]
+    async fn a_public_get_carries_no_session() {
+        let server = TestServer::start(vec![Reply::json(200, r#"{"data":[1,2]}"#)]).await;
+        let api = AuthApi::new(&server.url(), None);
+        let answer: Value = api.get_public_json("/api/local-models").await.unwrap();
+        assert_eq!(answer["data"][1], 2);
+        let seen = server.requests();
+        assert_eq!(
+            (seen[0].method.as_str(), seen[0].path.as_str()),
+            ("GET", "/api/local-models")
+        );
+        assert_eq!(seen[0].authorization, None);
     }
 
     #[tokio::test]

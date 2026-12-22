@@ -63,7 +63,7 @@ if (-not $env:MUNREL_DICTATE_UPDATE_PUBKEY) { Stop-Release "empty update public 
 
 $TargetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "target" }
 $BinDir = Join-Path $TargetDir "release"
-$RuntimeDir = "build\scribe-runtime-windows"
+$RuntimeDir = "build\scribe-runtime-windows-x64"
 # Windows' own bsdtar: Git's GNU tar reads "C:" as a remote host.
 $Tar = Join-Path $env:SystemRoot "System32\tar.exe"
 

@@ -2418,3 +2418,316 @@ msgstr "Browse the marketplace to install ready-to-use presets, or create a cust
 
 msgid "Parcourir le marketplace"
 msgstr "Browse marketplace"
+
+# Phone screens (ui/mobile).
+msgid "Prêt"
+msgstr "Ready"
+
+msgid "Installez un modèle vocal dans Réglages pour dicter."
+msgstr "Install a speech model in Settings to dictate."
+
+msgid "DERNIÈRE DICTÉE"
+msgstr "LATEST DICTATION"
+
+msgid "Langue de dictée"
+msgstr "Dictation language"
+
+msgid "Gérer ou télécharger des modèles…"
+msgstr "Manage or download models…"
+
+msgid "Scribe activé"
+msgstr "Scribe enabled"
+
+msgid "Transcription directe"
+msgstr "Direct transcription"
+
+msgid "En pause — touchez pour reprendre"
+msgstr "Paused — tap to resume"
+
+msgid "Finalisation de la transcription…"
+msgstr "Finalizing transcription…"
+
+msgid "Parlez naturellement…"
+msgstr "Speak naturally…"
+
+msgid "Historique"
+msgstr "History"
+
+msgid "Importer"
+msgstr "Import"
+
+msgid "sélectionné(s)"
+msgstr "selected"
+
+msgid "Rechercher dans vos dictées…"
+msgstr "Search your dictations…"
+
+msgid "Aucune dictée enregistrée"
+msgstr "No saved dictations"
+
+msgid "Vos dictées apparaîtront ici automatiquement."
+msgstr "Your dictations will appear here automatically."
+
+msgid "Essayez un autre mot-clé."
+msgstr "Try another keyword."
+
+msgid "Nettoyage…"
+msgstr "Cleaning…"
+
+msgid "Retranscription…"
+msgstr "Retranscribing…"
+
+msgid "Retranscrire"
+msgstr "Retranscribe"
+
+msgid "Appliquer le remplacement"
+msgstr "Apply replacement"
+
+msgid "Uniquement cette occurrence"
+msgstr "Only this occurrence"
+
+msgid "Partout dans cette dictée"
+msgstr "Everywhere in this dictation"
+
+msgid "Toujours (ajouter au dictionnaire)"
+msgstr "Always (add to dictionary)"
+
+msgid "MODÈLE VOCAL"
+msgstr "SPEECH MODEL"
+
+msgid "LANGUE"
+msgstr "LANGUAGE"
+
+msgid "Activer Scribe"
+msgstr "Enable Scribe"
+
+msgid "Nettoyage et ponctuation après transcription."
+msgstr "Cleanup and punctuation after transcription."
+
+msgid "Lancer la retranscription"
+msgstr "Start retranscription"
+
+msgid "Parlez,\nle texte suit."
+msgstr "Speak,\nthe text follows."
+
+msgid "100 % sur votre iPhone"
+msgstr "100% on your iPhone"
+
+msgid "Votre voix est transcrite localement, sans envoyer d'audio dans le cloud."
+msgstr "Your voice is transcribed locally without sending audio to the cloud."
+
+msgid "Rapide et précis"
+msgstr "Fast and accurate"
+
+msgid "Ponctuation et mise en forme automatiques avec Scribe."
+msgstr "Automatic punctuation and formatting with Scribe."
+
+msgid "Partout dans vos apps"
+msgstr "Everywhere in your apps"
+
+msgid "Commencer"
+msgstr "Get started"
+
+msgid "Déjà un compte ? Se connecter"
+msgstr "Already have an account? Sign in"
+
+msgid "Un compte Munrel gratuit permet de télécharger les modèles vocaux locaux."
+msgstr "A free Munrel account lets you download local speech models."
+
+msgid "J'accepte les conditions d'utilisation et la politique de confidentialité (création de compte)."
+msgstr "I accept the terms of service and privacy policy (account creation)."
+
+msgid "Téléchargé une seule fois sur votre iPhone pour dicter hors ligne."
+msgstr "Downloaded once to your iPhone for offline dictation."
+
+msgid "Chargement du catalogue…"
+msgstr "Loading the catalog…"
+
+msgid "Vitesse"
+msgstr "Speed"
+
+msgid "Précision"
+msgstr "Accuracy"
+
+msgid "Wi-Fi recommandé pour le téléchargement initial."
+msgstr "Wi-Fi recommended for the initial download."
+
+msgid "Télécharger et continuer"
+msgstr "Download and continue"
+
+msgid "Téléchargement : "
+msgstr "Downloading: "
+
+msgid "Choisissez la langue principale ou laissez la détection automatique."
+msgstr "Choose your primary language or keep automatic detection."
+
+msgid "Activer Scribe ?"
+msgstr "Enable Scribe?"
+
+msgid "Scribe nettoie automatiquement vos hésitations, ajoute la ponctuation et met vos phrases au propre."
+msgstr "Scribe automatically removes filler words, adds punctuation, and cleans up your phrasing."
+
+msgid "TRANSCRIPTION BRUTE"
+msgstr "RAW TRANSCRIPTION"
+
+msgid "« euh alors je te propose qu'on se voie jeudi à 10h pour euh valider le planning »"
+msgstr "“um so I suggest we meet Thursday at 10 to uh finalize the schedule”"
+
+msgid "APRÈS SCRIBE"
+msgstr "AFTER SCRIBE"
+
+msgid "« Je te propose qu'on se voie jeudi à 10 h pour valider le planning. »"
+msgstr "“I suggest we meet Thursday at 10:00 to finalize the schedule.”"
+
+msgid "Pas maintenant"
+msgstr "Not now"
+
+msgid "Autoriser le micro"
+msgstr "Allow microphone"
+
+msgid "Nécessaire pour écouter votre voix et la transcrire en direct sur votre iPhone."
+msgstr "Needed to listen to your voice and transcribe it live on your iPhone."
+
+msgid "Micro autorisé — tout est prêt."
+msgstr "Microphone allowed — all set."
+
+msgid "L'accès au micro est désactivé dans Réglages iOS."
+msgstr "Microphone access is disabled in iOS Settings."
+
+msgid "Aucun audio ne quitte votre appareil."
+msgstr "No audio leaves your device."
+
+msgid "Demande en cours…"
+msgstr "Requesting…"
+
+msgid "Ouvrir Réglages"
+msgstr "Open Settings"
+
+msgid "Continuer quand même"
+msgstr "Continue anyway"
+
+msgid "Dictez avec le bouton Action"
+msgstr "Dictate with the Action button"
+
+msgid "Lancez une dictée d'un appui depuis n'importe quel écran de votre iPhone."
+msgstr "Start a dictation with one press from anywhere on your iPhone."
+
+msgid "Bouton Action"
+msgstr "Action button"
+
+msgid "Au-dessus du volume"
+msgstr "Above the volume buttons"
+
+msgid "Réglages › Bouton Action"
+msgstr "Settings › Action Button"
+
+msgid "Balayez jusqu'à l'option Raccourci."
+msgstr "Swipe to the Shortcut option."
+
+msgid "Choisissez un raccourci"
+msgstr "Choose a shortcut"
+
+msgid "Un appui prolongé démarre ou arrête la dictée."
+msgstr "Press and hold to start or stop dictation."
+
+msgid "C'est fait"
+msgstr "Done"
+
+msgid "Insérez vos dictées directement dans Messages, Mail, Notes ou toute autre application."
+msgstr "Insert your dictations directly into Messages, Mail, Notes, or any other app."
+
+msgid "Touchez le globe sur votre clavier"
+msgstr "Tap the globe on your keyboard"
+
+msgid "DICTÉE"
+msgstr "DICTATION"
+
+msgid "Modèles locaux sur l'appareil"
+msgstr "Local on-device models"
+
+msgid "Utiliser"
+msgstr "Use"
+
+msgid "Copier automatiquement"
+msgstr "Copy automatically"
+
+msgid "Place chaque dictée dans le presse-papiers."
+msgstr "Copies each dictation to the clipboard."
+
+msgid "Normaliser le niveau audio"
+msgstr "Normalize audio level"
+
+msgid "Améliore la reconnaissance à voix basse."
+msgstr "Improves recognition for quiet speech."
+
+msgid "TEXTE"
+msgstr "TEXT"
+
+msgid "Amélioration Scribe"
+msgstr "Scribe enhancement"
+
+msgid "Ponctuation, orthographe et suppression des hésitations."
+msgstr "Punctuation, spelling, and filler-word removal."
+
+msgid "Dictionnaire personnel"
+msgstr "Personal dictionary"
+
+msgid "Mot entendu"
+msgstr "Word heard"
+
+msgid "Correction"
+msgstr "Replacement"
+
+msgid "RACCOURCIS"
+msgstr "SHORTCUTS"
+
+msgid "Guide"
+msgstr "Guide"
+
+msgid "COMPTE"
+msgstr "ACCOUNT"
+
+msgid "Langue de l'interface"
+msgstr "Interface language"
+
+msgid "Revoir l'accueil"
+msgstr "Replay onboarding"
+
+msgid "Se déconnecter"
+msgstr "Sign out"
+
+msgid "Supprimer le compte"
+msgstr "Delete account"
+
+msgid "Supprimer votre compte supprime définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel. Cette action est irréversible."
+msgstr "Deleting your account permanently deletes your entire Munrel account across all Munrel apps. This action cannot be undone."
+
+msgid "Vos dictées et modèles enregistrés localement sur cet appareil seront conservés."
+msgstr "Your dictations and models saved locally on this device will be kept."
+
+msgid "Suppression…"
+msgstr "Deleting…"
+
+msgid "Supprimer définitivement"
+msgstr "Delete permanently"
+
+msgid "Compter cette installation"
+msgstr "Count this installation"
+
+msgid "Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité."
+msgstr "Once a day: a random identifier, the version and the system. Never your dictations or your identity."
+
+msgid "Utilisez l’IA de Munrel"
+msgstr "Use Munrel’s AI"
+
+msgid "et retrouvez votre"
+msgstr "and find your"
+
+msgid "historique dans vos"
+msgstr "history in your"
+
+msgid "autres apps Munrel."
+msgstr "other Munrel apps."
+
+msgid "Demande un compte Munrel."
+msgstr "Requires a Munrel account."

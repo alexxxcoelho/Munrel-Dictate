@@ -126,9 +126,16 @@ export global SettingsData {
     in-out property <int> history-count;
     in-out property <string> data-status;
 
+    // ---- À propos
+    // Automatic update check; offered only by a build that updates itself.
+    in-out property <bool> auto-update-check: true;
+    in-out property <bool> auto-update-available;
+
     // ---- Confidentialité
     in-out property <bool> telemetry-available;
     in-out property <bool> telemetry;
+    // The anonymous install count, separate from the statistics.
+    in-out property <bool> install-count;
 
     // ---- Compte
     in-out property <bool> signed-in;

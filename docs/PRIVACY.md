@@ -19,10 +19,12 @@ conservative statement wins and the file is a bug — please report it.
   deletes its audio.
 - **Transcripts and cleaned-up text.** They are produced locally and pasted
   locally.
-- **Dictation history.** Stored locally in your account's Munrel history,
-  `~/.munrel/users/<account id>/capture/` (`history.db` and `recordings/`).
-  The other Munrel apps of the same
-  account on this machine read it too. Each entry keeps the recognised text,
+- **Dictation history.** Stored locally in `~/.munrel/users/local/capture/`
+  (`history.db` and `recordings/`) while you use the app without an account,
+  and in `~/.munrel/users/<account id>/capture/` once you are signed in. The
+  other Munrel apps of the same account on this machine read the latter too.
+  After you sign in, the next launch moves the local history, dictionary and
+  presets into the account's folder, on this machine only. Each entry keeps the recognised text,
   the cleaned text, the app it was pasted into and how long the paste took.
   Your dictionary of word replacements (`word_replacements.json`) sits beside
   it and is shared the same way.
@@ -31,7 +33,7 @@ conservative statement wins and the file is a bug — please report it.
   so an existing model is not downloaded twice). No speech model ships with
   the application: the first one is installed during the onboarding.
 - **Settings.** `~/.munrel-dictate/settings.json`.
-- **Your account session**: its tokens in the macOS Keychain (if the secret store is unavailable, an owner-only file,
+- **Your account session**, if you signed in: its tokens in the macOS Keychain (if the secret store is unavailable, an owner-only file,
   mode `0600`, and the app says so), removed when you sign out.
 - **Which catalogue models you browsed**: `catalog-cache.json`, a local cache.
 
@@ -41,11 +43,13 @@ deletes everything Munrel Dictate knows about you.
 
 ## 2. What can leave the device
 
-Each of these follows an explicit action or choice of yours: signing in, a
-download, a check you asked for or turned on, a preset/AI connection you
-selected, or a switch you turned on. Apart from the account's session check at
-launch (and a debounced account summary refresh when returning to the window),
-none of them runs in the background or "for your convenience".
+The app makes three kinds of request on its own: it reads the public model
+catalogue (2.2), looks for updates (2.3, can be turned off) and reports the
+anonymous install count (2.5, can be turned off). If you are signed in, it also
+checks the session at launch and refreshes the account summary when you return
+to the window. Everything else follows an explicit action or choice of yours:
+signing in, a download, a preset or AI connection you selected, or a switch you
+turned on.
 
 ### 2.0 Optional AI presets and Speak-to-Edit (off by default)
 
@@ -67,8 +71,10 @@ connection:
 
 ### 2.1 Account creation or login
 
-A free Munrel account is required: the first launch asks you to create one or
-to sign in. The app then contacts Munrel's gateway over HTTPS and stores the
+**No account is needed** to install a model, dictate, clean up text locally or
+use your own AI connection. A free Munrel account is only needed for Munrel's
+managed AI, and the app asks for it when you choose that AI. If you create one
+or sign in, the app contacts Munrel's gateway over HTTPS and stores the
 resulting session tokens locally. While you are signed in, it checks the
 session once at each launch (and renews it when it expires); signing out
 revokes it on the server. Data sent: your email address and the
@@ -78,23 +84,28 @@ the network.
 
 ### 2.2 Catalogue model download
 
-Downloading a model from the catalogue requires an account. The app asks the
-gateway for the model's metadata and a download URL, then fetches the file from
-the model host. Data sent: your account session, the model identifier, your
-platform. No audio, no text, no history. The file's SHA-256 is verified before
+The catalogue is public. The app reads it from Munrel's gateway at launch, then
+every three hours while it runs, without any account or identifier, even if you
+are signed in. When you install a model, the file is fetched from the model
+host (Hugging Face). Data sent: what any download sends (your IP address) and
+the app's version in the user agent. No audio, no text, no history. The file's SHA-256 is verified before
 use; a mismatch aborts the install.
 
 ### 2.3 Checking for updates
 
-The app looks for a new version only when you ask (*Vérifier les mises à jour*
-in Settings), or at launch at most once a day **if you turned on the automatic
-check** in Settings. It is off by default. A check downloads one small public
+The app looks for a new version shortly after launch, then every three hours
+while it runs, and whenever you ask (*Vérifier les mises à jour* in Settings).
+The automatic check is **on by default**; you can turn it off in Settings ›
+About. Versions up to 0.4.2 only checked when asked. A check downloads one small public
 file, `latest.json`, from the newest release on GitHub
 (`https://github.com/alexxxcoelho/Munrel-Dictate/releases`). Data sent: what any
 download sends (your IP address, to GitHub) and the app's version in the user
 agent. No account, no identifier, no audio, no text.
 
-An update is downloaded only after you confirm it, and installed only if its
+An update found by the automatic check is downloaded in the background, from
+the same GitHub release; with the automatic check off, it is downloaded only
+after you confirm it. It is installed when you restart the app from its update
+button (on macOS, also when you quit the app), and only if its
 signature matches the key built into the app; an unsigned or wrongly signed
 file is discarded before it touches the disk.
 
@@ -110,9 +121,39 @@ request is made.
 When enabled, events go to **PostHog EU** (`https://eu.i.posthog.com`). Data
 residency is the EU region.
 
+### 2.5 Anonymous install count
+
+To know how many people use the app, it reports to Munrel's gateway that this
+installation is in use, **at most once a day**. This is the whole request:
+
+```json
+{
+  "install_id": "<random UUID, made for this count only>",
+  "app_version": "0.5.0",
+  "os": "macos",
+  "arch": "aarch64"
+}
+```
+
+- The last step of the setup announces it, with its switch. Nothing is sent
+  before you finish the setup. The switch is **on** for a new installation. If
+  you installed the app before this count existed, it stays **off** unless you
+  turn it on.
+- The identifier is random. It is not derived from your hardware, and it is
+  linked neither to your account nor to the telemetry identifier of 2.4.
+- The server keeps the identifier, the version, the system, the processor
+  family, the first and last day seen and the days of use, for 13 months at
+  most. It does not store your IP address with them.
+- Turn it off in Settings › Account › Privacy (Settings on a phone): the
+  identifier is erased from your settings, and the server is asked once to
+  delete everything stored under it. If you are offline at that moment, the
+  record is deleted when it expires.
+- Development builds, and builds that use another gateway, send nothing.
+
 ## 3. Telemetry: exactly what is sent
 
-The app sends only the events below, and only while the switch is on:
+This section is about the opt-in telemetry of 2.4. The app sends only the
+events below, and only while its switch is on:
 
 | Event | When | Its own properties |
 |---|---|---|
@@ -177,12 +218,12 @@ deleted by the retention policy. Aggregated, non-personal counters (for example
 
 ## 4. What Munrel's own servers see
 
-Your account is the only thing Munrel's servers know about you unless you
-enable telemetry. Your dictations never reach them.
+Without an account, Munrel's servers see the public catalogue requests (2.2)
+and the anonymous install count (2.5). Your voice never reaches them. Text
+reaches them only if you choose Munrel's managed AI (2.0).
 
-For your account: your email, a hashed password, the account's
-creation date, whether you separately consented to product news, and the
-model-download requests tied to it, for as long as the account exists. Deleting
+If you have an account: your email, a hashed password, the account's
+creation date and whether you separately consented to product news, for as long as the account exists. Deleting
 your account (email us) removes that record within 30 days, except for records
 we must keep for accounting or legal reasons.
 
@@ -211,8 +252,10 @@ personal data, and to withdraw consent at any time.
 - **Telemetry consent**: withdraw in Settings, or by email. Withdrawal is
   immediate and does not require a reason.
 - **Account data**: ask for deletion by email.
-- **Local data**: delete `~/.munrel-dictate/` and your account's folder under
-  `~/.munrel/users/`. On our side, only your account record remains (section 4).
+- **Install count**: turn it off in Settings (2.5).
+- **Local data**: delete `~/.munrel-dictate/` and the `local` folder and your
+  account's folder under `~/.munrel/users/`. On our side, only what section 4
+  lists remains.
 - **Complaint**: you may lodge a complaint with your supervisory authority (in
   Switzerland, the FDPIC; in the EU, your national DPA).
 

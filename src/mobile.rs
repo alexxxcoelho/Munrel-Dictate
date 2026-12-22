@@ -12,6 +12,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use munrel_first_run::dashboard::{self, WeekNumbers};
+use munrel_first_run::mobile_text::{
+    detect_single_replacement, format_date, format_languages_summary, format_size, language_name,
+    recording_length, replace_all_case_preserving, score_to_five, step_wave, truncate_preview,
+};
 use munrel_live::PostProcess;
 use munrel_live::file::{FileConfig, transcribe_file};
 use munrel_live::models::EngineSpec;
@@ -111,15 +115,8 @@ pub fn run() -> Result<(), slint::PlatformError> {
             .collect::<Vec<_>>(),
     )));
 
-    let signed_in = backend.signed_in();
-    window.set_onboarding_active(!settings.onboarded || !signed_in);
-    window.set_onboarding_step(if !signed_in {
-        0
-    } else if !settings.onboarded {
-        2
-    } else {
-        0
-    });
+    window.set_onboarding_active(!settings.onboarded);
+    window.set_onboarding_step(0);
 
     sync_account(&window);
     sync_mic_permission(&window);
@@ -184,10 +181,10 @@ pub fn run() -> Result<(), slint::PlatformError> {
     dictation::apply_engine_settings();
     dictation::warm_engine();
 
-    // Auto-refresh catalogues in background if signed in.
-    if signed_in && models::cached().is_empty() {
+    // Auto-refresh catalogues in background (public: no account needed).
+    if models::cached().is_empty() {
         trigger_catalog_refresh(&window);
-    } else if signed_in && !scribe::attempted() {
+    } else if !scribe::attempted() {
         let weak_scribe = window.as_weak();
         scribe::refresh_catalog(move || {
             backend::ui(move || {
@@ -333,14 +330,20 @@ fn wire_auth(window: &MobileWindow) {
     // Sign out.
     let weak = window.as_weak();
     window.on_sign_out(move || {
-        if let Some(b) = backend::get() {
-            b.clear_session();
-        }
-        if let Some(w) = weak.upgrade() {
-            sync_account(&w);
-            w.set_onboarding_active(true);
-            w.set_onboarding_step(1);
-        }
+        let Some(b) = backend::get() else { return };
+        let gateway = b.settings().gateway_url;
+        let weak_cb = weak.clone();
+        b.spawn(async move {
+            let result = cloud::Cloud::new(&gateway).sign_out().await;
+            cloud::forget_cached_decision_credential().await;
+            backend::ui(move || {
+                let Some(w) = weak_cb.upgrade() else { return };
+                match result {
+                    Ok(()) => account_left(&w),
+                    Err(err) => w.set_status_note(err.user_message().into()),
+                }
+            });
+        });
     });
 
     // Delete account.
@@ -362,17 +365,12 @@ fn wire_auth(window: &MobileWindow) {
                 w.set_delete_account_busy(false);
                 match result {
                     Ok(()) => {
-                        if let Some(b) = backend::get() {
-                            b.clear_session();
-                        }
                         w.set_delete_account_confirm_open(false);
                         w.set_delete_account_error(SharedString::new());
                         w.set_auth_email(SharedString::new());
                         w.set_auth_password(SharedString::new());
                         w.set_auth_error(SharedString::new());
-                        sync_account(&w);
-                        w.set_onboarding_active(true);
-                        w.set_onboarding_step(0);
+                        account_left(&w);
                     }
                     Err(err) => {
                         w.set_delete_account_error(err.user_message().into());
@@ -383,17 +381,43 @@ fn wire_auth(window: &MobileWindow) {
     });
 }
 
+/// Signed out, or the account was deleted: its history leaves the screen and
+/// the next takes go to the local one.
+fn account_left(window: &MobileWindow) {
+    if let Some(b) = backend::get() {
+        b.clear_session();
+    }
+    history::leave_account();
+    sync_account(window);
+    sync_history(window, "");
+    sync_dictionary(window);
+    sync_week(window);
+    // A phone app cannot start itself again: the dictionary waits for it.
+    window.set_status_note(crate::tr!("Quittez puis rouvrez Munrel Dictate pour terminer.").into());
+}
+
 fn finish_auth(window: &MobileWindow, session: crate::core::settings::Session) {
     if let Some(b) = backend::get() {
         let _ = b.store_session(&session);
-        history::use_account(&session.user_id);
     }
     window.set_auth_password(SharedString::new());
     sync_account(window);
     sync_history(window, &window.get_history_query());
     sync_dictionary(window);
     sync_week(window);
-    if window.get_onboarding_active() {
+    if !history::uses_account(&session.user_id) {
+        window.set_status_note(
+            crate::tr!(
+                "Vous êtes connecté. Vos dictées rejoindront votre compte au prochain lancement."
+            )
+            .into(),
+        );
+    }
+    // Opened from Settings to sign in, or on the way through the onboarding.
+    if window.get_onboarding_account_only() {
+        window.set_onboarding_account_only(false);
+        window.set_onboarding_active(false);
+    } else if window.get_onboarding_active() {
         window.set_onboarding_step(2);
     }
     trigger_catalog_refresh(window);
@@ -442,8 +466,9 @@ fn wire_onboarding(window: &MobileWindow) {
     window.on_finish_onboarding(move || {
         if let Some(b) = backend::get() {
             let _ = b.update_settings(|s| {
-                s.onboarded = true;
+                s.complete_onboarding();
             });
+            backend::install_count::report_soon();
         }
         if let Some(w) = weak.upgrade() {
             w.set_onboarding_active(false);
@@ -1060,12 +1085,7 @@ fn wire_history(window: &MobileWindow) {
 fn load_history_detail(window: &MobileWindow, id: &str) {
     if let Some(db) = history::open() {
         if let Ok(Some(rec)) = db.record(id) {
-            let secs = rec.duration_ms / 1000;
-            let duration = if secs > 0 {
-                format!("{}:{:02}", secs / 60, secs % 60)
-            } else {
-                String::new()
-            };
+            let duration = recording_length(rec.duration_ms);
             let versions: Vec<MobileVersion> = rec
                 .versions
                 .iter()
@@ -1276,6 +1296,16 @@ fn wire_settings(window: &MobileWindow) {
     });
 
     let weak = window.as_weak();
+    window.on_toggle_install_count(move |enabled| {
+        if let Err(error) = backend::install_count::set_enabled(enabled) {
+            tracing::warn!(%error, "install count choice not saved");
+        }
+        if let Some(w) = weak.upgrade() {
+            sync_settings(&w);
+        }
+    });
+
+    let weak = window.as_weak();
     window.on_toggle_auto_copy(move |enabled| {
         if let Some(b) = backend::get() {
             let _ = b.update_settings(|s| {
@@ -1442,25 +1472,7 @@ fn set_phase(phase: &dictation::Phase) {
                     move || {
                         with_state(|st| {
                             st.wave_tick = st.wave_tick.wrapping_add(1);
-                            let t = st.wave_tick as f32 * 0.24;
-                            let energy = st.current_level.powf(0.62);
-                            let mid = (WAVE_BAR_COUNT as f32 - 1.0) * 0.5;
-                            for i in 0..WAVE_BAR_COUNT {
-                                let norm = (i as f32 - mid) / mid;
-                                // Bell-curve envelope: taller in the center, softer at edges
-                                let env = (1.0 - 0.62 * norm * norm).max(0.22);
-                                // Incommensurate travelling waves for organic independent motion
-                                let ripple = 0.54
-                                    + 0.28 * (t + i as f32 * 0.68).sin()
-                                    + 0.18 * (t * 1.67 - i as f32 * 1.13).cos();
-                                // Subtle breathing idle floor + voice energy
-                                let breath = 0.05 + 0.03 * (t * 0.45 + i as f32 * 0.4).sin();
-                                let target =
-                                    (breath + energy * env * ripple * 1.35).clamp(0.04, 1.0);
-                                let prev = st.wave_bars[i];
-                                let alpha = if target > prev { 0.46 } else { 0.20 };
-                                st.wave_bars[i] = prev + (target - prev) * alpha;
-                            }
+                            step_wave(&mut st.wave_bars, st.current_level, st.wave_tick);
                             st.window
                                 .set_wave_bars(ModelRc::new(VecModel::from(st.wave_bars.to_vec())));
                         });
@@ -1595,17 +1607,6 @@ fn install_preferred_scribe_language(window: &MobileWindow) {
     });
 }
 
-fn scribe_language_label(code: &str) -> String {
-    match code.trim().to_ascii_lowercase().as_str() {
-        "fr" => "Français".into(),
-        "en" => "English".into(),
-        "de" => "Deutsch".into(),
-        "es" => "Español".into(),
-        "it" => "Italiano".into(),
-        other => other.to_uppercase(),
-    }
-}
-
 fn sync_account(window: &MobileWindow) {
     let session = backend::get().and_then(|b| b.session());
     window.set_signed_in(session.is_some());
@@ -1626,6 +1627,7 @@ fn sync_settings(window: &MobileWindow) {
     window.set_scribe_enabled(settings.scribe_enabled);
     window.set_scribe_available(scribe::available());
     window.set_auto_copy(settings.auto_copy);
+    window.set_install_count(settings.install_count_shown());
     window.set_normalize_level(settings.normalize_level);
     let lang_label = QUICK_LANGUAGES
         .iter()
@@ -1635,32 +1637,6 @@ fn sync_settings(window: &MobileWindow) {
     window.set_language_label(lang_label.into());
     window.set_dictation_language(settings.language.into());
     window.set_ui_language(crate::i18n::resolve(&settings.ui_language).into());
-}
-
-fn score_to_five(raw: Option<u8>, fallback: i32) -> i32 {
-    match raw {
-        Some(v) => ((v as i32 + 19) / 20).clamp(1, 5),
-        None => fallback,
-    }
-}
-
-fn format_languages_summary(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let codes: Vec<&str> = trimmed
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && *s != "auto")
-        .collect();
-    if codes.len() > 4 {
-        format!("{} langues", codes.len())
-    } else if !codes.is_empty() {
-        codes.join(", ")
-    } else {
-        trimmed.to_string()
-    }
 }
 
 fn sync_models(window: &MobileWindow) {
@@ -1765,7 +1741,7 @@ fn sync_models(window: &MobileWindow) {
         let langs = r
             .languages
             .iter()
-            .map(|c| scribe_language_label(c))
+            .map(|c| language_name(c))
             .collect::<Vec<_>>()
             .join(", ");
         let meta = if !langs.is_empty() && !size.is_empty() {
@@ -1873,12 +1849,7 @@ fn sync_history(window: &MobileWindow, query: &str) {
         .into_iter()
         .map(|row| {
             let preview = truncate_preview(&row.text, 110);
-            let secs = row.duration_ms / 1000;
-            let duration = if secs > 0 {
-                format!("{}:{:02}", secs / 60, secs % 60)
-            } else {
-                String::new()
-            };
+            let duration = recording_length(row.duration_ms);
             let word_count = row.text.split_whitespace().count() as i32;
             let selected = selected_ids.contains(&row.id);
             let (raw_text, version_count) = db
@@ -1916,81 +1887,6 @@ fn sync_history(window: &MobileWindow, query: &str) {
     window.set_history_items(ModelRc::new(VecModel::from(items)));
 }
 
-fn truncate_preview(text: &str, max_chars: usize) -> String {
-    let single_line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut chars = single_line.chars();
-    let prefix: String = chars.by_ref().take(max_chars).collect();
-    if chars.next().is_none() {
-        return prefix;
-    }
-    if let Some(last_space) = prefix.rfind(' ') {
-        if last_space > max_chars / 2 {
-            return format!("{}…", prefix[..last_space].trim_end());
-        }
-    }
-    format!("{}…", prefix.trim_end())
-}
-
-fn strip_edge_punct(s: &str) -> &str {
-    s.trim_matches(|c: char| !c.is_alphanumeric() && c != '\'' && c != '’' && c != '-')
-}
-
-/// Detect whether `old_text -> new_text` is a single word or short-phrase
-/// substitution (`from -> to`) so we can offer occurrence / entry / dictionary
-/// replacement scopes.
-fn detect_single_replacement(old_text: &str, new_text: &str) -> Option<(String, String)> {
-    let old_words: Vec<&str> = old_text.split_whitespace().collect();
-    let new_words: Vec<&str> = new_text.split_whitespace().collect();
-    let mut prefix = 0;
-    while prefix < old_words.len()
-        && prefix < new_words.len()
-        && old_words[prefix] == new_words[prefix]
-    {
-        prefix += 1;
-    }
-    let mut suffix = 0;
-    while suffix < old_words.len() - prefix
-        && suffix < new_words.len() - prefix
-        && old_words[old_words.len() - 1 - suffix] == new_words[new_words.len() - 1 - suffix]
-    {
-        suffix += 1;
-    }
-    let old_span = &old_words[prefix..old_words.len() - suffix];
-    let new_span = &new_words[prefix..new_words.len() - suffix];
-    if old_span.is_empty() || new_span.is_empty() || old_span.len() > 4 || new_span.len() > 4 {
-        return None;
-    }
-    let from = strip_edge_punct(&old_span.join(" ")).to_owned();
-    let to = strip_edge_punct(&new_span.join(" ")).to_owned();
-    if from.is_empty() || to.is_empty() || from.eq_ignore_ascii_case(&to) {
-        return None;
-    }
-    Some((from, to))
-}
-
-fn replace_all_case_preserving(haystack: &str, from: &str, to: &str) -> String {
-    if from.is_empty() {
-        return haystack.to_owned();
-    }
-    let lower_h = haystack.to_lowercase();
-    let lower_f = from.to_lowercase();
-    if lower_h.len() != haystack.len() {
-        // Fallback for non-1:1 Unicode case folding.
-        return haystack.replace(from, to);
-    }
-    let mut out = String::with_capacity(haystack.len());
-    let mut cursor = 0;
-    while let Some(rel) = lower_h[cursor..].find(&lower_f) {
-        let start = cursor + rel;
-        let end = start + lower_f.len();
-        out.push_str(&haystack[cursor..start]);
-        out.push_str(to);
-        cursor = end;
-    }
-    out.push_str(&haystack[cursor..]);
-    out
-}
-
 fn commit_history_edit(window: &MobileWindow, id: &str, new_text: &str) {
     let Some(dir) = history::dir() else { return };
     let db_path = dir.join(munrel_live::record::HISTORY_DB_FILENAME);
@@ -2014,8 +1910,12 @@ fn commit_history_edit(window: &MobileWindow, id: &str, new_text: &str) {
 }
 
 fn sync_dictionary(window: &MobileWindow) {
-    let rows: Vec<MobileDictionaryRow> = munrel_history::dictionary::list()
-        .unwrap_or_default()
+    let entries = if history::left_account() {
+        Vec::new()
+    } else {
+        munrel_history::dictionary::list().unwrap_or_default()
+    };
+    let rows: Vec<MobileDictionaryRow> = entries
         .into_iter()
         .map(|entry| MobileDictionaryRow {
             id: entry.id.into(),
@@ -2144,14 +2044,6 @@ fn open_browser_url(url: &str) -> Result<(), String> {
     }
 }
 
-fn format_date(rfc3339: &str) -> String {
-    rfc3339
-        .chars()
-        .take(16)
-        .collect::<String>()
-        .replace('T', " ")
-}
-
 fn publish_shared_state(window: &MobileWindow, pending_insert: Option<PendingInsert>) {
     let recent: Vec<RecentItem> = history::list("")
         .into_iter()
@@ -2172,16 +2064,4 @@ fn publish_shared_state(window: &MobileWindow, pending_insert: Option<PendingIns
         pending_insert,
         recent,
     );
-}
-
-fn format_size(bytes: u64) -> String {
-    if bytes == 0 {
-        return String::new();
-    }
-    let gb = bytes as f64 / 1_000_000_000.0;
-    if gb >= 1.0 {
-        format!("{:.1} Go", gb)
-    } else {
-        format!("{} Mo", (bytes as f64 / 1_000_000.0).round() as u64)
-    }
 }

@@ -931,3 +931,78 @@ msgstr "Impossibile disinstallare questo elemento. ({})"
 
 msgid "Preset"
 msgstr "Preset"
+
+msgid "Télécharger automatiquement les mises à jour"
+msgstr "Scarica automaticamente gli aggiornamenti"
+
+msgid "Version {} prête à installer"
+msgstr "Versione {} pronta per l’installazione"
+
+msgid "Redémarrer pour mettre à jour"
+msgstr "Riavvia per aggiornare"
+
+msgid "Quittez puis rouvrez Munrel Dictate pour terminer."
+msgstr "Chiudi e riapri Munrel Dictate per terminare."
+
+msgid "Vous êtes connecté. Vos dictées rejoindront votre compte au prochain lancement."
+msgstr "Hai effettuato l’accesso. Le tue dettature si uniranno al tuo account al prossimo avvio."
+
+msgid "Redémarrer"
+msgstr "Riavvia"
+
+msgid "Nouveau : vous pouvez aider à compter les installations de Munrel Dictate, anonymement."
+msgstr "Novità: puoi aiutare a contare le installazioni di Munrel Dictate, in modo anonimo."
+
+msgid "En savoir plus"
+msgstr "Scopri di più"
+
+msgid "Votre session a expiré. Reconnectez-vous pour garder l’historique de votre compte."
+msgstr "La sessione è scaduta. Accedi di nuovo per conservare la cronologia del tuo account."
+
+msgid "Ce preset a besoin d’une IA : la vôtre (clé, ChatGPT, modèle local) ou celle de Munrel, avec un compte."
+msgstr "Questo preset richiede un’IA: la tua (chiave, ChatGPT, modello locale) o quella di Munrel, con un account."
+
+msgid "Choisir une IA"
+msgstr "Scegli un’IA"
+
+msgid "L’IA managée Munrel demande un compte. Sans compte, utilisez votre propre IA dans Réglages › Modèles."
+msgstr "L’IA gestita di Munrel richiede un account. Senza account, usa la tua IA in Impostazioni › Modelli."
+
+msgid "Connectez-vous à votre compte Munrel pour voir ces modèles."
+msgstr "Accedi al tuo account Munrel per vedere questi modelli."
+
+msgid "Facultatif : il sert à l’IA de Munrel et à retrouver votre historique dans vos autres apps Munrel."
+msgstr "Facoltativo: serve per l’IA di Munrel e per ritrovare la cronologia nelle altre app Munrel."
+
+msgid "Compter cette installation"
+msgstr "Conta questa installazione"
+
+msgid "Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité."
+msgstr "Una volta al giorno: un identificatore casuale, la versione e il sistema. Mai le tue dettature né la tua identità."
+
+msgid "Utilisez l’IA de Munrel"
+msgstr "Usa l’IA di Munrel"
+
+msgid "et retrouvez votre"
+msgstr "e ritrova la tua"
+
+msgid "historique dans vos"
+msgstr "cronologia nelle tue"
+
+msgid "autres apps Munrel."
+msgstr "altre app Munrel."
+
+msgid "Demande un compte Munrel."
+msgstr "Richiede un account Munrel."
+
+msgid "Connexion requise"
+msgstr "Accesso richiesto"
+
+msgid "Impossible d’activer l’IA managée Munrel sans compte : connectez-vous d’abord. Vos clés API, ChatGPT et vos modèles locaux fonctionnent sans compte."
+msgstr "Non è possibile attivare l’IA gestita di Munrel senza un account: accedi prima. Le tue chiavi API, ChatGPT e i modelli locali funzionano senza account."
+
+msgid "Impossible d’activer les suggestions de preset sans compte : connectez-vous d’abord. Les presets liés à une app ou à un site restent proposés."
+msgstr "Non è possibile attivare i suggerimenti di preset senza un account: accedi prima. I preset collegati a un’app o a un sito continuano a essere suggeriti."
+
+msgid "Les suggestions de preset demandent un compte Munrel."
+msgstr "I suggerimenti di preset richiedono un account Munrel."

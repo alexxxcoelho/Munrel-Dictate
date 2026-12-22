@@ -9,14 +9,17 @@
 //!   [`Backend::spawn`], and results come back with [`ui`];
 //! * settings are written through [`Backend::update_settings`] only, which
 //!   sanitises and persists in one place;
-//! * no network call happens outside an explicit user action: `cloud.rs`
-//!   (account, catalogue), `updates.rs` (on request, or at launch once the
-//!   user turned the automatic check on) and `telemetry.rs` (after opt-in).
+//! * the network calls the app makes on its own are the model catalogue
+//!   (`cloud.rs`), the update check (`updates.rs`, can be turned off), the
+//!   anonymous install count (`install_count.rs`, can be turned off) and the
+//!   usage statistics (`telemetry.rs`, after opt-in). None needs an account.
 
 pub mod ai;
 pub mod cloud;
 pub mod dictation;
 pub mod history;
+pub mod install_count;
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod marketplace;
 pub mod models;
 pub mod pipeline;
@@ -91,11 +94,9 @@ pub fn init() -> Result<&'static Backend, String> {
     notes.extend(account_notes);
 
     // The history: the signed-in account's Munrel history (shared with the
-    // other Munrel apps of that account), else this app's own folder; the
-    // file of earlier versions is brought in once.
-    if let Some(session) = session.as_ref() {
-        history::use_account(&session.user_id);
-    }
+    // other Munrel apps of that account), else the local one; the file of
+    // earlier versions is brought in once.
+    history::start(session.as_ref().map(|s| s.user_id.as_str()));
     match history::import_legacy() {
         Ok(0) => {}
         Ok(count) => tracing::info!(count, "earlier history imported"),
@@ -126,28 +127,27 @@ pub fn init() -> Result<&'static Backend, String> {
     };
     let backend = BACKEND.get_or_init(|| backend);
     // A version change since the last launch = an installed update (reported
-    // only with telemetry on); then the daily check, only if the user turned
-    // it on. Neither blocks the start.
+    // only with telemetry on); then the automatic check, unless the user
+    // turned it off. Neither blocks the start.
     updates::note_launch();
-    updates::check_on_launch();
-    if backend.signed_in() {
-        backend.spawn(async {
-            loop {
-                if let Err(error) = models::refresh_catalog().await {
-                    tracing::debug!(%error, "startup catalogue refresh failed; keeping cached rows");
-                }
-                #[cfg(not(any(target_os = "ios", target_os = "android")))]
-                crate::main_window::notify_model_catalog_refreshed();
-                if scribe::available() {
-                    scribe::refresh_catalog(|| {
-                        #[cfg(not(any(target_os = "ios", target_os = "android")))]
-                        crate::main_window::notify_model_catalog_refreshed();
-                    });
-                }
-                tokio::time::sleep(std::time::Duration::from_secs(3 * 3600)).await;
+    updates::start_auto_check();
+    install_count::start();
+    backend.spawn(async {
+        loop {
+            if let Err(error) = models::refresh_catalog().await {
+                tracing::debug!(%error, "startup catalogue refresh failed; keeping cached rows");
             }
-        });
-    }
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            crate::main_window::notify_model_catalog_refreshed();
+            if scribe::available() {
+                scribe::refresh_catalog(|| {
+                    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                    crate::main_window::notify_model_catalog_refreshed();
+                });
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3 * 3600)).await;
+        }
+    });
     Ok(backend)
 }
 
@@ -200,12 +200,8 @@ impl Backend {
     /// Who is signed in, as the window shows it. The tokens are already in
     /// the OS secret store (`cloud::Cloud` writes them there).
     pub fn store_session(&self, session: &Session) -> Result<(), String> {
-        // First sign-in of this run: the next takes go to the account's
-        // history (an account switch needs a restart).
-        history::use_account(&session.user_id);
-        if let Err(error) = history::import_legacy() {
-            tracing::warn!(%error, "earlier history not imported");
-        }
+        // The history folders do not change during a run: what was dictated
+        // locally joins the account at the next launch (`history::start`).
         *lock(&self.session) = Some(session.clone());
         Ok(())
     }

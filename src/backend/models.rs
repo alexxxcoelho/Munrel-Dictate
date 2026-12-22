@@ -33,7 +33,7 @@ use munrel_model_install::munrel_install::InstallationManager;
 use munrel_model_install::{ModelRoots, ModelService, Platform};
 use munrel_models::{ModelCapability, ModelInstallState, ModelKind};
 
-use crate::backend::cloud::{Cloud, CloudError, RemoteModel};
+use crate::backend::cloud::{Cloud, RemoteModel};
 use crate::core::advanced::{self, Format};
 use crate::core::default_model;
 use crate::core::paths;
@@ -243,7 +243,7 @@ pub fn refreshed_this_session() -> bool {
 }
 
 /// `GET /api/local-models` (Munrel's catalogue, speech rows), then publish the installable rows into the
-/// service. Requires a signed-in account: the gateway gates the catalogue.
+/// service. No account needed.
 pub async fn refresh_catalog() -> Result<usize, String> {
     if REFRESHING.swap(true, Ordering::SeqCst) {
         return Err("Le catalogue est déjà en cours de mise à jour.".into());
@@ -255,24 +255,8 @@ pub async fn refresh_catalog() -> Result<usize, String> {
 
 async fn refresh_catalog_inner() -> Result<usize, String> {
     let backend = crate::backend::get().ok_or("Démarrage incomplet.")?;
-    let session = backend
-        .session()
-        .ok_or("Connectez-vous pour télécharger les modèles du catalogue.")?;
     let cloud = Cloud::new(&backend.settings().gateway_url);
-    let rows = match cloud.catalog(&session).await {
-        Ok(rows) => rows,
-        Err(CloudError::Unauthorized) => {
-            let next = cloud
-                .refresh(&session)
-                .await
-                .map_err(|e| e.user_message())?;
-            backend
-                .store_session(&next)
-                .map_err(|e| format!("session : {e}"))?;
-            cloud.catalog(&next).await.map_err(|e| e.user_message())?
-        }
-        Err(error) => return Err(error.user_message()),
-    };
+    let rows = cloud.catalog().await.map_err(|e| e.user_message())?;
     let roots = roots();
     let platform = Platform::current();
     let count = rows

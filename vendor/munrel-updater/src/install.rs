@@ -58,6 +58,20 @@ pub fn stage(package: &VerifiedPackage, version: &str) -> Result<Staged, UpdateE
 /// Starts the helper on `staged`, detached from this process. The caller
 /// quits right after: the helper waits for it, then swaps and relaunches.
 pub fn hand_over(staged: &Staged) -> Result<(), UpdateError> {
+    start_helper(staged, true)
+}
+
+/// The user is quitting for good: swaps the app without starting it again.
+/// macOS only (two renames). A Windows installer takes long enough to collide
+/// with an app reopened at once: `Ok(false)`, nothing is done there.
+pub fn apply_on_quit(staged: &Staged) -> Result<bool, UpdateError> {
+    match staged {
+        Staged::App { .. } => start_helper(staged, false).map(|()| true),
+        Staged::Installer { .. } => Ok(false),
+    }
+}
+
+fn start_helper(staged: &Staged, relaunch: bool) -> Result<(), UpdateError> {
     let mut helper = helper_path()?;
     // Windows: the installer rewrites the app's folder, helper included, and a
     // running .exe is locked — the helper runs from a copy beside the installer.
@@ -70,6 +84,9 @@ pub fn hand_over(staged: &Staged) -> Result<(), UpdateError> {
     }
     let mut command = Command::new(&helper);
     command.arg("--pid").arg(std::process::id().to_string());
+    if !relaunch {
+        command.arg("--no-relaunch");
+    }
     match staged {
         Staged::App { app, target } => {
             command.arg("--staged").arg(app).arg("--target").arg(target);
@@ -135,6 +152,20 @@ fn file_safe(version: &str) -> String {
         .collect()
 }
 
+/// Removes what earlier versions left staged in `dir` (downloaded, never
+/// applied): the entries whose name starts with `prefix`.
+#[cfg(any(target_os = "macos", windows))]
+fn remove_stale(dir: &std::path::Path, prefix: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        if entry.file_name().to_string_lossy().starts_with(prefix) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 // ---------------------------------------------------------------- macOS
 
 #[cfg(target_os = "macos")]
@@ -172,8 +203,9 @@ fn platform_stage(
         .parent()
         .ok_or_else(|| UpdateError::Install("bundle sans dossier".into()))?;
     // Next to the app, under another name: same volume, the swap is a rename.
-    let folder = parent.join(format!(".{name}.update-{}", file_safe(version)));
-    let _ = std::fs::remove_dir_all(&folder);
+    let prefix = format!(".{name}.update-");
+    remove_stale(parent, &prefix);
+    let folder = parent.join(format!("{prefix}{}", file_safe(version)));
     std::fs::create_dir_all(&folder).map_err(|e| err("dossier de la mise à jour", e))?;
     let staged = (|| {
         let app = extract_app_tarball(bytes, &folder)?;
@@ -245,8 +277,15 @@ fn platform_stage(
 ) -> Result<Staged, UpdateError> {
     use std::io::Read;
 
-    let dir = std::env::temp_dir().join(format!("munrel-update-{}", file_safe(version)));
-    let _ = std::fs::remove_dir_all(&dir);
+    // Named after the app: two Munrel apps may each have an update waiting.
+    let exe = std::env::current_exe().map_err(|e| err("exécutable", e))?;
+    let app = exe
+        .file_stem()
+        .map(|n| file_safe(&n.to_string_lossy()))
+        .unwrap_or_default();
+    let prefix = format!("munrel-update-{app}-v");
+    remove_stale(&std::env::temp_dir(), &prefix);
+    let dir = std::env::temp_dir().join(format!("{prefix}{}", file_safe(version)));
     std::fs::create_dir_all(&dir).map_err(|e| err("dossier temporaire", e))?;
     let installer = dir.join("munrel-setup.exe");
     if bytes.starts_with(b"PK") {

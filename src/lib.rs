@@ -27,6 +27,7 @@ pub mod mobile;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 pub mod mobile_bridge;
 /// Réglages › Modèles.
+#[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod models_tab;
 #[cfg(not(any(target_os = "ios", target_os = "android")))]
 pub mod notch;

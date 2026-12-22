@@ -160,6 +160,18 @@ pub struct Settings {
     /// Anonymous install id, generated the first time telemetry is enabled
     /// and erased as soon as it is turned off (see [`Settings::sanitize`]).
     pub install_id: String,
+    /// The anonymous install count (`backend::install_count`): the user's
+    /// choice, `None` while it was never put to them. A new install is asked
+    /// at the end of the onboarding, where the switch is on; one from before
+    /// the count existed stays off unless the user turns it on.
+    pub install_count: Option<bool>,
+    /// Random id of the install count, unrelated to `install_id` and to the
+    /// account; erased as soon as the count is turned off.
+    pub install_count_id: String,
+    /// The day (UTC, `YYYY-MM-DD`) of the last report.
+    pub install_count_day: String,
+    /// The install count was announced to an install older than it.
+    pub install_count_announced: bool,
     /// Finished dictations (drives the upsell card cadence and nothing else).
     pub usage_count: u32,
     /// The « Passer à Munrel » card was refused (its « × »): it never comes
@@ -167,9 +179,11 @@ pub struct Settings {
     pub upsell_off: bool,
     /// `usage_count` when the card last appeared (`core::upsell` cadence).
     pub upsell_shown_at: Option<u32>,
-    /// Look for a new version at launch, at most once a day. Off by default:
-    /// no network call without the user's say-so (`core::updates`).
-    pub update_check_auto: bool,
+    /// Look for a new version after launch, then every few hours
+    /// (`core::updates`). On by default. Earlier versions wrote another key,
+    /// `update_check_auto`, always `false` as no screen offered the choice: it
+    /// is ignored, so that it does not pass for a refusal.
+    pub auto_update_check: bool,
     /// When updates were last looked for (RFC 3339), automatically or not.
     pub update_checked_at: Option<String>,
     /// The version that ran last; a different one at launch means an update
@@ -235,10 +249,14 @@ impl Default for Settings {
             onboarded: false,
             onboarding_step: String::new(),
             install_id: String::new(),
+            install_count: None,
+            install_count_id: String::new(),
+            install_count_day: String::new(),
+            install_count_announced: false,
             usage_count: 0,
             upsell_off: false,
             upsell_shown_at: None,
-            update_check_auto: false,
+            auto_update_check: true,
             update_checked_at: None,
             last_run_version: String::new(),
             marketing_consent_at: None,
@@ -351,6 +369,13 @@ impl Settings {
         if !self.telemetry_opt_in {
             self.install_id.clear();
         }
+        if self.install_count != Some(true) {
+            self.install_count_id.clear();
+            self.install_count_day.clear();
+        }
+        if uuid::Uuid::parse_str(&self.install_count_id).is_err() {
+            self.install_count_id.clear();
+        }
         self.update_checked_at = self
             .update_checked_at
             .take()
@@ -378,6 +403,33 @@ impl Settings {
             .chars()
             .take(64)
             .collect();
+    }
+
+    /// What the install count's switch shows.
+    pub fn install_count_shown(&self) -> bool {
+        self.install_count.unwrap_or(!self.onboarded)
+    }
+
+    /// The onboarding ended: its last step showed the install count's switch,
+    /// so what it showed becomes the choice.
+    pub fn complete_onboarding(&mut self) {
+        if !self.onboarded && self.install_count.is_none() {
+            self.install_count = Some(true);
+        }
+        self.onboarded = true;
+    }
+
+    /// The id to report on `today`, or `None` when nothing is to be sent. The
+    /// day is taken at once: a report that fails is not sent again.
+    pub fn take_install_report(&mut self, today: &str) -> Option<String> {
+        if !self.onboarded || self.install_count != Some(true) || self.install_count_day == today {
+            return None;
+        }
+        if self.install_count_id.is_empty() {
+            self.install_count_id = uuid::Uuid::new_v4().to_string();
+        }
+        self.install_count_day = today.to_owned();
+        Some(self.install_count_id.clone())
     }
 
     /// The anonymous install id, created on first use (telemetry only).
@@ -560,6 +612,61 @@ mod tests {
     }
 
     #[test]
+    fn the_unoffered_update_choice_of_earlier_versions_is_ignored() {
+        let earlier: Settings =
+            serde_json::from_str(r#"{"update_check_auto":false}"#).expect("settings");
+        assert!(earlier.auto_update_check);
+        let refused: Settings =
+            serde_json::from_str(r#"{"auto_update_check":false}"#).expect("settings");
+        assert!(!refused.auto_update_check);
+    }
+
+    #[test]
+    fn the_install_count_waits_for_the_end_of_the_onboarding() {
+        let mut settings = Settings::default();
+        assert!(settings.install_count_shown());
+        assert_eq!(settings.take_install_report("2027-01-01"), None);
+        settings.complete_onboarding();
+        let id = settings
+            .take_install_report("2027-01-01")
+            .expect("first report");
+        assert_eq!(
+            settings.take_install_report("2027-01-01"),
+            None,
+            "once a day"
+        );
+        assert_eq!(settings.take_install_report("2027-01-02"), Some(id.clone()));
+        settings.install_count = Some(false);
+        settings.sanitize();
+        assert!(settings.install_count_id.is_empty());
+        settings.install_count = Some(true);
+        assert_ne!(
+            settings.take_install_report("2027-01-02"),
+            Some(id),
+            "a new id after a refusal"
+        );
+    }
+
+    #[test]
+    fn a_refused_install_count_is_never_sent() {
+        let mut settings = Settings {
+            install_count: Some(false),
+            ..Settings::default()
+        };
+        settings.complete_onboarding();
+        assert_eq!(settings.take_install_report("2027-01-01"), None);
+    }
+
+    #[test]
+    fn an_install_older_than_the_count_stays_out_of_it() {
+        let mut earlier: Settings =
+            serde_json::from_str(r#"{"onboarded":true}"#).expect("settings");
+        assert!(!earlier.install_count_shown());
+        earlier.complete_onboarding();
+        assert_eq!(earlier.take_install_report("2027-01-01"), None);
+    }
+
+    #[test]
     fn defaults_are_the_offline_ones() {
         let settings = Settings::default();
         assert!(
@@ -570,8 +677,8 @@ mod tests {
         assert!(settings.auto_paste && settings.auto_copy);
         assert!(!settings.telemetry_opt_in, "telemetry must be opt-in");
         assert!(
-            !settings.update_check_auto,
-            "no update check without the user's say-so"
+            settings.auto_update_check,
+            "updates are looked for unless turned off"
         );
         assert!(!settings.advanced_mode);
         assert_eq!(settings.model_id, None);

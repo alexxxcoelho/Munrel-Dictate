@@ -22,6 +22,9 @@
 //!    or runs the Windows installer with the channel's arguments — starts it
 //!    again, and puts the old one back on any failure.
 //!
+//! [`Flow`] chains them the way every Munrel app does: found and downloaded in
+//! the background, applied when the user restarts.
+//!
 //! The manifest and signature formats are the ones of `tauri-plugin-updater`
 //! (minisign, Ed25519; key and signature as base64 of their text files), so an
 //! existing release pipeline keeps working.
@@ -30,11 +33,13 @@
 //! (feature `store`, Mac App Store sandbox, MSIX package) or a platform with no
 //! published package (Linux, mobile) does not offer it.
 
+mod flow;
 mod install;
 mod manifest;
 mod verify;
 
-pub use install::{hand_over, helper_path, stage, Staged, HELPER_NAME};
+pub use flow::{Flow, FlowState};
+pub use install::{apply_on_quit, hand_over, helper_path, stage, Staged, HELPER_NAME};
 pub use manifest::{Manifest, PlatformEntry};
 pub use verify::verify_signature;
 
@@ -86,7 +91,7 @@ impl Channel {
 /// Largest update archive accepted.
 const MAX_DOWNLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum UpdateError {
     #[error("mise à jour intégrée indisponible : {0}")]
     Unavailable(String),

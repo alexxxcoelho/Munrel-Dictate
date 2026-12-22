@@ -355,7 +355,13 @@ mod tests {
             "Preset · 02:18 · 1.4 s"
         );
         assert_eq!(version_meta("Preset", None), "Preset");
-        let facts = timing_facts(Some(800), None, |t| format!("t {t}"), |t| format!("p {t}"));
+        let facts = timing_facts(
+            Some(800),
+            &[],
+            |t| format!("t {t}"),
+            |t| format!("p {t}"),
+            |n, t| format!("{n} {t}"),
+        );
         assert_eq!(facts, ["t 800 ms"]);
     }
 

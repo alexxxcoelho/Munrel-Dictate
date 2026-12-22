@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Bottom tab bar of a phone app: a hairline, then one equal-width button per
+// tab (icon over label). The home-indicator area below it is the host's.
+
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Divider } from "../munrel/atoms/divider.slint";
+import { MobileTokens } from "tokens.slint";
+
+export struct MobileTab {
+    id: string,
+    label: string,
+    // Path data (Icons.*).
+    icon: string,
+    // Short count or mark on the icon; empty = none.
+    badge: string,
+}
+
+component MobileTabItem inherits Rectangle {
+    in property <MobileTab> entry;
+    in property <bool> active;
+    callback clicked();
+
+    property <color> ink: root.active ? Theme.accent : Theme.text-tertiary;
+
+    height: 54px;
+    horizontal-stretch: 1;
+    background: transparent;
+    accessible-role: tab;
+    accessible-label: root.entry.badge == "" ? root.entry.label : root.entry.label + " " + root.entry.badge;
+    accessible-action-default => { root.clicked(); }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                d: root.entry.icon;
+                size: 20px;
+                color: root.ink;
+            }
+        }
+        Text {
+            text: root.entry.label;
+            font-size: Theme.font-caption;
+            font-weight: root.active ? 600 : 500;
+            color: root.ink;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.entry.badge != "" : Rectangle {
+        x: root.width / 2 + 6px;
+        y: 5px;
+        width: Math.max(16px, mark.preferred-width + 8px);
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.accent;
+
+        mark := Text {
+            text: root.entry.badge;
+            font-size: Theme.font-caption;
+            font-weight: 700;
+            color: Theme.accent-ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component MobileTabBar inherits VerticalLayout {
+    in property <[MobileTab]> tabs;
+    in property <string> active-id;
+    callback picked(string);
+
+    Divider {}
+
+    Rectangle {
+        height: 56px;
+        background: MobileTokens.bar-surface;
+
+        HorizontalLayout {
+            for tab-entry in root.tabs : MobileTabItem {
+                entry: tab-entry;
+                active: root.active-id == tab-entry.id;
+                clicked => { root.picked(tab-entry.id); }
+            }
+        }
+    }
+}

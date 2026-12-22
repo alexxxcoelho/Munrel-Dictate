@@ -169,6 +169,7 @@ pub fn refresh() {
         // Confidentialité
         g.set_telemetry_available(crate::core::analytics::is_available());
         g.set_telemetry(s.telemetry_opt_in);
+        g.set_install_count(s.install_count_shown());
         // Compte
         let session = backend.and_then(|b| b.session());
         g.set_signed_in(session.is_some());
@@ -180,6 +181,8 @@ pub fn refresh() {
             apply_summary_to_global(&g, &summary);
         }
         // À propos
+        g.set_auto_update_check(s.auto_update_check);
+        g.set_auto_update_available(backend::updates::available());
         g.set_version(backend::APP_VERSION.into());
         g.set_update_status(update_status(&backend::updates::state()).into());
     });
@@ -260,6 +263,7 @@ fn set_flag(key: &str, on: bool) {
     match key {
         "launch_at_login" => app::save(|s| s.launch_at_login = on),
         "tips" => app::save(|s| s.tips_off = !on),
+        "auto_update_check" => app::save(|s| s.auto_update_check = on),
         "sound_effects" => app::save(|s| s.sound_effects = on),
         "normalize_level" => app::save(|s| s.normalize_level = on),
         "mute_other_apps" => app::save(|s| s.mute_other_apps = on),
@@ -298,10 +302,20 @@ fn set_flag(key: &str, on: bool) {
             });
             tracing::info!(enabled = on, "telemetry preference changed");
         }
+        "install_count" => {
+            if let Err(error) = backend::install_count::set_enabled(on) {
+                tracing::warn!(%error, "install count choice not saved");
+            }
+        }
         "marketing" => send_marketing_consent(on),
         "speak_to_edit" => {
             app::save(|s| s.speak_to_edit_enabled = on);
             refresh_ai_settings();
+        }
+        "decision_enabled" if on && !signed_in() => {
+            // The switch goes back to off.
+            refresh_ai_settings();
+            ask_sign_in("sign-in-suggestions");
         }
         "decision_enabled" => {
             let route = if on {
@@ -537,6 +551,12 @@ pub fn about_phase(
             String::new(),
             percent.map_or(-1.0, |p| f32::from(p.min(100)) / 100.0),
         ),
+        UpdateState::Ready { version, notes } => (
+            "ready",
+            version.clone(),
+            notes.clone().unwrap_or_default(),
+            -1.0,
+        ),
         UpdateState::Restarting { version } => ("restarting", version.clone(), String::new(), -1.0),
         UpdateState::Failed { .. } => ("error", String::new(), String::new(), -1.0),
     }
@@ -568,7 +588,7 @@ fn action(id: &str, arg: &str) {
         "tips_reset" => app::save(|s| s.tips_seen.clear()),
         // The rail's link, and À propos › Mises à jour (shared ids with Munrel).
         "check_updates" | "app.check_for_update" => app::check_updates(),
-        "app.install_update" => backend::updates::install(),
+        "app.install_update" => app::install_update(),
         "mic_test" => {
             let device = app::settings().input_device.unwrap_or_default();
             munrel_first_run::host::audio("mic_test", &device);
@@ -655,7 +675,7 @@ fn action(id: &str, arg: &str) {
             }
         }
         "sign_out" => sign_out(),
-        "sign_in" => app::require_account(),
+        "sign_in" => app::sign_in(),
         other => tracing::warn!(id = other, "settings: unknown action"),
     }
 }
@@ -994,10 +1014,8 @@ fn models_status_line() -> String {
             models::cached().len(),
             app::short_date(&at)
         )
-    } else if backend::get().is_some_and(|b| b.signed_in()) {
-        tr!("Catalogue jamais chargé.")
     } else {
-        tr!("Connectez-vous pour télécharger les modèles du catalogue.")
+        tr!("Catalogue jamais chargé.")
     }
 }
 
@@ -1049,10 +1067,7 @@ fn set_models_status(status: String) {
 }
 
 fn refresh_catalog_if_stale() {
-    if !models::refreshed_this_session()
-        && !models::is_refreshing()
-        && backend::get().is_some_and(|b| b.signed_in())
-    {
+    if !models::refreshed_this_session() && !models::is_refreshing() {
         refresh_catalog();
     }
 }
@@ -1061,12 +1076,6 @@ pub(crate) fn refresh_catalog() {
     let Some(backend) = backend::get() else {
         return;
     };
-    if !backend.signed_in() {
-        set_models_status(tr!(
-            "Connectez-vous pour télécharger les modèles du catalogue."
-        ));
-        return;
-    }
     set_models_status(tr!("Mise à jour du catalogue…"));
     with_data(|g| g.set_models_refreshing(true));
     backend.spawn(async move {
@@ -1356,17 +1365,12 @@ fn sign_out() {
     with_data(|g| g.set_account_busy(true));
     backend.spawn(async move {
         let result = cloud.sign_out().await;
+        backend::cloud::forget_cached_decision_credential().await;
         backend::ui(move || {
             with_data(|g| g.set_account_busy(false));
             match result {
                 Ok(()) => {
-                    if let Some(backend) = backend::get() {
-                        backend.clear_session();
-                    }
-                    with_data(|g| g.set_account_message(tr!("Déconnecté.").into()));
-                    refresh();
-                    // The account is required: the sign-in step opens again.
-                    app::require_account();
+                    app::account_left();
                 }
                 Err(error) => with_data(|g| g.set_account_message(error.user_message().into())),
             }
@@ -1385,14 +1389,12 @@ fn delete_account() {
     });
     backend.spawn(async move {
         let result = cloud.delete_account().await;
+        backend::cloud::forget_cached_decision_credential().await;
         backend::ui(move || {
             with_data(|g| g.set_account_busy(false));
             match result {
                 Ok(()) => {
-                    if let Some(backend) = backend::get() {
-                        backend.clear_session();
-                    }
-                    app::require_account();
+                    app::account_left();
                 }
                 Err(error) => with_data(|g| g.set_account_message(error.user_message().into())),
             }
@@ -1512,6 +1514,10 @@ pub(crate) fn refresh_ai_settings() {
     let service_label = backend::ai::active_service_label(&s);
     let can_undo = backend::ai::last_undo_entry().is_some();
 
+    with_window(|w| {
+        w.global::<crate::AiModelsData>()
+            .set_signed_out(!signed_in())
+    });
     with_data(|g| {
         g.set_ai_preset_names(strings(preset_names));
         g.set_ai_preset_current(preset_current);
@@ -1521,7 +1527,7 @@ pub(crate) fn refresh_ai_settings() {
         g.set_can_undo_edit(can_undo);
         g.set_is_ios(cfg!(target_os = "ios"));
         g.set_account_recharge_allowed(backend::ai::recharge_allowed());
-        let route = munrel_providers::load_decision_route(backend::providers::host());
+        let route = backend::providers::decision_route();
         let managed = backend::providers::cached_decision_models();
         let details = backend::providers::cached_decision_details();
         let free_word = crate::tr!("Gratuit");
@@ -1642,6 +1648,18 @@ pub(crate) fn refresh_ai_settings() {
         g.set_decision_has_custom_key(munrel_providers::has_custom_decision_key(
             backend::providers::host(),
         ));
+    });
+}
+
+fn signed_in() -> bool {
+    backend::get().is_some_and(|b| b.signed_in())
+}
+
+/// The « Connexion requise » dialog: `sign-in-ai` | `sign-in-suggestions`.
+pub fn ask_sign_in(dialog: &str) {
+    with_window(|w| {
+        w.global::<crate::SettingsNav>()
+            .invoke_open_modal(dialog.into(), -1)
     });
 }
 
@@ -1981,6 +1999,11 @@ mod tests {
             about_phase(&available),
             ("available", "1.2.0".into(), "Notes".into(), -1.0)
         );
+        let ready = UpdateState::Ready {
+            version: "1.2.0".into(),
+            notes: None,
+        };
+        assert_eq!(about_phase(&ready).0, "ready");
         let downloading = UpdateState::Downloading {
             version: "1.2.0".into(),
             percent: Some(50),

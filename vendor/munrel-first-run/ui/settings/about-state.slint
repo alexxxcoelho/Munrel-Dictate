@@ -31,7 +31,7 @@ export global AboutState {
 
     // ---- Update (munrel-updater)
     // "idle" | "checking" | "up-to-date" | "available" | "downloading" | "installing"
-    // | "restarting" | "error".
+    // | "ready" (downloaded, a restart applies it) | "restarting" | "error".
     in-out property <string> update-state: "idle";
     in-out property <string> update-version;
     in-out property <string> update-notes;

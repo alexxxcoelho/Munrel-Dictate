@@ -58,6 +58,9 @@ export global AiModelsData {
     in property <[AiKeyedB]> keyed;
     in property <[AiConnectionB]> endpoints;
     in property <bool> managed-enabled: true;
+    // An app that runs without an account sets it when nobody is signed in:
+    // what needs one (managed AI, decision model) then shows as off.
+    in property <bool> signed-out;
     in property <bool> openai-enabled: true;
     in property <bool> openai-connected;
     in property <bool> openai-pending;

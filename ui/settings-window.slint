@@ -27,6 +27,8 @@ import {
 // Réglages › Modèles: the pages of the providers and their models (shared crate).
 import { ProvidersPageB, ProviderModelsPageB, AddEndpointModal } from "@munrel-first-run/settings/ai-providers.slint";
 import { SettingsNav } from "@munrel-first-run/settings/settings-nav.slint";
+import { SmallButton } from "@munrel-first-run/munrel/atoms/small-button.slint";
+import { ModalDialog, ModalContent, ModalFooter } from "@munrel-first-run/munrel/organisms/modal-overlay.slint";
 
 export component SettingsWindow inherits Window {
     default-font-family: Theme.font;
@@ -164,6 +166,34 @@ export component SettingsWindow inherits Window {
         y: 0px;
         width: root.width;
         height: root.height;
+    }
+    // Something that needs an account was switched on without one.
+    if SettingsNav.modal == "sign-in-ai" || SettingsNav.modal == "sign-in-suggestions" : ModalDialog {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        title: @tr("Connexion requise");
+        description: SettingsNav.modal == "sign-in-ai"
+            ? @tr("Impossible d’activer l’IA managée Munrel sans compte : connectez-vous d’abord. Vos clés API, ChatGPT et vos modèles locaux fonctionnent sans compte.")
+            : @tr("Impossible d’activer les suggestions de preset sans compte : connectez-vous d’abord. Les presets liés à une app ou à un site restent proposés.");
+        close => { SettingsNav.close-modal(); }
+        submit => {
+            SettingsNav.close-modal();
+            SettingsData.action("sign_in", "");
+        }
+        ModalContent { }
+        ModalFooter {
+            SmallButton { text: @tr("Annuler"); clicked => { SettingsNav.close-modal(); } }
+            SmallButton {
+                kind: "primary";
+                text: @tr("Se connecter");
+                clicked => {
+                    SettingsNav.close-modal();
+                    SettingsData.action("sign_in", "");
+                }
+            }
+        }
     }
     // The selects unfold here, over everything (never a PopupWindow).
     PickerLayerHost {

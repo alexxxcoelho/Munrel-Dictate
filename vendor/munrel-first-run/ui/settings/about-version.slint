@@ -18,7 +18,7 @@ export component AboutUpdateRow inherits SettingsRow {
         || self.phase == "installing" || self.phase == "restarting";
 
     label: @tr("Mises à jour");
-    description: self.phase == "available" && AboutState.update-notes != "" ? AboutState.update-notes
+    description: (self.phase == "available" || self.phase == "ready") && AboutState.update-notes != "" ? AboutState.update-notes
         : AboutState.checked-at != "" && (self.phase == "up-to-date" || self.phase == "idle")
             ? @tr("Dernière vérification : {}", AboutState.checked-at) : "";
 
@@ -43,6 +43,10 @@ export component AboutUpdateRow inherits SettingsRow {
         tone: "warning";
         text: @tr("Version {} disponible", AboutState.update-version);
     }
+    if AboutState.distribution == "direct" && root.phase == "ready" : SettingsStatus {
+        tone: "success";
+        text: @tr("Version {} prête à installer", AboutState.update-version);
+    }
     if AboutState.distribution == "direct" && root.phase == "error" : SettingsStatus {
         tone: "error";
         text: @tr("Échec");
@@ -50,10 +54,13 @@ export component AboutUpdateRow inherits SettingsRow {
     if AboutState.distribution == "direct" && !root.busy : VerticalLayout {
         alignment: center;
         SettingsButton {
-            text: root.phase == "available" ? @tr("Installer et redémarrer")
+            text: root.phase == "ready" ? @tr("Redémarrer pour mettre à jour")
+                : root.phase == "available" ? @tr("Installer et redémarrer")
                 : root.phase == "error" ? @tr("Réessayer") : @tr("Vérifier");
             clicked => {
-                if (root.phase == "available") {
+                if (root.phase == "ready") {
+                    root.action("app.install_update", "");
+                } else if (root.phase == "available") {
                     AboutState.update-state = "downloading";
                     AboutState.update-progress = -1;
                     root.action("app.install_update", "");

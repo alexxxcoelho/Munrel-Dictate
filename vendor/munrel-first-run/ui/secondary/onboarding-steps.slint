@@ -58,6 +58,9 @@ export component OnboardingSteps inherits Rectangle {
     property <bool> account-password-visible;
     property <bool> account-advanced;
 
+    // Dictate's anonymous install count, announced on the last step.
+    property <bool> install-count: OnboardingConfig.get("echo.install_count", OnboardingConfig.revision) != "false";
+
     // Signed in on the account step: advance once the confirmation was seen.
     Timer {
         interval: 900ms;
@@ -482,6 +485,14 @@ export component OnboardingSteps inherits Rectangle {
                     vertical-alignment: center;
                 }
                 for key in root.hotkey : HeroKey { text: key; }
+            }
+            if root.dictate : HeroCard {
+                HeroSettingRow {
+                    label: @tr("Compter cette installation");
+                    description: @tr("Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité.");
+                    last: true;
+                    Switch { large: true; checked <=> root.install-count; toggled(on) => { OnboardingConfig.set("echo.install_count", on ? "true" : "false"); } }
+                }
             }
         }
 

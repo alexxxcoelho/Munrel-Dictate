@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Top bar of a pushed phone screen: back, title, one trailing action. The
+// status-bar area above it is the host's.
+
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+
+// A 44px round touch target around one icon.
+component TopBarButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    callback clicked();
+
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background: ta.pressed ? Theme.bg-control : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Icon {
+        d: root.glyph;
+        size: 22px;
+        color: Theme.text-primary;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+export component MobileTopBar inherits Rectangle {
+    in property <string> title;
+    in property <bool> show-back: true;
+    in property <string> back-label: @tr("Retour");
+    // Empty icon = no trailing action. The label is what a screen reader says.
+    in property <string> action-icon;
+    in property <string> action-label;
+    callback back();
+    callback action();
+
+    height: 52px;
+    background: Theme.bg-base;
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 4px;
+
+        // Both sides keep their 44px so the title stays centred.
+        Rectangle {
+            width: 44px;
+            if root.show-back : TopBarButton {
+                glyph: Icons.chevron-left;
+                label: root.back-label;
+                clicked => { root.back(); }
+            }
+        }
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.title;
+            font-size: 17px;
+            font-weight: 600;
+            color: Theme.text-primary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle {
+            width: 44px;
+            if root.action-icon != "" : TopBarButton {
+                glyph: root.action-icon;
+                label: root.action-label;
+                clicked => { root.action(); }
+            }
+        }
+    }
+}

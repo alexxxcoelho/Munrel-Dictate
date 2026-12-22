@@ -56,6 +56,8 @@ pub struct PopoverState {
     /// « Nettoyage Scribe »: on, and whether Scribe can run at all.
     pub scribe_on: bool,
     pub scribe_ready: bool,
+    /// An update is downloaded: a restart applies it.
+    pub update_ready: bool,
     pub open: Option<Sub>,
 }
 
@@ -148,7 +150,7 @@ pub fn rows(state: &PopoverState) -> Vec<Row> {
         }));
         out
     };
-    match state.open {
+    let mut out = match state.open {
         Some(Sub::Microphone) => sub(tr!("Micro"), &state.mics, state.mic_current, "mic"),
         Some(Sub::Model) => sub(tr!("Modèle"), &state.models, state.model_current, "model"),
         Some(Sub::Language) => sub(
@@ -198,7 +200,19 @@ pub fn rows(state: &PopoverState) -> Vec<Row> {
             Row::separator("sep-2"),
             Row::new("quit", RowKind::Entry, tr!("Quitter")),
         ],
+    };
+    if state.open.is_none() && state.update_ready {
+        let update = Row {
+            enabled: !state.busy,
+            ..Row::new(
+                "update",
+                RowKind::Entry,
+                tr!("Redémarrer pour mettre à jour"),
+            )
+        };
+        out.splice(0..0, [update, Row::separator("sep-update")]);
     }
+    out
 }
 
 /// What a click on a row id means (pure).
@@ -215,6 +229,7 @@ pub enum Pick {
     History,
     Import,
     Settings,
+    Update,
     Quit,
 }
 
@@ -243,6 +258,7 @@ impl Pick {
             "history" => Pick::History,
             "import" => Pick::Import,
             "settings" => Pick::Settings,
+            "update" => Pick::Update,
             "quit" => Pick::Quit,
             _ => return None,
         })
@@ -579,6 +595,7 @@ fn picked(id: &str) {
                 crate::notch::refresh_preset();
                 crate::settings_window::refresh_ai_settings();
                 crate::main_window::refresh_all();
+                crate::app::offer_ai();
             }
             set_open(None);
             refresh();
@@ -598,6 +615,10 @@ fn picked(id: &str) {
         Pick::Settings => {
             hide();
             crate::app::open_settings("general");
+        }
+        Pick::Update => {
+            hide();
+            crate::app::install_update();
         }
         Pick::Quit => {
             hide();
@@ -701,6 +722,10 @@ pub fn refresh() {
         s.preset_current = preset_current;
         s.scribe_on = settings.scribe_enabled && scribe_ready;
         s.scribe_ready = scribe_ready;
+        s.update_ready = matches!(
+            backend::updates::state(),
+            crate::core::updates::UpdateState::Ready { .. }
+        );
     });
     let step = dictation::processing_step();
     with_window(|w| {
@@ -790,6 +815,7 @@ mod tests {
             preset_current: 1,
             scribe_on: true,
             scribe_ready: true,
+            update_ready: false,
             open: None,
         }
     }
@@ -829,6 +855,34 @@ mod tests {
         assert!(rows.iter().all(|r| r.enabled));
         // No row carries a key: labels only.
         assert!(rows.iter().all(|r| !r.label.contains('⌘')));
+    }
+
+    #[test]
+    fn an_update_that_is_ready_comes_first() {
+        let ready = PopoverState {
+            update_ready: true,
+            ..state()
+        };
+        let list = rows(&ready);
+        assert_eq!(ids(&list)[..3], ["update", "sep-update", "micro"]);
+        assert!(list[0].enabled);
+        assert_eq!(Pick::parse("update"), Some(Pick::Update));
+        // Not in a sub-list, and not under a running take.
+        assert_eq!(
+            rows(&PopoverState {
+                open: Some(Sub::Language),
+                ..ready.clone()
+            })[0]
+                .id,
+            "back"
+        );
+        assert!(
+            !rows(&PopoverState {
+                busy: true,
+                ..ready
+            })[0]
+                .enabled
+        );
     }
 
     #[test]

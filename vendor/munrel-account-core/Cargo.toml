@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 license = "AGPL-3.0-only OR LicenseRef-Munrel-Commercial"
-description = "Munrel account core: email and browser-OAuth sign-in with sign-up attribution, token refresh, session check at launch, sign-out with server revocation, marketing consent, and token storage in the OS secret store (macOS Keychain, Windows Credential Manager) with a private-file fallback. The gateway URL is given by the host app."
+description = "Munrel account core: email and browser-OAuth sign-in with sign-up attribution, token refresh, session check at launch, sign-out with server revocation, marketing consent, and token storage in the OS secret store (macOS and iOS Keychain, Windows Credential Manager, Android Keystore) with a private-file fallback. The gateway URL is given by the host app."
 
 [dependencies]
 async-trait = "0.1"
@@ -19,8 +19,13 @@ tracing = "0.1"
 url = "2.5"
 uuid = { version = "1", features = ["v4"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 security-framework = "3"
+
+# Android Keystore, reached through JNI (MIT OR Apache-2.0).
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+ndk-context = "0.1.1"
 
 # Windows Credential Manager, through the keyring ecosystem (MIT OR Apache-2.0).
 [target.'cfg(target_os = "windows")'.dependencies]

@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+//
+// Bottom sheet of a phone screen: a backdrop that closes on tap and a panel
+// with a title, a close button and the host's content. Instantiate it with
+// `if`, outside any layout, over the whole window:
+//     if root.picking : MobileSheet { safe-bottom: …; dismissed => { … } … }
+
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Divider } from "../munrel/atoms/divider.slint";
+import { MobileTokens } from "tokens.slint";
+
+export component MobileSheet inherits Rectangle {
+    in property <string> title;
+    in property <string> close-label: @tr("Fermer");
+    // Home-indicator inset kept under the panel.
+    in property <length> safe-bottom: 0px;
+    // False while an action runs: neither the backdrop nor the button closes.
+    in property <bool> dismissible: true;
+    callback dismissed();
+
+    background: MobileTokens.sheet-scrim;
+
+    TouchArea {
+        clicked => {
+            if root.dismissible {
+                root.dismissed();
+            }
+        }
+    }
+
+    VerticalLayout {
+        alignment: end;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 12px;
+        padding-bottom: 12px + root.safe-bottom;
+
+        Rectangle {
+            background: MobileTokens.sheet-surface;
+            border-radius: 18px;
+            border-width: 1px;
+            border-color: Theme.border;
+            clip: true;
+
+            // Taps inside the panel stay in it.
+            TouchArea {}
+
+            VerticalLayout {
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 4px;
+
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 8px;
+                    spacing: 8px;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.title;
+                        font-size: 16px;
+                        font-weight: 600;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    // 44px touch target around the 28px disc.
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        accessible-role: button;
+                        accessible-label: root.close-label;
+                        accessible-action-default => {
+                            if root.dismissible {
+                                root.dismissed();
+                            }
+                        }
+
+                        TouchArea {
+                            enabled: root.dismissible;
+                            clicked => { root.dismissed(); }
+                        }
+
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            x: 8px;
+                            y: 8px;
+                            border-radius: 14px;
+                            background: Theme.bg-control;
+
+                            Icon {
+                                d: Icons.close;
+                                size: 14px;
+                                color: Theme.text-secondary;
+                                x: 7px;
+                                y: 7px;
+                            }
+                        }
+                    }
+                }
+
+                Divider {}
+
+                @children
+            }
+        }
+    }
+}

@@ -2418,3 +2418,58 @@ msgstr "Explora el marketplace para instalar presets listos para usar o crea uno
 
 msgid "Parcourir le marketplace"
 msgstr "Explorar el marketplace"
+
+# Phone screens (ui/mobile).
+msgid "Prêt"
+msgstr "Listo"
+
+msgid "Historique"
+msgstr "Historial"
+
+msgid "Importer"
+msgstr "Importar"
+
+msgid "Chargement du catalogue…"
+msgstr "Cargando el catálogo…"
+
+msgid "Vitesse"
+msgstr "Velocidad"
+
+msgid "Précision"
+msgstr "Precisión"
+
+msgid "Supprimer le compte"
+msgstr "Eliminar cuenta"
+
+msgid "Supprimer votre compte supprime définitivement l’intégralité de votre compte Munrel sur toutes les applications Munrel. Cette action est irréversible."
+msgstr "Eliminar su cuenta borra permanentemente toda su cuenta Munrel en todas las aplicaciones Munrel. Esta acción es irreversible."
+
+msgid "Vos dictées et modèles enregistrés localement sur cet appareil seront conservés."
+msgstr "Tus dictados y modelos guardados localmente en este dispositivo se conservarán."
+
+msgid "Suppression…"
+msgstr "Eliminando…"
+
+msgid "Supprimer définitivement"
+msgstr "Eliminar definitivamente"
+
+msgid "Compter cette installation"
+msgstr "Contar esta instalación"
+
+msgid "Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité."
+msgstr "Una vez al día: un identificador aleatorio, la versión y el sistema. Nunca tus dictados ni tu identidad."
+
+msgid "Utilisez l’IA de Munrel"
+msgstr "Usa la IA de Munrel"
+
+msgid "et retrouvez votre"
+msgstr "y encuentra tu"
+
+msgid "historique dans vos"
+msgstr "historial en tus"
+
+msgid "autres apps Munrel."
+msgstr "otras apps de Munrel."
+
+msgid "Demande un compte Munrel."
+msgstr "Requiere una cuenta de Munrel."

@@ -2,24 +2,42 @@
 
 All notable changes to Munrel Dictate are documented in this file.
 
+## Unreleased
+
+### New
+
+- No account needed anymore: install a model and start dictating right away. You are only asked to sign in when you choose Munrel's managed AI. Your own API keys, ChatGPT and local models work without an account.
+- Smart preset suggestions need an account too. Presets linked to an app or website are still suggested without one.
+- Without an account, your history, dictionary and presets stay on this computer. If you sign in later, they join your account the next time the app starts.
+- Munrel Dictate can count installations anonymously: a random identifier, the version and the system, once a day. The last setup step shows it, and you can turn it off there or in Settings › Account. It stays off if you already used the app.
+- Munrel Dictate now downloads new versions in the background. When one is ready, click "Restart to update" in the menu bar panel, the main window or Settings › About. You can turn this off in Settings › About.
+
+## 0.4.3 — 2026-12-22
+
+### New
+
+- No account needed anymore: install a model and start dictating right away. You only need to sign in for managed AI features, such as smart preset suggestions. Your own API keys, ChatGPT and local models work without an account.
+- Without an account, your history, dictionary and presets stay on this computer. If you sign in later, they join your account the next time the app starts.
+- New versions now download in the background. When one is ready, click "Restart to update" in the menu bar panel, the main window or Settings › About. You can turn this off in Settings › About.
+- Munrel Dictate can now count installations anonymously, sending only a random identifier, the app version and your system once a day. The last setup step tells you about it, and you can turn it off there or in Settings › Account. It stays off if you already used the app.
+
 ## 0.4.2 — 2026-12-22
 
 ### New
 
-- Munrel Dictate now tells you when a newer version of one of your installed local models is available. You can update everything in one click or choose to do it later.
-- Models that have been revised since you installed them are now detected and offer an update action in settings.
+- Munrel Dictate now tells you when a newer version of an installed model is available and lets you update it.
+- Presets linked to an app or website are now suggested whenever you dictate there, even with smart suggestions turned off.
 
 ### Improved
 
-- Presets linked to an app or website are now suggested reliably when you dictate there. For example, the email preset is offered in your mail app or webmail.
-- App and website preset suggestions now work even when AI-based suggestions are turned off, or when the content of the active window can't be read.
-- Official presets installed before app and website rules existed now come with sensible defaults, unless you have customized them.
+- System audio capture on macOS now uses the native system audio capture built into macOS. macOS may ask for your permission the first time you use it.
+- The app you are dictating into is now recognized more reliably, so app-specific presets are suggested even when the window's content can't be read.
 
 ### Fixed
 
-- On macOS, system audio capture now works properly with Bluetooth and USB headsets that have a built-in microphone, instead of recording the microphone by mistake.
-- "Mute other apps" no longer silences the sound you are trying to transcribe when system audio is your input source.
-- The quick preset picker's dropdown now stays open while you make your choice.
+- Fixed system audio recording on macOS picking up the microphone instead when using a headset or other output device with a built-in mic.
+- Recording system audio no longer mutes the sound you are trying to capture when "mute other apps" is enabled.
+- The dropdown in the quick preset prompt now stays open while you make your choice.
 
 ## 0.4.0 — 2026-12-22
 

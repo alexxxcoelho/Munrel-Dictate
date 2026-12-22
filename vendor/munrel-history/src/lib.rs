@@ -23,6 +23,7 @@ mod edit;
 pub mod export;
 mod facts;
 mod generated_title;
+pub mod merge;
 mod record;
 mod retranscribe;
 mod suggestion;

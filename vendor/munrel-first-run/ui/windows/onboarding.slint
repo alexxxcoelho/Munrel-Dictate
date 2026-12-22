@@ -103,7 +103,7 @@ export component OnboardingWindow inherits Window {
         { title: @tr("IA"), tagline: [@tr("Choisis le modèle qui"), @tr("répond et règle les"), @tr("décisions intelligentes.")], first-row: 2, skippable: true },
         { title: @tr("Statistiques"), tagline: [@tr("Des statistiques"), @tr("d’usage anonymes ?"), @tr("Jamais l’audio ni"), @tr("le texte dicté.")], first-row: 2, skippable: false },
         { title: @tr("Récapitulatif"), tagline: [@tr("Vérifiez votre choix,"), @tr("lancez, puis dictez"), @tr("partout, même"), @tr("hors ligne.")], first-row: 2, skippable: false },
-        { title: @tr("Créez votre compte gratuit"), tagline: [@tr("Votre voix est transcrite"), OnboardingConfig.mac ? @tr("sur ce Mac.") : @tr("sur ce PC."), @tr("Rien de ce que vous dites"), @tr("ou écrivez n’en sort.")], first-row: 2, skippable: false }
+        { title: @tr("Votre compte Munrel"), tagline: [@tr("Utilisez l’IA de Munrel"), @tr("et retrouvez votre"), @tr("historique dans vos"), @tr("autres apps Munrel.")], first-row: 2, skippable: false }
     ];
     property <[OnboardingStep]> table: root.dictate ? root.dictate-steps : root.steps;
     // The photos behind the steps, one per step in order (cycling). Each app
@@ -216,9 +216,10 @@ export component OnboardingWindow inherits Window {
         show-minimize: true;
         // « × » finishes only where finishing is the next move: never with a
         // required step missing, and in Dictate only on the last step (before
-        // it, « × » closes the window and the onboarding resumes later).
+        // it, « × » closes the window and the onboarding resumes later). A
+        // window opened only to sign in ends on the account step: it closes.
         close => {
-            if (root.completion-blocked || (root.dictate && !root.last)) {
+            if (root.completion-blocked || (root.dictate && !root.last) || (root.kind == 13 && root.last)) {
                 root.close-window();
             } else {
                 root.finish();
@@ -321,7 +322,7 @@ export component OnboardingWindow inherits Window {
                     }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if root.table[root.kind].skippable || (root.kind == 13 && !OnboardingConfig.account-required) : VerticalLayout {
+                if root.table[root.kind].skippable || (root.kind == 13 && !OnboardingConfig.account-required && !root.last) : VerticalLayout {
                     alignment: center;
                     HeroSkipButton {
                         text: @tr("Passer");
@@ -331,7 +332,7 @@ export component OnboardingWindow inherits Window {
                 // Dictate's account step, signed out: the form's own button,
                 // and signing in moves on. Signed in (back from a later step):
                 // « Continuer » again.
-                if !(root.dictate && root.kind == 13 && !OnboardingConfig.signed-in) : HeroPrimaryButton {
+                if !(root.dictate && root.kind == 13 && (root.last || !OnboardingConfig.signed-in)) : HeroPrimaryButton {
                     // The last step downloads what was ticked, then starts the app.
                     text: !root.last ? @tr("Continuer")
                         : ModelsData.onboarding-phase == "choose" ? @tr("Télécharger et installer")

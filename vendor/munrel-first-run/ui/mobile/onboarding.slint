@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
 //
-// Mobile onboarding flow (M1 Welcome + 7 steps M2-M8):
+// Mobile onboarding flow (M1 Welcome + 6 steps M3-M8; M2, the account, is
+// optional and off the main path):
 //   0: M1 Welcome (wordmark, value props, UI language, start)
-//   1: M2 Account (Apple / Google / GitHub OAuth + email/password)
+//   1: M2 Account, only when asked for (Apple / Google / GitHub OAuth + email/password)
 //   2: M3 Voice model (radio cards with 5-square Speed & Accuracy ratings)
 //   3: M4 Dictation languages (live download bar + language checklist)
 //   4: M5 Scribe (before/after preview card)
 //   5: M6 Microphone (concentric golden rings + Munrel mark)
 //   6: M7 Action Button (iPhone side diagram + 3 numbered steps)
-//   7: M8 Munrel Keyboard (3 numbered steps)
+//   7: M8 Munrel Keyboard (3 numbered steps) and the install count
 
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "@munrel-first-run/munrel/tokens/theme.slint";
-import { Icons } from "@munrel-first-run/munrel/tokens/icons.slint";
-import { Icon } from "@munrel-first-run/munrel/atoms/icon.slint";
-import { Checkbox } from "@munrel-first-run/munrel/atoms/checkbox.slint";
-import { Progress } from "@munrel-first-run/munrel/atoms/progress.slint";
-import { Divider } from "@munrel-first-run/munrel/atoms/divider.slint";
-import { VCenter } from "@munrel-first-run/munrel/atoms/layout.slint";
-import { Body, Small, Caption } from "@munrel-first-run/munrel/atoms/text.slint";
-import { MobileLanguageOption, MobileModelRow } from "types.slint";
+import { Theme } from "../munrel/tokens/theme.slint";
+import { Icons } from "../munrel/tokens/icons.slint";
+import { Icon } from "../munrel/atoms/icon.slint";
+import { Switch } from "../munrel/atoms/switch.slint";
+import { Checkbox } from "../munrel/atoms/checkbox.slint";
+import { Progress } from "../munrel/atoms/progress.slint";
+import { Divider } from "../munrel/atoms/divider.slint";
+import { VCenter } from "../munrel/atoms/layout.slint";
+import { Body, Small, Caption } from "../munrel/atoms/text.slint";
+import { MobileLanguageOption, MobileModelRow, MobileProductTexts } from "types.slint";
 import {
     MunrelMark,
     RatingSquares,
@@ -136,7 +138,14 @@ component NumberedStepRow inherits HorizontalLayout {
 }
 
 export component MobileOnboarding inherits Rectangle {
+    // The host app's wordmark (welcome screen) and the texts naming it.
+    in property <image> wordmark;
+    in property <MobileProductTexts> product;
+
     in-out property <int> step: 0;
+    // Only the account step, opened from Settings: « Retour » closes it.
+    in property <bool> account-only;
+    in-out property <bool> install-count: true;
     in property <string> ui-language: "fr";
     in property <bool> is-android: false;
     in property <bool> signed-in: false;
@@ -167,6 +176,8 @@ export component MobileOnboarding inherits Rectangle {
     in property <string> mic-permission: "pending";
     in property <bool> mic-requesting: false;
 
+    callback close-account();
+    callback toggle-install-count(bool);
     callback set-ui-language(string);
     callback sign-in-email(string, string);
     callback register-email(string, string, bool);
@@ -216,7 +227,7 @@ export component MobileOnboarding inherits Rectangle {
                     padding-bottom: 12px;
 
                     Image {
-                        source: @image-url("../../assets/munrel-wordmark.png");
+                        source: root.wordmark;
                         height: 36px;
                         width: 190px;
                         image-fit: contain;
@@ -247,9 +258,7 @@ export component MobileOnboarding inherits Rectangle {
                         FeatureRow {
                             icon-d: Icons.keyboard;
                             heading: @tr("Partout dans vos apps");
-                            detail: root.is-android
-                                ? @tr("Via la tuile rapide ou le clavier Munrel dans n'importe quel champ.")
-                                : @tr("Via le bouton Action ou le clavier Munrel dans n'importe quel champ.");
+                            detail: root.product.dictate-anywhere-detail;
                         }
                     }
                 }
@@ -260,7 +269,7 @@ export component MobileOnboarding inherits Rectangle {
                 MobilePrimaryButton {
                     label: @tr("Commencer");
                     clicked => {
-                        root.step = root.signed-in ? 2 : 1;
+                        root.step = 2;
                     }
                 }
                 if !root.signed-in : MobileGhostButton {
@@ -273,7 +282,7 @@ export component MobileOnboarding inherits Rectangle {
         }
 
         // ============================================================
-        // TOP BAR for Steps 1..7 (M2–M8)
+        // TOP BAR for Steps 1..7 (M2–M8), counted 1..6 from M3
         // ============================================================
         if root.step > 0 : VerticalLayout {
             padding-left: 16px;
@@ -293,7 +302,9 @@ export component MobileOnboarding inherits Rectangle {
                     background: transparent;
                     TouchArea {
                         clicked => {
-                            if root.step == 2 && root.signed-in {
+                            if root.account-only {
+                                root.close-account();
+                            } else if root.step == 2 {
                                 root.step = 0;
                             } else {
                                 root.step = root.step - 1;
@@ -313,9 +324,9 @@ export component MobileOnboarding inherits Rectangle {
                     }
                 }
 
-                // Step counter 1/7 .. 7/7
+                // Step counter 1/6 .. 6/6 (none on the account step)
                 Text {
-                    text: root.step + " / 7";
+                    text: root.step > 1 ? (root.step - 1) + " / 6" : "";
                     font-size: 13px;
                     font-weight: 600;
                     color: Theme.text-hint;
@@ -346,14 +357,14 @@ export component MobileOnboarding inherits Rectangle {
                 }
             }
 
-            // Thin 7-step progress bar
-            Progress {
-                progress: root.step / 7.0;
+            // Thin 6-step progress bar
+            if root.step > 1 : Progress {
+                progress: (root.step - 1) / 6.0;
             }
         }
 
         // ============================================================
-        // M2 (step 1, 1/7): Account (OAuth top + Email/Password)
+        // M2 (step 1, optional): Account (OAuth top + Email/Password)
         // ============================================================
         if root.step == 1 : VerticalLayout {
             vertical-stretch: 1;
@@ -381,7 +392,7 @@ export component MobileOnboarding inherits Rectangle {
                             wrap: word-wrap;
                         }
                         Text {
-                            text: @tr("Un compte Munrel gratuit permet de télécharger les modèles vocaux locaux.");
+                            text: @tr("Facultatif : il sert à l’IA de Munrel et à retrouver votre historique dans vos autres apps Munrel.");
                             font-size: 15px;
                             color: Theme.text-tertiary;
                             wrap: word-wrap;
@@ -1258,14 +1269,12 @@ export component MobileOnboarding inherits Rectangle {
                                     : @tr("Choisissez un raccourci");
                                 detail: root.is-android
                                     ? @tr("Faites défiler jusqu'aux tuiles disponibles.")
-                                    : @tr("Recherchez « Munrel Dictate ».");
+                                    : root.product.shortcut-search-detail;
                             }
                             Divider {}
                             NumberedStepRow {
                                 num: "3";
-                                heading: root.is-android
-                                    ? @tr("Ajoutez « Dicter avec Munrel »")
-                                    : @tr("Sélectionnez « Dicter avec Munrel »");
+                                heading: root.product.shortcut-action-heading;
                                 detail: root.is-android
                                     ? @tr("Un appui sur la tuile démarre ou arrête la dictée.")
                                     : @tr("Un appui prolongé démarre ou arrête la dictée.");
@@ -1311,7 +1320,7 @@ export component MobileOnboarding inherits Rectangle {
                     VerticalLayout {
                         spacing: 6px;
                         Text {
-                            text: @tr("Installer le clavier Munrel");
+                            text: root.product.keyboard-install-title;
                             font-family: "Fraunces";
                             font-size: 30px;
                             font-weight: 600;
@@ -1338,20 +1347,16 @@ export component MobileOnboarding inherits Rectangle {
                                 num: "1";
                                 heading: root.is-android
                                     ? @tr("Paramètres › Clavier virtuel")
-                                    : @tr("Réglages › Munrel › Claviers");
+                                    : root.product.keyboard-settings-path;
                                 detail: root.is-android
                                     ? @tr("Ouvrez les réglages des claviers virtuels Android ci-dessous.")
-                                    : @tr("Ouvrez les réglages de l'application Munrel.");
+                                    : root.product.keyboard-settings-detail;
                             }
                             Divider {}
                             NumberedStepRow {
                                 num: "2";
-                                heading: root.is-android
-                                    ? @tr("Activez « Munrel Dictate »")
-                                    : @tr("Activez Munrel et l'accès complet");
-                                detail: root.is-android
-                                    ? @tr("Cochez Munrel Dictate dans la liste des claviers disponibles.")
-                                    : @tr("L'accès complet sert uniquement au partage local avec l'app Munrel.");
+                                heading: root.product.keyboard-enable-heading;
+                                detail: root.product.keyboard-enable-detail;
                             }
                             Divider {}
                             NumberedStepRow {
@@ -1359,7 +1364,34 @@ export component MobileOnboarding inherits Rectangle {
                                 heading: root.is-android
                                     ? @tr("Touchez l'icône clavier en bas à droite")
                                     : @tr("Touchez le globe sur votre clavier");
-                                detail: @tr("Basculez sur Munrel pour dicter ou insérer vos dernières phrases.");
+                                detail: root.product.keyboard-switch-detail;
+                            }
+                        }
+                    }
+
+                    // The anonymous install count, announced before it starts.
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: @tr("Compter cette installation");
+                                font-size: 15px;
+                                font-weight: 500;
+                                color: Theme.text-primary;
+                                wrap: word-wrap;
+                            }
+                            Caption {
+                                text: @tr("Une fois par jour : un identifiant aléatoire, la version et le système. Jamais vos dictées ni votre identité.");
+                                color: Theme.text-hint;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VCenter {
+                            Switch {
+                                checked <=> root.install-count;
+                                toggled(v) => { root.toggle-install-count(v); }
                             }
                         }
                     }

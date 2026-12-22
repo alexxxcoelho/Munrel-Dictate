@@ -11,10 +11,11 @@
 //! same rows as Munrel: speech families, and the Scribe languages) and the
 //! French messages.
 //!
-//! Nothing here runs on its own: every call is the direct consequence of a
-//! button the user pressed (create account, sign in, refresh catalogue), plus
-//! one session check at launch when an account is signed in. There is no
-//! background poll, no "phone home" and no telemetry in this file.
+//! The account is optional: it is only needed for Munrel's managed AI. The
+//! catalogue is public and read without a token, at launch and then every few
+//! hours. Every account call follows a button the user pressed, plus one
+//! session check at launch when an account is signed in. The install count is
+//! `install_count.rs`, the opt-in statistics `telemetry.rs`.
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
@@ -43,7 +44,7 @@ pub const SECRET_SERVICE_DEV: &str = "ch.munrel.dictate.dev";
 /// Shown when the OS secret store could not be used.
 pub const SECRET_STORE_FALLBACK: &str = "Le trousseau du système est indisponible : la session est gardée dans un fichier lisible par votre seul compte utilisateur.";
 
-const USER_AGENT: &str = concat!(
+pub(super) const USER_AGENT: &str = concat!(
     "munrel-dictate/",
     env!("CARGO_PKG_VERSION"),
     " (+https://github.com/alexxxcoelho/Munrel-Dictate)"
@@ -424,42 +425,32 @@ impl Cloud {
         Ok(self.account.set_marketing_consent(consent).await?)
     }
 
-    /// Renew the access token (kept in the secret store). Who is signed in
-    /// does not change.
-    pub async fn refresh(&self, session: &Session) -> Result<Session, CloudError> {
-        munrel_account_core::session::refresh(self.account.api(), &**self.account.store()).await?;
-        Ok(session.clone())
-    }
-
     /// `GET /api/local-models` — Munrel's catalogue, kept to the speech
     /// families Munrel offers (`munrel_model_install::families::STT_FAMILIES`,
-    /// in that order, deduplicated: 'Cohere' and 'cohere' are the same rows),
-    /// with the stored access token (renewed and retried once on 401).
-    pub async fn catalog(&self, _session: &Session) -> Result<Vec<RemoteModel>, CloudError> {
+    /// in that order, deduplicated: 'Cohere' and 'cohere' are the same rows).
+    /// Public: no account, and no token is sent.
+    pub async fn catalog(&self) -> Result<Vec<RemoteModel>, CloudError> {
         #[derive(Deserialize)]
         struct Catalog {
             #[serde(default)]
             data: Vec<RemoteModel>,
         }
-        let api = self.account.api();
         let catalog: Catalog = self
             .account
-            .with_access(|token| async move { api.get_json("/api/local-models", &token).await })
+            .api()
+            .get_public_json("/api/local-models")
             .await?;
         Ok(speech_rows(catalog.data))
     }
 
     /// `GET /api/local-models?family=BudgieScribe` — the Scribe languages,
-    /// the very request Munrel makes (`gateway_catalog::fetch_scribe_rows`),
-    /// with the stored access token (renewed and retried once on 401).
+    /// the very request Munrel makes (`gateway_catalog::fetch_scribe_rows`).
+    /// Public: no account, and no token is sent.
     pub async fn scribe_catalog(&self) -> Result<Vec<munrel_models::CatalogRow>, CloudError> {
-        let api = self.account.api();
         let answer: LocalModels = self
             .account
-            .with_access(|token| async move {
-                api.get_json("/api/local-models?family=BudgieScribe", &token)
-                    .await
-            })
+            .api()
+            .get_public_json("/api/local-models?family=BudgieScribe")
             .await?;
         Ok(answer.data.into_iter().map(LocalModel::into_row).collect())
     }

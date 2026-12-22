@@ -10,9 +10,9 @@
 //! * the menu bar popover (`popover`, right click on the icon);
 //! * the dictation notch (`notch`).
 //!
-//! The account is required: nothing records without a session; a take asked
-//! without one, a sign-out or a refused session reopens the onboarding's
-//! account step.
+//! The account is optional: only Munrel's managed AI asks for one
+//! ([`sign_in`]). The history folders are chosen at launch, so leaving an
+//! account starts the app again ([`account_left`]).
 //!
 //! Every callback runs on the UI thread. Anything slow is handed to the
 //! backend and comes back through [`crate::backend::ui`].
@@ -34,6 +34,9 @@ thread_local! {
     static TRAY: RefCell<Option<Tray>> = const { RefCell::new(None) };
     static DOCK: RefCell<DockPolicy> = RefCell::new(DockPolicy::new());
 }
+
+/// Passed to the copy started by [`restart`]: it lets this one finish.
+const AFTER_QUIT: &str = "--after-quit";
 
 /// Used by the About page and tests: the app version string.
 pub const VERSION: &str = backend::APP_VERSION;
@@ -67,10 +70,6 @@ fn settings_changed() {
     crate::settings_panels::reread();
 }
 
-pub(crate) fn signed_in() -> bool {
-    backend::get().is_some_and(|b| b.signed_in())
-}
-
 // ---------------------------------------------------------------- run
 
 /// Create the windows, wire everything, run the event loop.
@@ -78,6 +77,9 @@ pub(crate) fn signed_in() -> bool {
 /// The app lives in the menu bar: closing a window hides it, the global
 /// shortcut keeps working, and only « Quitter » ends the event loop.
 pub fn run() -> Result<(), slint::PlatformError> {
+    if std::env::args().any(|arg| arg == AFTER_QUIT) {
+        std::thread::sleep(Duration::from_secs(2));
+    }
     let backend = backend::init().map_err(slint::PlatformError::Other)?;
     // A previous run that crashed mid-take may have left other apps muted.
     dictation::recover_sound();
@@ -121,8 +123,9 @@ pub fn run() -> Result<(), slint::PlatformError> {
     dictation::apply_engine_settings();
     dictation::warm_engine();
     verify_session();
-    if settings.onboarded && backend.signed_in() {
+    if settings.onboarded {
         main_window::open();
+        announce_install_count();
     } else {
         first_run::open(open_main)?;
     }
@@ -135,7 +138,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
     // The status item needs the running loop (AppKit has finished launching).
     slint::Timer::single_shot(Duration::ZERO, install_tray);
     // Self-update: the backend's state → the Settings rail and the banner.
-    // The launch check (opt-in) may already have answered.
+    // A check may already have answered.
     backend::updates::set_listener(|state| backend::ui(move || on_update_state(state)));
     on_update_state(backend::updates::state());
     backend::ai::set_summary_listener(|summary| {
@@ -164,6 +167,7 @@ pub fn run() -> Result<(), slint::PlatformError> {
         suggestion_popup::hide();
         dictation::shutdown();
         shortcuts::stop();
+        backend::updates::apply_on_quit();
         TRAY.with(|tray| tray.borrow_mut().take());
     });
     munrel_tray::exit_cleanup::install_terminate_hook();
@@ -192,33 +196,22 @@ pub(crate) fn note_window_hidden(id: &'static str) {
 
 /// The main window (or the onboarding while it is not done).
 pub(crate) fn open_main() {
-    if first_run::is_open() {
+    // The onboarding was closed before its end: back to it.
+    if !settings().onboarded {
+        if !first_run::is_open() {
+            first_run::resume();
+        }
         return;
-    }
-    if !signed_in() {
-        return first_run::open_account();
-    }
-    // Signed in but the onboarding was closed before its end: back to it.
-    if !backend::get().is_some_and(|b| b.settings().onboarded) {
-        return first_run::resume();
     }
     main_window::open();
 }
 
 pub(crate) fn open_history() {
-    if signed_in() {
-        main_window::open_tab(false);
-    } else {
-        first_run::open_account();
-    }
+    main_window::open_tab(false);
 }
 
 pub(crate) fn open_import() {
-    if signed_in() {
-        main_window::open_import();
-    } else {
-        first_run::open_account();
-    }
+    main_window::open_import();
 }
 
 pub(crate) fn open_settings(section: &str) {
@@ -231,29 +224,99 @@ pub(crate) fn quit() {
     let _ = slint::quit_event_loop();
 }
 
+/// Quits and starts again, once a running dictation is over.
+pub(crate) fn restart() {
+    if dictation::busy() {
+        slint::Timer::single_shot(Duration::from_secs(1), restart);
+        return;
+    }
+    // An update that is ready restarts the app by itself.
+    if matches!(
+        backend::updates::state(),
+        crate::core::updates::UpdateState::Ready { .. }
+    ) {
+        return install_update();
+    }
+    match start_copy() {
+        Ok(()) => quit(),
+        Err(error) => {
+            tracing::warn!(%error, "app not restarted");
+            main_window::open();
+            main_window::refresh_all();
+            main_window::set_notice(&crate::tr!(
+                "Quittez puis rouvrez Munrel Dictate pour terminer."
+            ));
+        }
+    }
+}
+
+fn start_copy() -> std::io::Result<()> {
+    let program = std::env::current_exe()?;
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = program
+        .ancestors()
+        .find(|p| p.extension().is_some_and(|e| e == "app"))
+    {
+        let opened = std::process::Command::new("/usr/bin/open")
+            .arg("-n")
+            .arg(bundle)
+            .args(["--args", AFTER_QUIT])
+            .status()?;
+        return if opened.success() {
+            Ok(())
+        } else {
+            Err(std::io::Error::other(opened.to_string()))
+        };
+    }
+    std::process::Command::new(program)
+        .arg(AFTER_QUIT)
+        .spawn()
+        .map(|_| ())
+}
+
 /// « Vérifier les mises à jour » (Settings).
 pub(crate) fn check_updates() {
     backend::updates::check_now();
 }
 
-/// A new update state: the rail's line, and the main window's banner for a
-/// version on offer (« Installer » asks nothing more: the click is the
-/// confirmation), its download, a failed install; quit to restart.
+/// « Redémarrer pour mettre à jour » / « Installer »: the click is the
+/// confirmation. A running dictation is finished first.
+pub(crate) fn install_update() {
+    if dictation::busy() {
+        slint::Timer::single_shot(Duration::from_secs(1), install_update);
+        return;
+    }
+    backend::updates::install();
+}
+
+/// The main window was just created: the banner of an update found before.
+pub(crate) fn show_update_banner() {
+    on_update_state(backend::updates::state());
+}
+
+/// A new update state: the rail's line, the menu bar popover's row, and the
+/// main window's banner for a version ready or on offer, its download, a
+/// failed install; quit to restart. No window is opened for it.
 fn on_update_state(state: crate::core::updates::UpdateState) {
     use crate::core::updates::UpdateState;
     thread_local! {
         static BANNER: Cell<bool> = const { Cell::new(false) };
     }
     settings_window::set_update_status(&state);
+    popover::refresh();
     let (id, args) = state.message_parts();
     let text = crate::i18n::text(id, &args);
     match &state {
         UpdateState::Available { .. } => {
             BANNER.with(|b| b.set(true));
-            main_window::set_notice_with_action(
+            main_window::set_quiet_notice(&text, &crate::tr!("Installer"), install_update);
+        }
+        UpdateState::Ready { .. } => {
+            BANNER.with(|b| b.set(true));
+            main_window::set_quiet_notice(
                 &text,
-                &crate::tr!("Installer"),
-                backend::updates::install,
+                &crate::tr!("Redémarrer pour mettre à jour"),
+                install_update,
             );
         }
         UpdateState::Downloading { .. } => {
@@ -280,48 +343,79 @@ pub(crate) fn upgrade_url() -> String {
 
 // ---------------------------------------------------------------- account
 
-/// Nobody is signed in any more (sign-out, refused session): the history is
-/// the account's, so the windows close and the account step opens.
-pub(crate) fn require_account() {
-    if let Some(backend) = backend::get() {
-        backend.clear_session();
-    }
-    munrel_first_run::host::set_signed_in(None);
-    // Every window of the account closes; only the sign-in step stays.
-    main_window::hide();
-    settings_window::hide();
+/// The sign-in window. The other windows stay as they are.
+pub(crate) fn sign_in() {
     popover::hide();
     first_run::open_account();
 }
 
-/// The account step signed in: every window shows the account.
+/// The user signed out or deleted the account: its history leaves the screen,
+/// and the app starts again on the local one.
+pub(crate) fn account_left() {
+    session_ended();
+    backend::history::leave_account();
+    main_window::hide();
+    settings_window::hide();
+    popover::hide();
+    restart();
+}
+
+fn session_ended() {
+    if let Some(backend) = backend::get() {
+        backend.clear_session();
+    }
+    munrel_first_run::host::set_signed_in(None);
+}
+
+/// The sign-in window signed in: every window shows the account. What was
+/// dictated before joins it at the next launch.
 pub(crate) fn on_signed_in() {
-    if let Some(backend) = backend::get()
-        && !backend::models::refreshed_this_session()
-        && !backend::models::is_refreshing()
-    {
-        backend.spawn(async {
-            if let Err(error) = backend::models::refresh_catalog().await {
-                tracing::debug!(%error, "post-sign-in catalogue refresh failed");
-            }
-        });
-    }
-    if first_run::finish_if_account_only() {
-        backend::ai::refresh_account_summary();
-        main_window::set_notice("");
-        popover::refresh();
-        return;
-    }
+    first_run::finish_if_account_only();
     backend::ai::refresh_account_summary();
     settings_window::refresh();
+    crate::models_tab::refresh();
     main_window::refresh_all();
-    main_window::set_notice("");
+    let user = backend::get()
+        .and_then(|b| b.session())
+        .map(|s| s.user_id)
+        .unwrap_or_default();
+    if backend::history::uses_account(&user) {
+        main_window::set_notice("");
+    } else {
+        main_window::set_quiet_notice(
+            &crate::tr!(
+                "Vous êtes connecté. Vos dictées rejoindront votre compte au prochain lancement."
+            ),
+            &crate::tr!("Redémarrer"),
+            restart,
+        );
+    }
     popover::refresh();
 }
 
+/// An install from before the anonymous count is told about it once; it takes
+/// part only if the user says so.
+fn announce_install_count() {
+    let settings = settings();
+    if settings.install_count.is_some()
+        || settings.install_count_announced
+        || !backend::install_count::available()
+    {
+        return;
+    }
+    save(|s| s.install_count_announced = true);
+    main_window::set_quiet_notice(
+        &crate::tr!(
+            "Nouveau : vous pouvez aider à compter les installations de Munrel Dictate, anonymement."
+        ),
+        &crate::tr!("En savoir plus"),
+        || open_settings("account"),
+    );
+}
+
 /// At launch, when an account is signed in: does the gateway still accept
-/// the session? A refused one reopens the account step; offline, nothing
-/// changes.
+/// the session? A refused one is forgotten and the user is offered to sign in
+/// again; offline, nothing changes.
 fn verify_session() {
     let Some(backend) = backend::get() else {
         return;
@@ -343,7 +437,17 @@ fn verify_session() {
                 backend::ai::refresh_account_summary();
                 settings_window::refresh();
             }
-            Verification::Rejected | Verification::SignedOut => require_account(),
+            Verification::Rejected | Verification::SignedOut => {
+                session_ended();
+                settings_window::refresh();
+                crate::models_tab::refresh();
+                main_window::refresh_all();
+                main_window::set_quiet_notice(
+                    &crate::tr!("Votre session a expiré. Reconnectez-vous pour garder l’historique de votre compte."),
+                    &crate::tr!("Se connecter"),
+                    sign_in,
+                );
+            }
             Verification::Unreachable(_) | Verification::Failed(_) => {}
             Verification::Unavailable(detail) => {
                 tracing::warn!(%detail, "stored session unreadable");
@@ -411,19 +515,38 @@ fn announce_preset(next: Option<munrel_live::presets::Preset>) {
     if let Some(next) = next {
         let service = backend::ai::active_service_label(&settings());
         main_window::set_notice(&crate::tr!("Preset : {} · {}", next.title, service));
+        offer_ai();
         main_window::refresh_status();
         notch::refresh_preset();
         settings_window::refresh();
     }
 }
 
-/// A take, from a button, the popover, the notch or the shortcut. Without an
-/// account nothing records: the account step opens instead.
-pub(crate) fn start_take() {
-    if first_run::needs_account(signed_in()) {
-        first_run::open_account();
-        return;
+/// A preset was just chosen: when it needs an AI that is not there yet, says
+/// what is missing, with the button that leads to it.
+pub(crate) fn offer_ai() {
+    use crate::backend::ai::Missing;
+    match backend::ai::missing(&settings()) {
+        None => {}
+        Some(Missing::SignIn) => {
+            main_window::set_quiet_notice(
+                &backend::ai::sign_in_notice(),
+                &crate::tr!("Se connecter"),
+                sign_in,
+            );
+        }
+        Some(Missing::Model) => main_window::set_quiet_notice(
+            &crate::tr!(
+                "Ce preset a besoin d’une IA : la vôtre (clé, ChatGPT, modèle local) ou celle de Munrel, avec un compte."
+            ),
+            &crate::tr!("Choisir une IA"),
+            || open_settings("models"),
+        ),
     }
+}
+
+/// A take, from a button, the popover, the notch or the shortcut.
+pub(crate) fn start_take() {
     // The main window stays where it is: the paste hands the focus back to the
     // previous app by itself.
     popover::hide();
@@ -460,7 +583,11 @@ fn on_take_event(event: dictation::Ui) {
         dictation::Ui::Partial(_) => {}
         dictation::Ui::Warning(message) => {
             tracing::warn!(%message, "dictation warning");
-            main_window::set_notice(message);
+            if *message == backend::ai::sign_in_notice() {
+                main_window::set_quiet_notice(message, &crate::tr!("Se connecter"), sign_in);
+            } else {
+                main_window::set_notice(message);
+            }
         }
         dictation::Ui::Finished(finished) => {
             let accessibility = munrel_first_run::permissions::probe().accessibility;

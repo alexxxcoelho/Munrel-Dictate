@@ -17,9 +17,12 @@
 //!   revoke it on the server.
 //! * [`tokens`] — the [`TokenStore`] contract every token storage implements,
 //!   and an in-memory store.
-//! * [`secrets`] — the OS secret store (macOS Keychain, Windows Credential
-//!   Manager), a private-file fallback used only when the OS store is
-//!   unavailable, and [`SecretTokenStore`], a [`TokenStore`] over them.
+//! * [`secrets`] — the OS secret store (macOS and iOS Keychain, Windows
+//!   Credential Manager, Android Keystore), a private-file fallback used only
+//!   when the OS store is unavailable, and [`SecretTokenStore`], a
+//!   [`TokenStore`] over them.
+//! * [`phone`] — how the two compose on a phone, where a passing failure of
+//!   the OS store is an error rather than a reason to write a file.
 //! * [`Account`] — the facade an app holds: one gateway, one token store.
 //! * [`legacy`] — import of a session an earlier build kept in a JSON file.
 //!
@@ -33,11 +36,15 @@ pub mod error;
 pub mod go;
 pub mod legacy;
 pub mod oauth;
+pub mod phone;
 pub mod pkce;
 pub mod secrets;
 pub mod session;
 pub mod tokens;
 pub mod types;
+
+#[cfg(target_os = "android")]
+mod android;
 
 #[cfg(test)]
 mod test_server;
@@ -53,7 +60,8 @@ pub use go::{
 pub use oauth::{OAuthError, OAuthRequest, PollPolicy, PROVIDERS};
 pub use pkce::{PkceChallenge, PkceConfig, PkceError, PkceToken};
 pub use secrets::{
-    Keychain, MemorySecrets, PrivateFiles, SecretBackend, SecretTokenStore, WithFallback,
+    system_secrets, Keychain, MemorySecrets, PrivateFiles, SecretBackend, SecretTokenStore,
+    WithFallback,
 };
 pub use session::Verification;
 pub use tokens::{MemoryTokenStore, TokenStore};

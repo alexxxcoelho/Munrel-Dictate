@@ -69,6 +69,14 @@ impl App for Dictate {
         ask_catalogue();
     }
     fn action(id: &str, arg: &str) -> bool {
+        // Munrel's managed AI needs an account; the user's own AI does not.
+        if !signed_in()
+            && ((id == "toggle_provider" && arg == "managed:true")
+                || (id == "gear_open" && arg == munrel_providers::MANAGED))
+        {
+            crate::settings_window::ask_sign_in("sign-in-ai");
+            return true;
+        }
         // The row of « Modèle d’IA » → the value the core stores.
         if id != "pick_model" {
             return false;
@@ -87,6 +95,10 @@ impl App for Dictate {
 mod glue {
     use crate::{AiConnectionB, AiKeyedB, AiModelRowB, AiModelsData, SettingsWindow};
     munrel_first_run::ai_models_glue!(SettingsWindow, super::Dictate);
+}
+
+fn signed_in() -> bool {
+    backend::get().is_some_and(|b| b.signed_in())
 }
 
 /// The managed models' names, for the list and for their table.
@@ -113,11 +125,12 @@ fn ask_catalogue() {
     });
 }
 
-/// « Modèle d’IA »: the managed models checked, then the user's own.
+/// « Modèle d’IA »: the managed models checked (with an account), then the
+/// user's own.
 fn show_choices(snapshot: &Snapshot) {
     let mut values = Vec::new();
     let mut labels = Vec::new();
-    if snapshot.prefs.enabled(munrel_providers::MANAGED) {
+    if signed_in() && snapshot.prefs.enabled(munrel_providers::MANAGED) {
         values.push(munrel_providers::MANAGED.to_owned());
         labels.push(crate::tr!("IA managée Munrel (par défaut)"));
         let ids = Dictate::managed_ids();

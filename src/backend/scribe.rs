@@ -244,12 +244,6 @@ async fn fetch_and_publish() {
     let Some(backend) = crate::backend::get() else {
         return;
     };
-    if backend.session().is_none() {
-        *lock(&FETCH_ERROR) = Some(crate::tr!(
-            "Connectez-vous pour télécharger les modèles du catalogue."
-        ));
-        return;
-    }
     let cloud = crate::backend::cloud::Cloud::new(&backend.settings().gateway_url);
     match cloud.scribe_catalog().await {
         Ok(rows) => {

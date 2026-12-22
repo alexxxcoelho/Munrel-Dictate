@@ -11,6 +11,8 @@ app you are already using — no subscription, and your voice never leaves your 
 
 - **Offline by default.** Audio is captured, transcribed and cleaned up on your
   own machine. The app makes no network request unless you ask for one.
+- **No account needed.** Install a model and dictate. An account is only asked
+  for when you choose Munrel's managed AI.
 - **Local models.** At first launch you pick a speech model from the Munrel
   catalogue, which offers the leading open models: **Cohere Transcribe** (our
   recommendation: it is clearly the most accurate), NVIDIA Parakeet and Canary,
@@ -141,10 +143,13 @@ By default, audio, transcripts, history and models never leave your device.
 Optional AI presets and Speak-to-Edit are **off by default**; when you turn
 one on, **only text** is sent to the AI provider you selected — never voice
 audio — with automatic fallback to local Scribe text on error. The other things
-that can reach the network are: your account (signing in, one session check at
-each launch, and refreshing account summary on demand/return), downloading a
-catalogue model, checking for updates (on request, or daily if you turn that
-on), and telemetry if you turn it on yourself. Telemetry is **off by default**;
+that can reach the network are: the public model catalogue and the models you
+download from it, checking for updates (automatic, can be turned off in
+Settings › About), an anonymous install count (a random identifier, the version
+and the system, once a day; announced during the setup, can be turned off in
+Settings › Account), your account if you choose to have one (signing in, one
+session check at each launch, and refreshing account summary on
+demand/return), and telemetry if you turn it on yourself. Telemetry is **off by default**;
 when you turn it on it sends event names and timings — never audio, never text,
 never a transcript. The full statement, including retention and your GDPR/nLPD
 rights, is `docs/PRIVACY.md`.

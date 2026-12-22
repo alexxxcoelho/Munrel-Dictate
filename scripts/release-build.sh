@@ -81,7 +81,7 @@ fi
 export MUNREL_DICTATE_UPDATE_PUBKEY
 
 BIN_DIR="${CARGO_TARGET_DIR:-target}/${TARGET}/release"
-RUNTIME_DIR="build/scribe-runtime-${ARCH}"
+RUNTIME_DIR="build/scribe-runtime-macos-${ARCH}"
 
 # Stage the pinned Scribe runtime, unless the very same pin is already staged.
 fetch_scribe_runtime() {

@@ -12,9 +12,9 @@
 //! gateway client ([`DictateAccount`]) and the model steps (what is offered,
 //! installing what was ticked).
 //!
-//! The account is required: the account step offers no « Passer », the
-//! onboarding cannot end without it, and while nobody is signed in no take
-//! starts ([`needs_account`]) and the app reopens that step ([`open_account`]).
+//! No account is needed to install a model and dictate: the onboarding has no
+//! account step. The same window, with that step alone ([`open_account`]),
+//! opens when the user asks to sign in (Munrel's managed AI).
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -34,11 +34,9 @@ use crate::{
     PickerOption, PickerSlot, PickerText, RollGlyph,
 };
 
-/// This app's onboarding: what it needs to dictate, in order. The account
-/// comes right after the welcome (required).
+/// This app's onboarding: what it needs to dictate, in order.
 pub const DICTATE_FLOW: &[StepId] = &[
     StepId::Welcome,
-    StepId::Account,
     StepId::Permissions,
     StepId::Microphone,
     StepId::Accessibility,
@@ -47,6 +45,9 @@ pub const DICTATE_FLOW: &[StepId] = &[
     StepId::Cleanup,
     StepId::Ready,
 ];
+
+/// The install count's switch, on the last step.
+const INSTALL_COUNT: &str = "echo.install_count";
 
 /// The window action the onboarding sends when a step shows (its kind).
 const STEP_SHOWN: &str = "step.shown";
@@ -57,27 +58,10 @@ thread_local! {
     static ACCOUNT_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// A take needs a signed-in account (pure).
-pub fn needs_account(signed_in: bool) -> bool {
-    !signed_in
-}
-
-/// Where the onboarding reopens: the stored step, the account step when the
-/// onboarding was done but nobody is signed in (after a sign-out), else the
-/// start (pure).
-pub fn resume_position(stored_step: &str, onboarded: bool, signed_in: bool) -> usize {
+/// Where the onboarding reopens: the stored step, else the start (pure).
+pub fn resume_position(stored_step: &str) -> usize {
     let flow = Flow::new(DICTATE_FLOW).expect("the app's onboarding steps");
-    let account = flow.position(StepId::Account).unwrap_or(0);
-    if onboarded && !signed_in {
-        return account;
-    }
-    let position = flow.resume(Some(stored_step).filter(|s| !s.is_empty()), &[]);
-    // Never past the account step without an account.
-    if !signed_in {
-        position.min(account)
-    } else {
-        position
-    }
+    flow.resume(Some(stored_step).filter(|s| !s.is_empty()), &[])
 }
 
 // ---------------------------------------------------------------- settings
@@ -101,6 +85,7 @@ impl OnboardingSettings for DictateSettings {
             keys::CONTEXT => Some(flag(s.transcription_context_enabled)),
             keys::ANALYTICS_OPTED_OUT => Some(flag(!s.telemetry_opt_in)),
             keys::ONBOARDING_COMPLETED => Some(flag(s.onboarded)),
+            INSTALL_COUNT => Some(flag(s.install_count_shown())),
             keys::INPUT_DEVICE => Some(s.input_device.unwrap_or_default()),
             keys::LANGUAGE_UI => Some(crate::i18n::resolve(&s.ui_language)),
             keys::ACTIVE_MODEL => Some(s.model_id.unwrap_or_default()),
@@ -135,6 +120,10 @@ impl OnboardingSettings for DictateSettings {
             let language = crate::i18n::resolve(&value);
             backend::ui(move || crate::i18n::apply(&language));
         }
+        if key == INSTALL_COUNT {
+            return backend::install_count::set_enabled(on);
+        }
+        let completed = key == keys::ONBOARDING_COMPLETED && on;
         backend
             .update_settings(move |s| match key.as_str() {
                 keys::DICTATION_LANGUAGE => s.language = value,
@@ -142,7 +131,8 @@ impl OnboardingSettings for DictateSettings {
                 keys::AUTO_COPY => s.auto_copy = on,
                 keys::CONTEXT => s.transcription_context_enabled = on,
                 keys::ANALYTICS_OPTED_OUT => s.telemetry_opt_in = !on,
-                keys::ONBOARDING_COMPLETED => s.onboarded = on,
+                keys::ONBOARDING_COMPLETED if on => s.complete_onboarding(),
+                keys::ONBOARDING_COMPLETED => s.onboarded = false,
                 keys::INPUT_DEVICE => {
                     s.input_device = Some(devices::clean_stored(&value)).filter(|id| !id.is_empty())
                 }
@@ -182,6 +172,9 @@ impl OnboardingSettings for DictateSettings {
                 _ => {}
             })
             .map(|_| ())?;
+        if completed {
+            backend::install_count::report_soon();
+        }
         // Engine-side effects of the Avancé rows, at once.
         crate::backend::dictation::apply_engine_settings();
         Ok(())
@@ -316,6 +309,10 @@ impl HostPort for Port {
         &DictateSettings
     }
 
+    fn extra_keys(&self) -> &'static [&'static str] {
+        &[INSTALL_COUNT]
+    }
+
     fn spawn(&self, job: Box<dyn FnOnce() + Send>) {
         match backend::get() {
             Some(backend) => backend.spawn_blocking(job),
@@ -366,6 +363,9 @@ pub fn install() {
 }
 
 fn remember_step(kind: &str) {
+    if ACCOUNT_ONLY.with(|a| a.get()) {
+        return;
+    }
     let Some(step) = kind.trim().parse::<i32>().ok().and_then(StepId::from_kind) else {
         return;
     };
@@ -383,32 +383,27 @@ pub fn is_open() -> bool {
 }
 
 /// Opens the onboarding where it was left; `done` runs on the UI thread once
-/// it ends (« Commencer à dicter » or « × » on the last steps).
+/// it ends (« Commencer à dicter »).
 pub fn open(done: impl Fn() + 'static) -> Result<(), slint::PlatformError> {
     let settings = backend::get().map(|b| b.settings()).unwrap_or_default();
-    let signed_in = backend::get().is_some_and(|b| b.signed_in());
-    ACCOUNT_ONLY.with(|a| a.set(settings.onboarded && !signed_in));
-    open_at(
-        resume_position(&settings.onboarding_step, settings.onboarded, signed_in),
-        done,
-    )
+    open_at(false, resume_position(&settings.onboarding_step), done)
 }
 
 /// « Revoir la configuration » (Settings): the onboarding from its first step.
 pub fn open_from_start() {
-    ACCOUNT_ONLY.with(|a| a.set(false));
-    if let Err(error) = open_at(0, crate::app::open_main) {
+    if let Err(error) = open_at(false, 0, crate::app::open_main) {
         tracing::warn!(%error, "onboarding not shown");
     }
 }
 
-/// Opens the onboarding on its account step (nobody signed in: after a
-/// sign-out, a refused session, or a take asked without an account).
 /// Shows the onboarding again where it was left (closed with « × » before
 /// the end); the main window follows once it is done.
 pub fn resume() {
     let existing = WINDOW.with(|w| w.borrow().as_ref().map(|w| w.as_weak()));
-    if let Some(window) = existing.and_then(|w| w.upgrade()) {
+    if let Some(window) = existing
+        .and_then(|w| w.upgrade())
+        .filter(|_| !ACCOUNT_ONLY.with(|a| a.get()))
+    {
         match window.show() {
             Ok(()) => crate::app::note_window_shown("onboarding"),
             Err(error) => tracing::warn!(%error, "onboarding not shown"),
@@ -420,32 +415,42 @@ pub fn resume() {
     }
 }
 
+/// The sign-in window: the account step alone. Closing it changes nothing;
+/// an onboarding under way resumes where it was afterwards.
 pub fn open_account() {
-    let flow = Flow::new(DICTATE_FLOW).expect("the app's onboarding steps");
-    let account = flow.position(StepId::Account).unwrap_or(0);
-    ACCOUNT_ONLY.with(|a| a.set(backend::get().is_some_and(|b| b.settings().onboarded)));
-    if let Err(error) = open_at(account, crate::app::open_main) {
-        tracing::warn!(%error, "onboarding not shown");
+    if let Err(error) = open_at(true, 0, crate::app::open_main) {
+        tracing::warn!(%error, "sign-in window not shown");
     }
 }
 
-/// When the onboarding was only opened to sign in again (already onboarded),
-/// closes it and opens the main window instead of replaying every step.
+/// Signed in from the sign-in window: closes it and shows the app again.
 pub fn finish_if_account_only() -> bool {
-    if !ACCOUNT_ONLY.with(|a| a.replace(false)) {
+    if !ACCOUNT_ONLY.with(|a| a.get()) {
         return false;
     }
     close();
-    DONE.with(|d| {
-        if let Some(done) = d.borrow().as_ref() {
-            done();
-        }
-    });
+    run_done();
     true
 }
 
-fn open_at(position: usize, done: impl Fn() + 'static) -> Result<(), slint::PlatformError> {
+/// What follows the window. Taken out first: it may open the window again.
+fn run_done() {
+    if let Some(done) = DONE.with(|d| d.borrow_mut().take()) {
+        done();
+    }
+}
+
+fn open_at(
+    account_only: bool,
+    position: usize,
+    done: impl Fn() + 'static,
+) -> Result<(), slint::PlatformError> {
     install();
+    // The other kind of window has other steps: it is made again.
+    if ACCOUNT_ONLY.with(|a| a.get()) != account_only {
+        close();
+    }
+    ACCOUNT_ONLY.with(|a| a.set(account_only));
     DONE.with(|d| *d.borrow_mut() = Some(Box::new(done)));
     let existing = WINDOW.with(|w| w.borrow().as_ref().map(|w| w.as_weak()));
     if let Some(window) = existing.and_then(|w| w.upgrade()) {
@@ -463,14 +468,19 @@ fn open_at(position: usize, done: impl Fn() + 'static) -> Result<(), slint::Plat
         .iter()
         .collect();
     window.set_backdrops(ModelRc::new(VecModel::from(host::shuffled(photos))));
-    window.set_flow(ModelRc::new(VecModel::from(host::flow_kinds(DICTATE_FLOW))));
+    let steps = if account_only {
+        vec![StepId::Account.kind()]
+    } else {
+        host::flow_kinds(DICTATE_FLOW)
+    };
+    window.set_flow(ModelRc::new(VecModel::from(steps)));
     window.set_current_step(position as i32);
     munrel_first_run::install_picker_text!(window; PickerText, PickerOption, PickerLayout, PickerSlot, RollGlyph);
     let config = window.global::<OnboardingConfig>();
     munrel_first_run::wire_onboarding_config!(config, host::PRODUCT_DICTATE);
-    // No secret-store row before the sign-in; the account cannot be skipped.
+    // No secret-store row: nothing is kept there without a sign-in.
     config.set_keychain_row(false);
-    config.set_account_required(true);
+    config.set_account_required(false);
     munrel_first_run::wire_models_audio!(window.global::<ModelsData>());
     munrel_first_run::wire_login_state!(window.global::<LoginState>());
     host::add_config_view(munrel_first_run::config_view!(
@@ -501,12 +511,15 @@ fn open_at(position: usize, done: impl Fn() + 'static) -> Result<(), slint::Plat
     });
     window.on_navigate(|target| {
         if target.as_str() == "main" {
+            // The window's own write runs on a worker: what follows must
+            // already find the onboarding done.
+            if let Some(backend) = backend::get()
+                && let Err(error) = backend.update_settings(|s| s.complete_onboarding())
+            {
+                tracing::warn!(%error, "end of the onboarding not saved");
+            }
             close();
-            DONE.with(|d| {
-                if let Some(done) = d.borrow().as_ref() {
-                    done();
-                }
-            });
+            run_done();
         }
     });
     window.window().on_close_requested(|| {
@@ -561,7 +574,7 @@ thread_local! {
 /// The model steps: the catalogue's speech models and Scribe's clean-up
 /// languages, several of each may be ticked; the summary's button installs
 /// them. No model ships with the app; Cohere Transcribe is the recommended
-/// row. The catalogues need the account, which comes first in the flow.
+/// row. The catalogues are public.
 fn wire_model_card(g: ModelsData<'_>) {
     g.set_live(true);
     SHOWN.with(|s| s.borrow_mut().take());
@@ -653,11 +666,8 @@ fn cleanup_offers() -> Vec<Offer> {
         .collect()
 }
 
-/// Both catalogues, once, as soon as someone is signed in.
+/// Both catalogues, once.
 fn fetch_catalogues(backend: &'static backend::Backend) {
-    if !backend.signed_in() {
-        return;
-    }
     if !models::refreshed_this_session()
         && !models::is_refreshing()
         && !CATALOGUE_ASKED.with(|a| a.replace(true))
@@ -687,8 +697,6 @@ fn refresh_model_card() {
     let error = INSTALL_ERROR.with(|e| e.borrow().clone());
     let status = if !error.is_empty() {
         error
-    } else if !backend.signed_in() {
-        crate::tr!("Connectez-vous à l’étape Compte pour télécharger un modèle.")
     } else if models::is_refreshing() || (speech.is_empty() && !models::refreshed_this_session()) {
         crate::tr!("Chargement du catalogue…")
     } else if speech.is_empty() {
@@ -772,31 +780,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_flow_is_valid_with_the_account_right_after_the_welcome() {
+    fn the_flow_asks_for_no_account() {
         let flow = Flow::new(DICTATE_FLOW).unwrap();
         assert_eq!(flow.at(0), StepId::Welcome);
-        assert_eq!(flow.at(1), StepId::Account);
         assert_eq!(flow.at(flow.len() - 1), StepId::Ready);
-        // The account step is not skippable.
-        assert_eq!(flow.skip(1), None);
-    }
-
-    #[test]
-    fn no_take_without_an_account() {
-        assert!(needs_account(false));
-        assert!(!needs_account(true));
+        assert_eq!(flow.position(StepId::Account), None);
     }
 
     #[test]
     fn resume_after_quit() {
-        // Quit on the hotkey step, signed in: back there.
-        assert_eq!(resume_position("hotkey", false, true), 5);
-        // Quit before signing in: never past the account step.
-        assert_eq!(resume_position("hotkey", false, false), 1);
-        // Nothing stored: the start.
-        assert_eq!(resume_position("", false, false), 0);
-        // Onboarded but signed out: the account step.
-        assert_eq!(resume_position("ready", true, false), 1);
+        assert_eq!(resume_position("hotkey"), 4);
+        assert_eq!(resume_position(""), 0);
+        // Left on the account step of an earlier version: the start.
+        assert_eq!(resume_position("account"), 0);
     }
 
     #[test]
