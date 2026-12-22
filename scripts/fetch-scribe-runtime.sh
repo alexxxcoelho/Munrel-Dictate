@@ -157,8 +157,16 @@ log "verified ${ASSET} (${ASSET_SIZE} bytes, sha256 ${ASSET_SHA256:0:12}…)"
 case "$ASSET" in
     *.tar.gz) tar -xzf "$DOWNLOADED" -C "$EXTRACTED" ;;
     *.zip)
-        command -v unzip >/dev/null 2>&1 || die "unzip is required for ${ASSET}"
-        unzip -q "$DOWNLOADED" -d "$EXTRACTED"
+        # Git Bash does not always have unzip; Windows' own bsdtar reads zip.
+        # By full path: Git's GNU tar, first on PATH there, does not.
+        windows_tar="${SYSTEMROOT:-}/System32/tar.exe"
+        if command -v unzip >/dev/null 2>&1; then
+            unzip -q "$DOWNLOADED" -d "$EXTRACTED"
+        elif [ -n "${SYSTEMROOT:-}" ] && [ -x "$windows_tar" ]; then
+            "$windows_tar" -xf "$DOWNLOADED" -C "$EXTRACTED"
+        else
+            die "unzip or Windows tar.exe is required for ${ASSET}"
+        fi
         ;;
 esac
 

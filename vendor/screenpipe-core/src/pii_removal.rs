@@ -222,14 +222,14 @@ fn luhn_valid(digits: &[u8]) -> bool {
         }
         sum += v;
     }
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 /// Major-issuer prefixes only (Visa, Mastercard, Amex, Diners, Discover, JCB, UnionPay, Maestro).
 /// Keeps timestamps and counters that happen to pass Luhn from being masked as cards.
 fn card_iin_plausible(d: &[u8]) -> bool {
     match d[0] {
-        4 | 5 | 6 => true,
+        4..=6 => true,
         3 => matches!(d[1], 0 | 4 | 5 | 6 | 7 | 8 | 9),
         2 => {
             let p = d[0] as u32 * 1000 + d[1] as u32 * 100 + d[2] as u32 * 10 + d[3] as u32;

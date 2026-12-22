@@ -75,12 +75,17 @@ has scripts/package-macos.sh 'Resources/scribe-runtime'
 has scripts/package-windows.ps1 'vad-model.json'
 has scripts/package-windows.ps1 'ScribeRuntimeDir is required'
 has packaging/windows/dictate.nsi 'SectionIn RO'
-has .github/workflows/release.yml 'fetch-scribe-runtime.sh --platform "macos-\$\{\{ matrix.arch \}\}"'
-has .github/workflows/release.yml 'fetch-scribe-runtime.sh --platform windows-x64'
-has .github/workflows/release.yml '--manifest assets/models/vad-model.json'
-has .github/workflows/release.yml '-ScribeRuntimeDir build/scribe-runtime-windows'
-[ "$(grep -c -- '--scribe-runtime "build/scribe-runtime-' "$ROOT/.github/workflows/release.yml")" -eq 2 ] \
-    || fail "release.yml: both macOS package steps must pass --scribe-runtime"
+# The workflow only calls the two release build scripts (also run by a local
+# release): the downloads are fetched and handed to packaging in there.
+has .github/workflows/release.yml 'release-build\.sh .*--stage build'
+has .github/workflows/release.yml 'release-build\.ps1 .*-Stage build'
+has .github/workflows/release.yml 'release-build\.ps1 .*-Stage package'
+has scripts/release-build.sh 'fetch-default-model\.sh --manifest assets/models/vad-model\.json'
+has scripts/release-build.sh 'fetch-scribe-runtime\.sh --platform "macos-\$\{ARCH\}" --stage-dir'
+has scripts/release-build.sh '--scribe-runtime "\$RUNTIME_DIR"'
+has scripts/release-build.ps1 'fetch-default-model\.sh @\("--manifest", "assets/models/vad-model\.json"\)'
+has scripts/release-build.ps1 'fetch-scribe-runtime\.sh @\("--platform", "windows-x64", "--stage-dir"'
+has scripts/release-build.ps1 '-ScribeRuntimeDir \$RuntimeDir'
 
 if [ "$failures" -gt 0 ]; then
     echo "pinned download tests: $failures failure(s)" >&2

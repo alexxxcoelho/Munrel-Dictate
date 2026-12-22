@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Munrel-Commercial
+title = "Munrel Dictate secret scan"
+
+# Keep every default gitleaks rule.
+[extend]
+useDefault = true
+
+# The PII removal tests need strings shaped like real credentials (Stripe,
+# GitLab, Slack, JWT, private key headers...). All of them are made up.
+[allowlist]
+description = "Fake credentials used as PII removal test fixtures"
+paths = ['''^vendor/screenpipe-core/src/pii_removal\.rs$''']

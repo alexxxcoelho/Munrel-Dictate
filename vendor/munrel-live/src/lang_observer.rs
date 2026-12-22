@@ -177,7 +177,7 @@ impl SpeechWindowBuffer {
         }
         let remainder = self.pending.split_off(whole);
         let ready = std::mem::replace(&mut self.pending, remainder);
-        for chunk in ready.chunks_exact(FRAME_SAMPLES) {
+        for chunk in ready.as_chunks::<FRAME_SAMPLES>().0 {
             let obs = vad.observe(chunk);
             let threshold = if self.in_speech {
                 self.config.speech_continue_probability

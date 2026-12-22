@@ -382,7 +382,7 @@ mod paste {
         unsafe {
             NSWorkspace::sharedWorkspace()
                 .frontmostApplication()
-                .map(|app| app.processIdentifier() as i32)
+                .map(|app| app.processIdentifier())
         }
     }
 
